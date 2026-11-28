@@ -52,10 +52,16 @@ some-command | leaf-pane   # piped Markdown
 ## Read, close
 
 ```sh
-rex capture -b LABEL --trim    # read a side pane's screen, e.g. a stack trace
-rex block close BLOCK_ID       # close one pane by the ID rex-pane printed
-rex do close_side_panes        # close every pane rex-pane opened in this tab
+rex capture -b LABEL --trim --unwrap  # read a side pane's screen, e.g. a stack trace
+rex block close BLOCK_ID              # close one pane by the ID rex-pane printed
+rex do close_side_panes               # close every pane rex-pane opened in this tab
 ```
+
+- rex-pane returns as soon as the pane exists, before CMD has printed
+  anything. A capture chained right after it in the same shell call usually
+  comes back empty; capture in a later call instead.
+- `--unwrap` joins lines the pane soft-wrapped at its width, which side panes
+  do often because they are narrow.
 
 Close panes you opened when they're no longer useful (a finished one-off
 build). Leave panes the user is likely to keep watching, such as a dev
