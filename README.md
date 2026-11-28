@@ -76,7 +76,7 @@ git clone https://github.com/olujicz/rex-beside ~/.local/share/rex-beside
 ~/.local/share/rex-beside/install.sh
 ```
 
-`install.sh` symlinks `rex-beside.lua` next to your `init.lua` and the
+`install.sh` symlinks the `rex-beside` module folder next to your `init.lua` and the
 `beside` command into `~/.local/bin`. It doesn't edit `init.lua`. Add this line
 yourself, then run `rex config reload`:
 

@@ -1,7 +1,11 @@
 -- Runs rex-beside's command palette flows with scripted answers in place of
 -- rex.ui. Run: rex do tests/palette.lua session=ID block=ID tmp=DIR
 local here = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/") or "."
-package.path = here:gsub("/tests$", "") .. "/lua/?.lua;" .. package.path
+package.path = here:gsub("/tests$", "")
+    .. "/lua/?.lua;"
+    .. here:gsub("/tests$", "")
+    .. "/lua/?/init.lua;"
+    .. package.path
 local M = require("rex-beside")
 M.setup({ markdown_viewer = { "sh", "-c", "sleep 60", "viewer" } })
 local I = M._internal

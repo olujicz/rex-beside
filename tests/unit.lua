@@ -2,7 +2,7 @@
 -- Prints "ok" when every assertion holds; any failure raises an error.
 local here = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/") or "."
 local repo = here:gsub("/tests$", "")
-package.path = repo .. "/lua/?.lua;" .. package.path
+package.path = repo .. "/lua/?.lua;" .. repo .. "/lua/?/init.lua;" .. package.path
 
 local I = require("rex-beside")._internal
 
@@ -79,7 +79,11 @@ eq(
     { app = "Typora", kind = "app" },
     "call app beats config viewer"
 )
-eq(I.resolve_viewer({}, all), { argv = { "/bin/leaf", "-w" }, kind = "terminal" }, "auto leaf")
+eq(
+    I.resolve_viewer({}, all),
+    { argv = { "/bin/sh", I.leaf_script, "/bin/leaf", "-w" }, kind = "terminal" },
+    "auto picks leaf first"
+)
 eq(
     I.resolve_viewer({}, finder({ "glow" })),
     { argv = { "/bin/glow", "-t" }, kind = "terminal" },
@@ -282,14 +286,15 @@ eq(I.enclosing_split(tree, { "me", "b" }), "outer", "enclosing caller and a pane
 eq(I.enclosing_split(tree, { "me", "zz" }), nil, "enclosing a missing block")
 eq(I.balance_steps(tree, { "a", "b" }, "horizontal"), {}, "wrong direction finds no split")
 
--- wrap_command: the status shell around a command, unless status is off.
+-- wrap_command: run.sh around a command, unless status is off.
 local mod = require("rex-beside")
 local wrapped = I.wrap_command("tests", { "npm", "test" })
 eq(
-    { wrapped[1], wrapped[2], wrapped[4], wrapped[5], wrapped[7], wrapped[8] },
-    { "/bin/sh", "-c", "beside", "tests", "npm", "test" },
+    { wrapped[1], wrapped[2], wrapped[3], wrapped[5], wrapped[6] },
+    { "/bin/sh", I.run_script, "tests", "npm", "test" },
     "wrapped command"
 )
+eq(I.run_script:match("/run%.sh$") ~= nil, true, "run.sh beside the module")
 local before = mod.config
 mod.config = { status = false }
 eq(I.wrap_command("tests", { "npm", "test" }), { "npm", "test" }, "status off")
@@ -354,21 +359,12 @@ eq(
     "markdown detail"
 )
 
--- resolve_viewer: an auto-picked leaf is wrapped to follow light/dark mode
--- only when asked; explicit viewers never are.
-local follow = I.resolve_viewer({}, all, { leaf_follow = true })
+-- resolve_viewer: an auto-picked leaf starts through leaf.sh, which picks
+-- its theme; an explicit viewer is used as given.
+eq(I.resolve_viewer({}, all).argv, { "/bin/sh", I.leaf_script, "/bin/leaf", "-w" }, "auto leaf")
+eq(I.leaf_script:match("/leaf%.sh$") ~= nil, true, "leaf.sh beside the module")
 eq(
-    { follow.argv[1], follow.argv[3] == I.leaf_appearance, follow.argv[5], follow.argv[6] },
-    { "/bin/sh", true, "/bin/leaf", "-w" },
-    "leaf follows appearance"
-)
-eq(
-    I.resolve_viewer({}, all, { leaf_follow = false }).argv,
-    { "/bin/leaf", "-w" },
-    "leaf theme configured"
-)
-eq(
-    I.resolve_viewer({ config = { "leaf", "-w" } }, all, { leaf_follow = true }).argv,
+    I.resolve_viewer({ config = { "leaf", "-w" } }, all).argv,
     { "/bin/leaf", "-w" },
     "explicit leaf untouched"
 )

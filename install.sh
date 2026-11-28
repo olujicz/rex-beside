@@ -4,7 +4,7 @@
 #
 # Usage: install.sh [--prefix DIR] [--config-dir DIR] [--bin-only] [--skills] [--uninstall]
 #   --prefix DIR      where the rex-beside command goes (default ~/.local/bin)
-#   --config-dir DIR  where rex-beside.lua goes (default: the folder of your init.lua)
+#   --config-dir DIR  where the rex-beside module goes (default: the folder of your init.lua)
 #   --bin-only        link only the commands (for Amber's build step)
 #   --skills          also link the agent skills for Claude Code and Codex
 #                     (runs install-skills.sh; see its --help)
@@ -34,15 +34,15 @@ done
 # SOURCE<TAB>TARGET pairs, one per line (paths may contain spaces).
 links() {
     printf '%s\t%s\n' "$repo/bin/beside" "$prefix/beside"
-    [ -n "$bin_only" ] || printf '%s\t%s\n' "$repo/lua/rex-beside.lua" "$config_dir/rex-beside.lua"
+    [ -n "$bin_only" ] || printf '%s\t%s\n' "$repo/lua/rex-beside" "$config_dir/rex-beside"
     return 0
 }
 
 ours() { [ -L "$1" ] && case $(readlink "$1") in "$repo"/*) true ;; *) false ;; esac; }
 
-# Remove links older versions made: leaf-pane (merged into the command) and
-# the names from before the rename to rex-beside.
-for legacy in "$prefix/leaf-pane" "$prefix/rex-pane" "$config_dir/rex-pane.lua"; do
+# Remove links older versions made: leaf-pane (merged into the command), the
+# names from before the rename to rex-beside, and the single-file module.
+for legacy in "$prefix/leaf-pane" "$prefix/rex-pane" "$config_dir/rex-pane.lua" "$config_dir/rex-beside.lua"; do
     if ours "$legacy"; then rm "$legacy" && echo "removed $legacy"; fi
 done
 

@@ -10,7 +10,8 @@ inst() { HOME=$RP_TMP/home sh "$RP_REPO/install.sh" --prefix "$RP_TMP/bin" --con
 
 [ -x "$RP_REPO/install.sh" ] || rp_fail "install.sh is not executable"
 out=$(inst) || rp_fail "install failed: $out"
-points_into_repo "$RP_TMP/config/rex-beside.lua" || rp_fail "no Lua link"
+points_into_repo "$RP_TMP/config/rex-beside" || rp_fail "no Lua module link"
+[ -f "$RP_TMP/config/rex-beside/init.lua" ] || rp_fail "the module link does not reach init.lua"
 points_into_repo "$RP_TMP/bin/beside" || rp_fail "no rex-beside link"
 printf '%s' "$out" | grep -qF "Add this line to $RP_TMP/config/init.lua: require(\"rex-beside\").setup{}" ||
     rp_fail "no require hint: $out"
@@ -23,14 +24,14 @@ inst >/dev/null || rp_fail "second install failed"
 
 # Uninstall removes only our links.
 inst --uninstall >/dev/null || rp_fail "uninstall failed"
-for f in config/rex-beside.lua bin/beside; do
+for f in config/rex-beside bin/beside; do
     [ -e "$RP_TMP/$f" ] || [ -L "$RP_TMP/$f" ] && rp_fail "$f left after uninstall"
 done
 [ -f "$RP_TMP/config/init.lua" ] || rp_fail "uninstall removed init.lua"
 
 # --bin-only links no Lua.
 inst --bin-only >/dev/null || rp_fail "bin-only failed"
-[ -e "$RP_TMP/config/rex-beside.lua" ] && rp_fail "bin-only linked the Lua module"
+[ -e "$RP_TMP/config/rex-beside" ] && rp_fail "bin-only linked the Lua module"
 points_into_repo "$RP_TMP/bin/beside" || rp_fail "bin-only did not link rex-beside"
 inst --uninstall >/dev/null
 
@@ -65,6 +66,12 @@ ln -s "$RP_REPO/lua/rex-pane.lua" "$RP_TMP/config/rex-pane.lua"
 inst --bin-only >/dev/null || rp_fail "install with pre-rename links failed"
 [ -L "$RP_TMP/bin/rex-pane" ] && rp_fail "old rex-pane command link left"
 [ -L "$RP_TMP/config/rex-pane.lua" ] && rp_fail "old rex-pane.lua link left"
+
+# The single-file module link older versions made is removed.
+ln -s "$RP_REPO/lua/rex-beside.lua" "$RP_TMP/config/rex-beside.lua"
+inst >/dev/null || rp_fail "install with the single-file link failed"
+[ -L "$RP_TMP/config/rex-beside.lua" ] && rp_fail "single-file module link left"
+inst --uninstall >/dev/null
 
 # The leaf-pane link older versions made is removed; someone else's is kept.
 ln -s "$RP_REPO/bin/leaf-pane" "$RP_TMP/bin/leaf-pane"

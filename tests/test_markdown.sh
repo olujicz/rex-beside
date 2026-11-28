@@ -117,7 +117,7 @@ auto_leaf
 repo=$RP_TMP/pickrepo
 mkdir -p "$repo/docs" && git -C "$repo" init -q && printf x >"$repo/docs/žćč.md" && printf x >"$repo/README.md" &&
     git -C "$repo" add -A && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm init && printf x >"$repo/PLAN.md"
-files=$(rex do -e "package.path = '$RP_REPO/lua/?.lua;' .. package.path
+files=$(rex do -e "package.path = '$RP_REPO/lua/?.lua;$RP_REPO/lua/?/init.lua;' .. package.path
     local root, files = require('rex-beside')._internal.markdown_files('$repo/docs')
     return { root = root, files = files }") || rp_fail "markdown_files failed"
 [ "$(printf '%s' "$files" | jq -c .files)" = '["PLAN.md","README.md","docs/žćč.md"]' ] ||

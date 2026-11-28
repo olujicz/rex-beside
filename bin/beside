@@ -1,11 +1,11 @@
 #!/bin/sh
 # beside: run a command, or show Markdown, in a Rex pane beside the
 # caller's pane, without taking focus. The work is done by the actions in
-# lua/rex-beside.lua; this script turns its arguments into an action call and
+# lua/rex-beside/; this script turns its arguments into an action call and
 # handles what needs the caller's shell: stdin, $PWD and $PATH, running
 # outside Rex, and waiting for -w.
 
-# Keep in step with lua/rex-beside.lua, the plugin manifests and CHANGELOG.md.
+# Keep in step with lua/rex-beside/core.lua, the plugin manifests and CHANGELOG.md.
 version=0.1.0
 
 usage() {
@@ -104,6 +104,16 @@ fi
 tab=$(printf '\t') cr=$(printf '\r') nl='
 '
 
+# The Lua module's folder (for leaf.sh), found from this script even when it
+# is run through a symlink, as install.sh and Amber link it.
+module_dir() {
+    self=$0
+    while [ -L "$self" ]; do
+        link=$(readlink "$self")
+        case $link in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
+    done
+    cd "$(dirname "$self")/../lua/rex-beside" 2>/dev/null && pwd
+}
 in_rex() { [ -n "${REX_BLOCK:-}" ] && command -v rex >/dev/null 2>&1; }
 
 # One argument as a JSON string. Plain text needs no escaping, so it skips
@@ -472,22 +482,13 @@ EOF
         [ -n "$placed" ] || set -- "$@" "$file"
         exec "$@"
     fi
-    # Same order as auto_viewers in lua/rex-beside.lua.
+    # Same order as auto_viewers in lua/rex-beside/viewer.lua.
     for v in "leaf -w" "glow -t" "bat --paging=always -l md" less; do
         command -v "${v%% *}" >/dev/null 2>&1 || continue
-        # Like the Lua module: leaf follows light/dark mode unless the user
-        # chose a leaf theme (LEAF_THEME or theme = in leaf's config).
-        if [ "${v%% *}" = leaf ] && [ -z "${LEAF_THEME:-}" ] &&
-            ! grep -qE '^[[:space:]]*theme[[:space:]]*=' \
-                "${XDG_CONFIG_HOME:-$HOME/.config}/leaf/config.toml" 2>/dev/null; then
-            light=''
-            case $(uname -s) in
-                Darwin) [ "$(defaults read -g AppleInterfaceStyle 2>/dev/null)" = Dark ] || light=1 ;;
-                *) case $(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null) in
-                    *prefer-light* | *default*) light=1 ;;
-                esac ;;
-            esac
-            [ -z "$light" ] || export LEAF_THEME=arctic
+        # leaf starts through the module's leaf.sh, as inside Rex, so its
+        # theme follows light/dark mode unless the user chose one.
+        if [ "${v%% *}" = leaf ] && dir=$(module_dir) && [ -f "$dir/leaf.sh" ]; then
+            exec /bin/sh "$dir/leaf.sh" "$(command -v leaf)" -w "$file"
         fi
         # shellcheck disable=SC2086
         exec $v "$file"
