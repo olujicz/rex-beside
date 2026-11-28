@@ -64,6 +64,20 @@ err=$(rp_do beside_close label=editor 2>&1) && rp_fail "closed an editor with un
 printf '%s' "$err" | grep -q "unsaved changes in: a.txt" || rp_fail "close error: $err"
 [ "$(rp_count_label editor)" = 1 ] || rp_fail "refused close still closed it"
 
+# A Neovim that doesn't answer (busy, or its socket file deleted) is never
+# replaced or closed blind: its unsaved changes stay.
+sock=$(socket)
+mv "$sock" "$sock.away"
+before=$(editor_id)
+err=$(edit targets="$(targets a.txt:1)" 2>&1) && rp_fail "--edit replaced an editor that doesn't answer"
+printf '%s' "$err" | grep -q "isn't answering" || rp_fail "unanswering --edit error: $err"
+err=$(rp_do beside_close label=editor 2>&1) && rp_fail "closed an editor that doesn't answer"
+printf '%s' "$err" | grep -q "isn't answering" || rp_fail "unanswering close error: $err"
+err=$(rp_do beside_run label=editor argv='["sleep","60"]' 2>&1) && rp_fail "a command replaced the editor"
+[ "$(editor_id)" = "$before" ] || rp_fail "the editor pane was replaced"
+mv "$sock.away" "$sock"
+[ "$(ask 'getbufvar(bufnr("a.txt"), "&modified")')" = 1 ] || rp_fail "unsaved change lost"
+
 # Status shows the editor as editing, with its current file.
 rp_do beside_status | jq -r .report | grep -q "^editor	editing	a.txt	" ||
     rp_fail "status: $(rp_do beside_status)"

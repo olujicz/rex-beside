@@ -145,15 +145,22 @@ local function short_name(path) return path:match("[^/]+$") or path end
 local function edit_nvim(ctx, editor, targets, focus)
     local nvim = editor.argv[1]
     local st = I.tab_state(ctx)
+    -- A live editor pane is used, never replaced, even when it doesn't
+    -- answer (busy, or its socket file was deleted): it may hold unsaved
+    -- changes. A new one starts only when the pane is gone.
     for id, entry in pairs(st.tab) do
-        if entry.editor == "nvim" and entry.socket and answers(nvim, entry.socket) then
+        if entry.editor == "nvim" and entry.socket then
+            if not answers(nvim, entry.socket) then
+                error(
+                    "the editor pane isn't answering (busy, or its socket is gone); try again"
+                        .. " when it's free, or quit it to start a new one",
+                    0
+                )
+            end
             nvim_open_all(nvim, entry.socket, targets)
             if focus then focus_block(ctx, id) end
             return { id }
         end
-    end
-    for _, entry in pairs(st.tab) do
-        if entry.editor == "nvim" and entry.socket then os.remove(entry.socket) end
     end
     local socket = new_socket()
     os.remove(socket)
