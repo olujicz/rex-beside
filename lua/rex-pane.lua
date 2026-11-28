@@ -246,6 +246,31 @@ function I.resolve_viewer(layers, find)
     return { kind = "terminal", argv = { find("less") or "/usr/bin/less" } }
 end
 
+-- The command that opens file in a desktop app. app == true means the
+-- system's default app for the file.
+function I.app_command(os_name, app, file)
+    if os_name == "Darwin" then
+        if app == true then return { "/usr/bin/open", file } end
+        return { "/usr/bin/open", "-a", app, file }
+    elseif os_name == "Linux" then
+        if app == true then return { "xdg-open", file } end
+        return { "/bin/sh", "-c", '"$0" "$1" >/dev/null 2>&1 &', app, file }
+    end
+    error("desktop app mode supports macOS and Linux", 0)
+end
+
+-- True when a Rex app window is connected over the local socket, i.e. a
+-- person is looking at this machine's screen.
+function I.has_local_app_client(list)
+    for _, c in ipairs(list and list.clients or {}) do
+        if c.connection_state == "connected" and c.info and c.info.kind == "app"
+            and c.principal and c.principal.transport == "unix" then
+            return true
+        end
+    end
+    return false
+end
+
 -- Opens a Markdown file beside the caller (terminal viewer) or in a
 -- desktop app. args: path (absolute), viewer?, app?
 function I.show_markdown(ctx, args)
@@ -263,7 +288,17 @@ function I.show_markdown(ctx, args)
         config = (M.config or {}).markdown_viewer,
     }, I.find_executable)
     if viewer.kind == "app" then
-        error("desktop app mode is not available yet", 0)
+        local uname = rex.exec({ "/usr/bin/uname", "-s" })
+        local os_name = uname and uname.ok and uname.stdout:gsub("%s+$", "") or "unknown"
+        local argv = I.app_command(os_name, viewer.app, path)
+        if not I.has_local_app_client(call("client.list", {})) then
+            error("desktop app mode needs a Rex window on this machine; use a terminal viewer", 0)
+        end
+        local ok, result = exec_ok(argv)
+        if not ok then
+            error("cannot open " .. path .. ": " .. tostring(result and result.stderr or "exec failed"), 0)
+        end
+        return { opened_app = viewer.app, path = path }
     end
     return {
         block_id = I.open_beside(ctx, {

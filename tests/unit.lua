@@ -71,4 +71,22 @@ fails(I.resolve_viewer, "set either a viewer or an app, not both", "both in conf
 fails(I.resolve_viewer, "markdown viewer not found: mdfoo", "missing viewer",
     { call = { viewer = "mdfoo" } }, all)
 
+-- app_command: how a desktop app opens the file.
+eq(I.app_command("Darwin", "Marked 2", "/x/a.md"), { "/usr/bin/open", "-a", "Marked 2", "/x/a.md" }, "mac app")
+eq(I.app_command("Darwin", true, "/x/a.md"), { "/usr/bin/open", "/x/a.md" }, "mac default")
+eq(I.app_command("Linux", true, "/x/a.md"), { "xdg-open", "/x/a.md" }, "linux default")
+eq(I.app_command("Linux", "typora", "/x/a.md"),
+    { "/bin/sh", "-c", '"$0" "$1" >/dev/null 2>&1 &', "typora", "/x/a.md" }, "linux app")
+fails(I.app_command, "desktop app mode supports macOS and Linux", "other os", "FreeBSD", true, "/x/a.md")
+
+-- has_local_app_client: is someone watching on the server's machine?
+local function client(kind, transport, state)
+    return { connection_state = state or "connected", info = { kind = kind }, principal = { transport = transport } }
+end
+eq(I.has_local_app_client({ clients = { client("cli", "unix"), client("app", "unix") } }), true, "local app")
+eq(I.has_local_app_client({ clients = { client("cli", "unix") } }), false, "cli only")
+eq(I.has_local_app_client({ clients = { client("app", "tcp") } }), false, "remote app")
+eq(I.has_local_app_client({ clients = { client("app", "unix", "disconnected") } }), false, "disconnected app")
+eq(I.has_local_app_client({ clients = { { connection_state = "connected" } } }), false, "no info")
+
 return "ok"
