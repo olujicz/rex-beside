@@ -28,6 +28,9 @@ First release.
 - In the command palette, Run Command Beside… asks for a command, Side
   Panes… lists the side panes with their state to focus, zoom or close one,
   and Arrange Side Panes… offers the layouts.
+- When rex-beside picks leaf and the user chose no leaf theme, leaf starts
+  in its light `arctic` or dark `ocean` theme to match the system
+  appearance.
 - `-w` waits for the command, prints what the pane shows and exits with the
   command's status.
 - `beside --close [LABEL]`, `--doctor` and `--version`.

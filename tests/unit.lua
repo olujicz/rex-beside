@@ -354,4 +354,23 @@ eq(
     "markdown detail"
 )
 
+-- resolve_viewer: an auto-picked leaf is wrapped to follow light/dark mode
+-- only when asked; explicit viewers never are.
+local follow = I.resolve_viewer({}, all, { leaf_follow = true })
+eq(
+    { follow.argv[1], follow.argv[3] == I.leaf_appearance, follow.argv[5], follow.argv[6] },
+    { "/bin/sh", true, "/bin/leaf", "-w" },
+    "leaf follows appearance"
+)
+eq(
+    I.resolve_viewer({}, all, { leaf_follow = false }).argv,
+    { "/bin/leaf", "-w" },
+    "leaf theme configured"
+)
+eq(
+    I.resolve_viewer({ config = { "leaf", "-w" } }, all, { leaf_follow = true }).argv,
+    { "/bin/leaf", "-w" },
+    "explicit leaf untouched"
+)
+
 return "ok"

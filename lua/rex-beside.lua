@@ -589,7 +589,44 @@ end
 -- or the environment); layers.config = setup's markdown_viewer (an argv list
 -- or { app = … }). The first layer that sets anything wins; with none,
 -- auto-detect a terminal viewer. find(name) returns a path or nil.
-function I.resolve_viewer(layers, find)
+-- The shell that starts an auto-picked leaf in a theme matching the
+-- system's light or dark appearance, using leaf's built-in arctic (light)
+-- and ocean (dark, leaf's default). A LEAF_THEME the user exported wins.
+-- Arguments: path to leaf, then leaf's arguments.
+I.leaf_appearance = [[
+leaf=$1
+shift
+if [ -z "${LEAF_THEME:-}" ]; then
+    case $(uname -s) in
+        Darwin)
+            [ "$(defaults read -g AppleInterfaceStyle 2>/dev/null)" = Dark ] || LEAF_THEME=arctic
+            ;;
+        *)
+            case $(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null) in
+                *prefer-light* | *default*) LEAF_THEME=arctic ;;
+            esac
+            ;;
+    esac
+    [ -n "${LEAF_THEME:-}" ] && export LEAF_THEME
+fi
+exec "$leaf" "$@"
+]]
+
+-- True when the user chose a leaf theme in leaf's config file.
+function I.leaf_theme_configured(config_home)
+    config_home = config_home
+        or os.getenv("XDG_CONFIG_HOME")
+        or ((os.getenv("HOME") or "") .. "/.config")
+    local file = io.open(config_home .. "/leaf/config.toml", "r")
+    if not file then return false end
+    local text = file:read("*a")
+    file:close()
+    return text:match("\n%s*theme%s*=") ~= nil or text:match("^%s*theme%s*=") ~= nil
+end
+
+-- Picks the viewer. opts.leaf_follow wraps an auto-picked leaf
+-- so its theme follows the system appearance.
+function I.resolve_viewer(layers, find, opts)
     local call_layer = layers.call or {}
     if call_layer.viewer or call_layer.app then
         if call_layer.viewer and call_layer.app then
@@ -606,6 +643,12 @@ function I.resolve_viewer(layers, find)
     end
     for _, argv in ipairs(auto_viewers) do
         local path = find(argv[1])
+        if path and argv[1] == "leaf" and opts and opts.leaf_follow then
+            return {
+                kind = "terminal",
+                argv = { "/bin/sh", "-c", I.leaf_appearance, "leaf", path, "-w" },
+            }
+        end
         if path then return { kind = "terminal", argv = with_path(argv, path) } end
     end
     return { kind = "terminal", argv = { "/usr/bin/less" } }
@@ -690,7 +733,7 @@ function I.show_markdown(ctx, args)
     local viewer = I.resolve_viewer({
         call = { viewer = args.viewer, app = args.app },
         config = (M.config or {}).markdown_viewer,
-    }, find)
+    }, find, { leaf_follow = not I.leaf_theme_configured() })
     if viewer.kind == "app" then
         local uname = rex.exec({ "/usr/bin/uname", "-s" })
         local os_name = uname and uname.ok and uname.stdout:gsub("%s+$", "") or "unknown"
@@ -1207,13 +1250,16 @@ function I.info(search_path, ctx, args_layout)
     local ok, viewer = pcall(
         I.resolve_viewer,
         { config = config.markdown_viewer },
-        function(name) return I.find_executable(name, search_path) end
+        function(name) return I.find_executable(name, search_path) end,
+        { leaf_follow = not I.leaf_theme_configured() }
     )
     local viewer_text
     if not ok then
         viewer_text = "error: " .. tostring(viewer)
     elseif viewer.kind == "app" then
         viewer_text = "app " .. (viewer.app == true and "(default)" or tostring(viewer.app))
+    elseif viewer.argv[3] == I.leaf_appearance then
+        viewer_text = viewer.argv[5] .. " -w (theme follows light/dark: arctic or ocean)"
     else
         viewer_text = table.concat(viewer.argv, " ")
     end

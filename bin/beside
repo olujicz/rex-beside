@@ -475,6 +475,20 @@ EOF
     # Same order as auto_viewers in lua/rex-beside.lua.
     for v in "leaf -w" "glow -t" "bat --paging=always -l md" less; do
         command -v "${v%% *}" >/dev/null 2>&1 || continue
+        # Like the Lua module: leaf follows light/dark mode unless the user
+        # chose a leaf theme (LEAF_THEME or theme = in leaf's config).
+        if [ "${v%% *}" = leaf ] && [ -z "${LEAF_THEME:-}" ] &&
+            ! grep -qE '^[[:space:]]*theme[[:space:]]*=' \
+                "${XDG_CONFIG_HOME:-$HOME/.config}/leaf/config.toml" 2>/dev/null; then
+            light=''
+            case $(uname -s) in
+                Darwin) [ "$(defaults read -g AppleInterfaceStyle 2>/dev/null)" = Dark ] || light=1 ;;
+                *) case $(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null) in
+                    *prefer-light* | *default*) light=1 ;;
+                esac ;;
+            esac
+            [ -z "$light" ] || export LEAF_THEME=arctic
+        fi
         # shellcheck disable=SC2086
         exec $v "$file"
     done

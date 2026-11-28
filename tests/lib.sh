@@ -12,6 +12,17 @@ points_into_repo() { [ -L "$1" ] && case $(readlink "$1") in "$RP_REPO"/*) true 
 # The version the plugin manifest states.
 rp_version() { jq -r .version "$RP_REPO/.claude-plugin/plugin.json"; }
 
+# The leaf theme rex-beside picks for the current appearance when the user
+# chose none: arctic in light mode, nothing (leaf's dark default) otherwise.
+rp_leaf_theme() {
+    case $(uname -s) in
+        Darwin) [ "$(defaults read -g AppleInterfaceStyle 2>/dev/null)" = Dark ] || echo arctic ;;
+        *) case $(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null) in
+            *prefer-light* | *default*) echo arctic ;;
+        esac ;;
+    esac
+}
+
 rp_fail() {
     printf 'FAIL %s: %s\n' "$(basename "$0")" "$*" >&2
     exit 1

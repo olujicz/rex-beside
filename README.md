@@ -310,25 +310,30 @@ beats `setup{}`.
 
 ### Follow light and dark mode
 
-A viewer picks its own colors. glow detects the terminal's background, but
-leaf uses its built-in dark `ocean` theme unless told otherwise, even in
-light mode. To have leaf follow macOS appearance, choose its theme when the
-pane opens:
+A viewer picks its own colors. glow detects the terminal's background. leaf
+would use its dark `ocean` theme even in light mode, so when rex-beside
+picks leaf itself and you haven't chosen a leaf theme (no `LEAF_THEME` and
+no `theme =` in leaf's `config.toml`), it starts leaf in `arctic` in light
+mode and `ocean` in dark mode. It reads the appearance when the pane opens:
+macOS's light or dark setting, or GNOME's color scheme on Linux.
+`beside --doctor` shows when this applies.
+
+To follow light and dark mode with your own leaf themes instead, choose the
+theme when the pane opens:
 
 ```lua
 require("rex-beside").setup{
   markdown_viewer = {
     "/bin/sh", "-c",
-    'theme=arctic; '
-      .. '[ "$(/usr/bin/defaults read -g AppleInterfaceStyle 2>/dev/null)" = Dark ] && theme=ocean; '
+    'theme=my-light; '
+      .. '[ "$(/usr/bin/defaults read -g AppleInterfaceStyle 2>/dev/null)" = Dark ] && theme=my-dark; '
       .. 'LEAF_THEME=$theme exec /opt/homebrew/bin/leaf -w "$1"',
     "leaf", "{file}",
   },
 }
 ```
 
-Replace `arctic` and `ocean` with any leaf themes, including your own in
-`~/.config/leaf/themes`.
+`my-light` and `my-dark` are files in `~/.config/leaf/themes`.
 
 ### Use a desktop app instead
 

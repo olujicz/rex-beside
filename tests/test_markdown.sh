@@ -91,6 +91,28 @@ rp_wait "[ -s '$RP_TMP/myviewer.out' ]" 10 || rp_fail "viewer from search_path n
 [ "$(cat "$RP_TMP/myviewer.out")" = "$(printf '%s\n' "$RP_TMP/userbin/myviewer" --flag "$RP_TMP/sub/a.md")" ] ||
     rp_fail "viewer from search_path got: $(cat "$RP_TMP/myviewer.out")"
 
+# An auto-picked leaf starts in a theme that follows light/dark mode when
+# the user chose none, and in the user's own theme otherwise.
+mkdir -p "$RP_TMP/leafbin" "$RP_TMP/xdg/leaf"
+cat >"$RP_TMP/leafbin/leaf" <<EOF
+#!/bin/sh
+printf 'theme=%s args=%s\n' "\${LEAF_THEME:-}" "\$*" >"$RP_TMP/leaf.out"
+EOF
+chmod +x "$RP_TMP/leafbin/leaf"
+auto_leaf() {
+    rm -f "$RP_TMP/leaf.out"
+    env -u LEAF_THEME XDG_CONFIG_HOME="$RP_TMP/xdg" REX_BLOCK="$RP_BLOCK" rex do "$RP_HARNESS" --action beside_markdown \
+        path="$RP_TMP/sub/a.md" search_path="$RP_TMP/leafbin:/usr/bin:/bin" >/dev/null || rp_fail "auto leaf pane failed"
+    rp_wait "[ -s '$RP_TMP/leaf.out' ]" 10 || rp_fail "auto leaf never ran"
+}
+auto_leaf
+[ "$(cat "$RP_TMP/leaf.out")" = "theme=$(rp_leaf_theme) args=-w $RP_TMP/sub/a.md" ] ||
+    rp_fail "auto leaf theme: $(cat "$RP_TMP/leaf.out")"
+printf 'theme = "forest"\n' >"$RP_TMP/xdg/leaf/config.toml"
+auto_leaf
+[ "$(cat "$RP_TMP/leaf.out")" = "theme= args=-w $RP_TMP/sub/a.md" ] ||
+    rp_fail "leaf config theme overridden: $(cat "$RP_TMP/leaf.out")"
+
 # The picker lists untracked and non-ASCII Markdown files, unquoted.
 repo=$RP_TMP/pickrepo
 mkdir -p "$repo/docs" && git -C "$repo" init -q && printf x >"$repo/docs/žćč.md" && printf x >"$repo/README.md" &&

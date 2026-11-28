@@ -33,6 +33,24 @@ REX_BESIDE_MARKDOWN_VIEWER='["sh","'"$dump"'","'"$RP_TMP"'/j2.json"]' env -u REX
 [ "$(jq -c . j2.json)" = "$(jq -nc --arg f "$RP_TMP/a.md" '[$f]')" ] ||
     rp_fail "environment JSON viewer got $(jq -c . j2.json)"
 
+# An auto-picked leaf follows light/dark mode unless the user chose a theme.
+mkdir -p "$RP_TMP/fakebin" "$RP_TMP/xdg/leaf"
+cat >"$RP_TMP/fakebin/leaf" <<EOF
+#!/bin/sh
+printf 'theme=%s args=%s\n' "\${LEAF_THEME:-}" "\$*" >"$RP_TMP/leaf.out"
+EOF
+chmod +x "$RP_TMP/fakebin/leaf"
+auto() { env -u REX_BLOCK -u REX_BESIDE_MARKDOWN_VIEWER -u REX_BESIDE_MARKDOWN_APP \
+    XDG_CONFIG_HOME="$RP_TMP/xdg" PATH="$RP_TMP/fakebin:$PATH" "$RP_REPO/bin/beside" "$@"; }
+( unset LEAF_THEME; auto a.md ) || rp_fail "auto leaf failed"
+[ "$(cat leaf.out)" = "theme=$(rp_leaf_theme) args=-w $RP_TMP/a.md" ] || rp_fail "auto leaf got: $(cat leaf.out)"
+printf 'theme = "forest"\n' >"$RP_TMP/xdg/leaf/config.toml"
+( unset LEAF_THEME; auto a.md ) || rp_fail "auto leaf with a config theme failed"
+[ "$(cat leaf.out)" = "theme= args=-w $RP_TMP/a.md" ] || rp_fail "config theme was overridden: $(cat leaf.out)"
+rm "$RP_TMP/xdg/leaf/config.toml"
+( LEAF_THEME=forest auto a.md ) || rp_fail "auto leaf with LEAF_THEME failed"
+[ "$(cat leaf.out)" = "theme=forest args=-w $RP_TMP/a.md" ] || rp_fail "LEAF_THEME was overridden: $(cat leaf.out)"
+
 # A malformed array is an error, not a command named "[...".
 err=$(out -v '["sh",' a.md 2>&1) && rp_fail "malformed JSON viewer ran"
 printf '%s' "$err" | grep -q "viewer must be words or a JSON array of strings" || rp_fail "malformed message: $err"
