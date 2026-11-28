@@ -1,0 +1,59 @@
+# Shared helpers for rex-pane's integration tests. Source from a test script.
+# Tests run against the local Rex server in a throwaway session.
+
+RP_REPO=$(cd "$(dirname "$0")/.." && pwd)
+RP_HARNESS=$RP_REPO/tests/harness.lua
+RP_TMP=$RP_REPO/tests/tmp/$$
+export RP_REPO RP_HARNESS RP_TMP
+
+rp_fail() {
+    printf 'FAIL %s: %s\n' "$(basename "$0")" "$*" >&2
+    exit 1
+}
+
+# Creates session rex-pane-test-PID; exports RP_SESSION, RP_WINDOW, RP_BLOCK.
+rp_session_start() {
+    mkdir -p "$RP_TMP"
+    out=$(rex new "rex-pane-test-$$" -c "$RP_TMP" --json) || rp_fail "cannot create a test session"
+    RP_SESSION=$(printf '%s' "$out" | jq -r .session_id)
+    RP_WINDOW=$(printf '%s' "$out" | jq -r '.initial_windows[0].window_id')
+    RP_BLOCK=$(printf '%s' "$out" | jq -r '.initial_windows[0].block_ids[0]')
+    export RP_SESSION RP_WINDOW RP_BLOCK
+    # Isolate the pane state file from the user's own.
+    XDG_STATE_HOME=$RP_TMP/state
+    export XDG_STATE_HOME
+}
+
+rp_session_stop() {
+    [ -n "${RP_SESSION:-}" ] && rex kill "$RP_SESSION" >/dev/null 2>&1
+    rm -rf "$RP_TMP"
+}
+
+rp_blocks() {
+    rex api call session.list_blocks "{\"session_id\":\"$RP_SESSION\"}"
+}
+
+rp_view() {
+    rex api call session.view "{\"session_id\":\"$RP_SESSION\"}"
+}
+
+# Number of blocks with LABEL in the test window.
+rp_count_label() {
+    rp_blocks | jq --arg w "$RP_WINDOW" --arg l "$1" \
+        '[.blocks[] | select(.window_id == $w and .label == $l)] | length'
+}
+
+# Runs an action from the harness as if called from the test pane.
+rp_do() {
+    REX_BLOCK=$RP_BLOCK rex do "$RP_HARNESS" --action "$@"
+}
+
+# Waits up to $2 seconds (default 5) for command $1 to succeed.
+rp_wait() {
+    i=0
+    while ! eval "$1" >/dev/null 2>&1; do
+        i=$((i + 1))
+        [ "$i" -gt "$(( ${2:-5} * 10 ))" ] && return 1
+        sleep 0.1
+    done
+}
