@@ -1,0 +1,80 @@
+#!/bin/sh
+# rex-pane: run a command in a Rex pane beside the caller's pane.
+# One pane per LABEL per tab: an existing pane with the same label is replaced.
+# Focus stays in the caller's pane.
+#
+# Usage: rex-pane [-r PCT] [-p right|below|left|above] [-k] LABEL -- CMD [ARGS...]
+#   -r PCT   size of the new pane in percent (default 45)
+#   -p DIR   where to place it (default right)
+#   -k       keep the pane open after CMD exits (for one-shot output)
+#   For pipes or shell syntax: rex-pane logs -- sh -c 'stern app | tspin'
+# Outside Rex, CMD runs in the current terminal.
+#
+# Needs require("rex-pane").setup{} in the Rex init.lua.
+
+usage() {
+    sed -n '6,11s/^# \{0,1\}//p' "$0"
+}
+
+ratio=${REX_PANE_RATIO:-} place= keep=
+while getopts 'r:p:kh' opt; do
+    case $opt in
+        r) ratio=$OPTARG ;;
+        p) place=$OPTARG ;;
+        k) keep=1 ;;
+        h) usage; exit 0 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+done
+shift $((OPTIND - 1))
+
+if [ $# -lt 3 ] || [ "$2" != -- ]; then
+    usage >&2
+    exit 2
+fi
+label=$1
+shift 2
+
+if [ -z "${REX_BLOCK:-}" ] || ! command -v rex >/dev/null 2>&1; then
+    exec "$@"
+fi
+
+# One argument as a JSON string. The trailing "." keeps trailing newlines.
+json_string() {
+    printf '%s.' "$1" | awk '
+        { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, "\\r")
+          out = (NR > 1 ? out "\\n" : "") $0 }
+        END { sub(/\.$/, "", out); printf "\"%s\"", out }'
+}
+
+argv=
+for arg do
+    argv="${argv:+$argv,}$(json_string "$arg")"
+done
+
+set -- label="$label" argv="[$argv]" cwd="$PWD"
+[ -n "$ratio" ] && set -- "$@" ratio="$ratio"
+[ -n "$place" ] && set -- "$@" place="$place"
+[ -n "$keep" ] && set -- "$@" keep=1
+
+if [ -n "${REX_PANE_SCRIPT:-}" ]; then
+    set -- "$REX_PANE_SCRIPT" --action pane_beside "$@"
+else
+    set -- pane_beside "$@"
+fi
+
+err=$(mktemp "${TMPDIR:-/tmp}/rex-pane.XXXXXX") || exit 1
+out=$(rex do "$@" 2>"$err")
+status=$?
+if [ $status -ne 0 ]; then
+    if grep -q -e 'no action named "pane_beside"' -e 'reading script' "$err"; then
+        echo 'rex-pane: add require("rex-pane").setup{} to your Rex init.lua' >&2
+        status=1
+    else
+        cat "$err" >&2
+    fi
+    rm -f "$err"
+    exit $status
+fi
+rm -f "$err"
+printf '%s\n' "$out" | sed -n 's/.*"block_id":"\([^"]*\)".*/\1/p'
