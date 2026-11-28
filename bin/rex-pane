@@ -71,7 +71,7 @@ if [ $status -ne 0 ]; then
         echo 'rex-pane: add require("rex-pane").setup{} to your Rex init.lua' >&2
         status=1
     else
-        cat "$err" >&2
+        sed "s/^Error: /rex-pane: /" "$err" >&2
     fi
     rm -f "$err"
     exit $status

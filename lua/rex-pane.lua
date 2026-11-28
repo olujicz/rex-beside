@@ -179,6 +179,101 @@ end
 
 local function truthy(v) return v == true or v == "1" or v == "true" end
 
+local function exec_ok(argv)
+    local result = rex.exec(argv)
+    return result and result.ok, result
+end
+
+-- Absolute path of an installed program. The server's PATH is often short,
+-- so common install directories are checked too.
+function I.find_executable(name)
+    local ok, result = exec_ok({ "/usr/bin/which", name })
+    if ok then return (result.stdout:gsub("\n$", "")) end
+    local home = os.getenv("HOME") or ""
+    for _, dir in ipairs({ "/opt/homebrew/bin", "/usr/local/bin", home .. "/.local/bin",
+        "/home/linuxbrew/.linuxbrew/bin", "/usr/bin", "/bin" }) do
+        local path = dir .. "/" .. name
+        if exec_ok({ "/bin/test", "-x", path }) then return path end
+    end
+end
+
+local auto_viewers = {
+    { "leaf", "-w" },
+    { "glow", "-t" },
+    { "bat", "--paging=always", "-l", "md" },
+}
+
+local function with_path(argv, path)
+    local out = { path }
+    for i = 2, #argv do out[#out + 1] = argv[i] end
+    return out
+end
+
+local function explicit_terminal(argv, find)
+    local path = argv[1]:find("/", 1, true) and argv[1] or find(argv[1])
+    if not path then error("markdown viewer not found: " .. argv[1], 0) end
+    return { kind = "terminal", argv = with_path(argv, path) }
+end
+
+local function app_value(v)
+    if v == true or v == "true" then return true end
+    return v
+end
+
+-- Picks the viewer. layers.call = { viewer?, app? } (strings, from one call
+-- or the environment); layers.config = setup's markdown_viewer (an argv list
+-- or { app = … }). The first layer that sets anything wins; with none,
+-- auto-detect a terminal viewer. find(name) returns a path or nil.
+function I.resolve_viewer(layers, find)
+    local call_layer = layers.call or {}
+    if call_layer.viewer or call_layer.app then
+        if call_layer.viewer and call_layer.app then
+            error("set either a viewer or an app, not both", 0)
+        end
+        if call_layer.app then return { kind = "app", app = app_value(call_layer.app) } end
+        return explicit_terminal(I.parse_command(call_layer.viewer), find)
+    end
+    local config = layers.config
+    if config then
+        if config.app and config[1] then error("set either a viewer or an app, not both", 0) end
+        if config.app then return { kind = "app", app = app_value(config.app) } end
+        if config[1] then return explicit_terminal(config, find) end
+    end
+    for _, argv in ipairs(auto_viewers) do
+        local path = find(argv[1])
+        if path then return { kind = "terminal", argv = with_path(argv, path) } end
+    end
+    return { kind = "terminal", argv = { find("less") or "/usr/bin/less" } }
+end
+
+-- Opens a Markdown file beside the caller (terminal viewer) or in a
+-- desktop app. args: path (absolute), viewer?, app?
+function I.show_markdown(ctx, args)
+    local path = args.path
+    if not path:match("^/") then error("path must be absolute: " .. path, 0) end
+    local dir = path:match("^(.*)/[^/]*$")
+    if dir == "" then dir = "/" end
+    if not exec_ok({ "/bin/test", "-d", dir }) then error("no such directory: " .. dir, 0) end
+    if not exec_ok({ "/bin/test", "-e", path }) then
+        if not exec_ok({ "/usr/bin/touch", path }) then error("cannot create " .. path, 0) end
+    end
+
+    local viewer = I.resolve_viewer({
+        call = { viewer = args.viewer, app = args.app },
+        config = (M.config or {}).markdown_viewer,
+    }, I.find_executable)
+    if viewer.kind == "app" then
+        error("desktop app mode is not available yet", 0)
+    end
+    return {
+        block_id = I.open_beside(ctx, {
+            label = "markdown",
+            argv = I.viewer_argv(viewer.argv, path),
+            cwd = dir,
+        }),
+    }
+end
+
 local registered = false
 
 local defaults = { ratio = 45, place = "right", markdown_viewer = nil, keys = {} }
@@ -214,6 +309,14 @@ function M.setup(opts, ctx)
                 }),
             }
         end,
+    }
+
+    rex.action{
+        name = "show_markdown",
+        title = "Show Markdown Beside",
+        description = "Shows a Markdown file beside the calling pane, or in a desktop app.",
+        args = { path = "string", viewer = "string?", app = "string?" },
+        run = function(actx, args) return I.show_markdown(actx, args) end,
     }
     return M
 end
