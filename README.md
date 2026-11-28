@@ -308,6 +308,28 @@ For one call, use `beside -v 'COMMAND' FILE.md`. For every call from a shell, se
 `REX_BESIDE_MARKDOWN_VIEWER`. A per-call choice beats the environment, which
 beats `setup{}`.
 
+### Follow light and dark mode
+
+A viewer picks its own colors. glow detects the terminal's background, but
+leaf uses its built-in dark `ocean` theme unless told otherwise, even in
+light mode. To have leaf follow macOS appearance, choose its theme when the
+pane opens:
+
+```lua
+require("rex-beside").setup{
+  markdown_viewer = {
+    "/bin/sh", "-c",
+    'theme=arctic; '
+      .. '[ "$(/usr/bin/defaults read -g AppleInterfaceStyle 2>/dev/null)" = Dark ] && theme=ocean; '
+      .. 'LEAF_THEME=$theme exec /opt/homebrew/bin/leaf -w "$1"',
+    "leaf", "{file}",
+  },
+}
+```
+
+Replace `arctic` and `ocean` with any leaf themes, including your own in
+`~/.config/leaf/themes`.
+
 ### Use a desktop app instead
 
 ```lua
@@ -318,6 +340,24 @@ Or `beside --app Typora FILE.md`, or `REX_BESIDE_MARKDOWN_APP`. No pane
 opens; the app does. Whether it reloads on save is up to the app. The app
 opens on the machine running the Rex server, so rex-beside refuses when no Rex
 window is connected on that machine.
+
+## Your themes and settings
+
+rex-beside sets no colors and no fonts of its own:
+
+- Side panes are ordinary Rex terminals, so they use your Rex theme, font,
+  line height and Improve Text Contrast setting.
+- Commands run with your login shell's environment and draw their own
+  colors, exactly as they would anywhere else.
+- Markdown opens in the viewer you choose, with that viewer's own config
+  and theme.
+- Status reports carry only a state and a message; Rex decides how its tab
+  and session indicators look.
+- `beside --status`, `--doctor` and the palette lists are plain text and
+  Rex's own palette.
+
+So a theme change in Rex, your shell or your viewer applies to rex-beside's
+panes too, with nothing to change here.
 
 ## For agents
 
