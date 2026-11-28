@@ -54,4 +54,9 @@ rm "$RP_TMP/xdg/leaf/config.toml"
 # A malformed array is an error, not a command named "[...".
 err=$(out -v '["sh",' a.md 2>&1) && rp_fail "malformed JSON viewer ran"
 printf '%s' "$err" | grep -q "viewer must be words or a JSON array of strings" || rp_fail "malformed message: $err"
+
+# --edit runs the editor here, at the first target's line.
+REX_BESIDE_EDITOR="sh $dump $RP_TMP/e.json" out --edit "a b.txt:4" c.txt || rp_fail "--edit outside Rex"
+[ "$(jq -c . e.json)" = "$(jq -nc --arg a "$RP_TMP/a b.txt" --arg c "$RP_TMP/c.txt" '["+4",$a,$c]')" ] ||
+    rp_fail "--edit outside Rex got $(jq -c . e.json)"
 exit 0

@@ -16,6 +16,12 @@ First release.
   keeps its size, or `mixed` puts Markdown on the right and commands below;
   `auto` picks one from the pane's size. Panes share the space evenly,
   replacing one keeps its place, and closing one evens out the rest.
+- `beside --edit FILE[:LINE[:COL]]...` opens files in your editor beside
+  you, at the line, and moves focus there (`--no-focus` keeps it). Neovim
+  is shared: later files open in the same editor over its socket, keeping
+  unsaved changes. Other editors get one pane per file. A bare `--close`
+  leaves editors open, and closing Neovim refuses while it has unsaved
+  changes.
 - `beside --arrange [LAYOUT]` moves open side panes into another layout
   without restarting them, and `--layout` shows the setting, what `auto`
   picks and the tab's layout. The skill uses them to fit the layout to the

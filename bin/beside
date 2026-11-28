@@ -13,6 +13,7 @@ usage() {
 Usage: beside [-l LAYOUT] [-p DIR] [-r PCT] [-k] [-w] LABEL -- CMD [ARGS...]
        beside [-l LAYOUT] [-p DIR] [-r PCT] [-v VIEWER | --app APP] FILE.md
        CMD | beside [-l LAYOUT] [-p DIR] [-r PCT] [-v VIEWER | --app APP] [-]
+       beside --edit [--no-focus] FILE[:LINE[:COL]]...
        beside --status [LABEL] | --tail LABEL [-n LINES]
        beside --close [LABEL]
        beside --arrange [LAYOUT] | --layout
@@ -30,11 +31,17 @@ Usage: beside [-l LAYOUT] [-p DIR] [-r PCT] [-k] [-w] LABEL -- CMD [ARGS...]
   session indicators); a failed command's output is saved for --tail.
   -v VIEWER   Markdown viewer, e.g. 'glow -t' or '["mdcat","{file}"]'
   --app APP   open the Markdown in a desktop app ("true" = default app)
+  --edit      open files in your editor beside you, at LINE (and COL), and
+              move focus there (--no-focus keeps it here). Neovim is shared:
+              later files open in the same editor, keeping unsaved changes;
+              other editors get one pane per file. Editor: $REX_BESIDE_EDITOR,
+              setup{ editor = {...} }, $VISUAL, $EDITOR, nvim, else vi
   --status    list this tab's side panes: what each is doing or how it ended
   --tail      print a side pane's last lines (default 20); for a pane closed
               after its command failed, the output saved when it failed
   --close     close the pane labelled LABEL, or every pane rex-beside opened
-              in this tab
+              in this tab except editors (closing the Neovim pane refuses
+              while it has unsaved changes)
   --arrange   move this tab's side panes into LAYOUT without restarting them;
               without LAYOUT, pick the configured one again for the pane's
               current size
@@ -55,7 +62,7 @@ bad_usage() { usage >&2; exit 2; }
 
 mode='' ratio=${REX_BESIDE_RATIO:-} place='' layout=${REX_BESIDE_LAYOUT:-} keep='' wait='' pos='' run=''
 viewer=${REX_BESIDE_MARKDOWN_VIEWER:-} app=${REX_BESIDE_MARKDOWN_APP:-}
-viewer_flag='' layout_flag='' lines=''
+viewer_flag='' layout_flag='' lines='' focus=1
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
 while [ $# -gt 0 ]; do
@@ -73,6 +80,22 @@ while [ $# -gt 0 ]; do
         --app) [ $# -ge 2 ] || bad_usage; app=$2 viewer='' viewer_flag=1; shift 2 ;;
         --close | --arrange | --layout | --status | --tail | --doctor | --version)
             [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
+        --edit)
+            # Its targets are the rest of the arguments, after --no-focus.
+            [ -z "$mode$pos" ] || bad_usage
+            mode=edit
+            shift
+            while [ $# -gt 0 ]; do
+                case $1 in
+                    --no-focus) focus=''; shift ;;
+                    --) shift; break ;;
+                    -?*) bad_usage ;;
+                    *) break ;;
+                esac
+            done
+            [ $# -ge 1 ] || bad_usage
+            break
+            ;;
         -h | --help) usage; exit 0 ;;
         -?*) bad_usage ;;
         *) [ -z "$pos" ] || bad_usage; pos=$1; shift ;;
@@ -83,7 +106,7 @@ if [ -n "$mode" ]; then
     # --close takes an optional label; nothing else takes options.
     { [ -z "$run$place$keep$viewer_flag$layout_flag" ] && [ "$pos" != - ]; } || bad_usage
     case $mode in
-        close | arrange | status) ;;
+        close | arrange | status | edit) ;;
         tail) [ -n "$pos" ] || bad_usage ;;
         *) [ -z "$pos" ] || bad_usage ;;
     esac
@@ -255,6 +278,56 @@ open_pane() {
 # ---- --version, --doctor, --close -----------------------------------------
 
 case $mode in
+    edit)
+        if in_rex; then
+            set -- targets="$(json_argv "$@")" cwd="$PWD" search_path="$PATH"
+            [ -n "$focus" ] || set -- "$@" focus=0
+            [ -z "${REX_BESIDE_EDITOR:-}" ] || set -- "$@" beside_editor="$REX_BESIDE_EDITOR"
+            [ -z "${VISUAL:-}" ] || set -- "$@" visual="$VISUAL"
+            [ -z "${EDITOR:-}" ] || set -- "$@" editor="$EDITOR"
+            result=$(rex_action beside_edit "$@") || exit
+            message=$(json_field message "$result")
+            [ -z "$message" ] || printf 'beside: %s\n' "$message" >&2
+            ids=$(printf '%s\n' "$result" | sed -n 's/.*"block_ids":\(\[[^]]*\]\).*/\1/p')
+            [ -z "$ids" ] || json_array_lines "$ids"
+            exit 0
+        fi
+        # Outside Rex: the editor runs here, on every file, at the first
+        # one's line. Targets are read as inside Rex (lua/rex-beside/editor.lua).
+        first=1
+        for target do
+            shift
+            path=$target line=''
+            if [ ! -e "$target" ]; then
+                case $target in
+                    ?*:[0-9]*)
+                        rest=${target##*:}
+                        before=${target%:*}
+                        case $rest in *[!0-9]*) ;; *)
+                            line=$rest path=$before
+                            case $before in ?*:[0-9]*)
+                                l2=${before##*:}
+                                case $l2 in *[!0-9]*) ;; *) line=$l2 path=${before%:*} ;; esac
+                                ;;
+                            esac
+                            ;;
+                        esac
+                        ;;
+                esac
+            fi
+            case $path in /*) ;; *) path=$PWD/$path ;; esac
+            if [ -n "$first" ] && [ -n "$line" ]; then set -- "$@" "+$line"; fi
+            first=''
+            set -- "$@" "$path"
+        done
+        editor=${REX_BESIDE_EDITOR:-${VISUAL:-${EDITOR:-}}}
+        if [ -z "$editor" ]; then
+            if command -v nvim >/dev/null 2>&1; then editor='nvim'; else editor='vi'; fi
+        fi
+        set -f
+        # shellcheck disable=SC2086 # the editor is words, as $EDITOR is
+        exec $editor "$@"
+        ;;
     version)
         echo "rex-beside $version"
         exit 0
@@ -279,6 +352,9 @@ case $mode in
             check ok "in Rex pane $REX_BLOCK"
             set -- search_path="$PATH"
             [ -z "$layout" ] || set -- "$@" layout="$layout"
+            [ -z "${REX_BESIDE_EDITOR:-}" ] || set -- "$@" beside_editor="$REX_BESIDE_EDITOR"
+            [ -z "${VISUAL:-}" ] || set -- "$@" visual="$VISUAL"
+            [ -z "${EDITOR:-}" ] || set -- "$@" editor="$EDITOR"
             if info=$(rex_action beside_info "$@" 2>&1); then
                 module=$(json_field version "$info")
                 if [ "$module" = "$version" ]; then
@@ -293,6 +369,11 @@ case $mode in
                 case $v in
                     error:*) check FAIL "Markdown viewer: ${v#error: }" ;;
                     *) check ok "Markdown viewer: $v" ;;
+                esac
+                e=$(json_field editor "$info")
+                case $e in
+                    error:*) check FAIL "editor: ${e#error: }" ;;
+                    *) check ok "editor: $e" ;;
                 esac
                 check ok "state: $(json_field state "$info")"
                 warnings=$(json_field warnings "$info")

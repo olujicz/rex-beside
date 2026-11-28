@@ -148,8 +148,14 @@ local actions = {
         name = "beside_info",
         title = "rex-beside Info",
         description = "Reports rex-beside's version, settings and Markdown viewer.",
-        args = { search_path = "string?", layout = "string?" },
-        run = function(actx, args) return I.info(args.search_path, actx, args.layout) end,
+        args = {
+            search_path = "string?",
+            layout = "string?",
+            beside_editor = "string?",
+            visual = "string?",
+            editor = "string?",
+        },
+        run = function(actx, args) return I.info(args.search_path, actx, args.layout, args) end,
     },
 }
 

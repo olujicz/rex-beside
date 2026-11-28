@@ -1,6 +1,6 @@
 ---
 name: rex-beside
-description: Show long-running output or a Markdown document in a Rex pane beside your own, without taking the user's focus. Use when $REX_BLOCK is set and the user should be able to watch something while you keep working - a dev server, test watcher, log tail, build, or a plan/report you are writing - or when the user asks to show, open or preview something "beside", "next to" or "in a pane". Not for short commands whose output you read yourself.
+description: Show long-running output or a Markdown document in a Rex pane beside your own, without taking the user's focus. Use when $REX_BLOCK is set and the user should be able to watch something while you keep working - a dev server, test watcher, log tail, build, or a plan/report you are writing - or when the user asks to show, open or preview something "beside", "next to" or "in a pane", or asks you to open a file for them to edit. Not for short commands whose output you read yourself.
 ---
 
 # rex-beside
@@ -101,6 +101,27 @@ some-command | beside    # piped Markdown
   reload: if a capture right after an edit shows the old text, capture once
   more before deciding reload is broken.
 
+## Open a file for the user to edit
+
+```sh
+beside --edit config/server.toml:12     # at line 12; focus moves there
+beside --edit src/app.ts:42:7 README.md # several files; column too
+```
+
+- Only when the user asks you to open a file for them ("open the config so
+  I can fix the port"). Files you change yourself, you edit yourself; don't
+  open files they didn't ask to see.
+- Always give the exact line they need: the setting to change, the line an
+  error points at.
+- Focus moves to the editor, because the user asked for the file. Add
+  `--no-focus` only if they ask to stay where they are.
+- With Neovim there's one shared editor pane, labelled `editor`: later
+  files open in it and its unsaved changes stay. Other editors get one pane
+  per file (`edit:NAME`); a file already open there is focused, not
+  reopened, and beside says the line wasn't applied.
+- Don't close editor panes. A bare `beside --close` leaves them alone, and
+  `beside --close editor` refuses while there are unsaved changes.
+
 ## Check, read, close
 
 ```sh
@@ -108,7 +129,7 @@ beside --status                       # every side pane: working, done, error or
 beside --tail LABEL                   # a pane's last 20 lines (-n N for more)
 rex capture -b LABEL --trim --unwrap  # a pane's whole screen and scrollback
 beside --close LABEL                # close that pane
-beside --close                      # close every pane rex-beside opened in this tab
+beside --close                      # close every pane rex-beside opened in this tab, except editors
 ```
 
 - Command panes report their state to Rex, so the user sees it in Rex's tab
@@ -132,4 +153,5 @@ server, and mention them in your summary.
 - Don't open a pane for a command whose output only you need. Run it
   directly and read the result.
 - Don't open several panes for the same purpose. Reuse the label.
-- Don't move focus or send keys to the user's panes.
+- Don't move focus or send keys to the user's panes. The one exception is
+  `beside --edit`, when the user asked for the file.

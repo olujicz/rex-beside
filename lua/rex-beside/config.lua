@@ -89,7 +89,8 @@ function I.check_config(opts, warn)
 end
 
 -- What --doctor reports: the module's version, settings and chosen viewer.
-function I.info(search_path, ctx, args_layout)
+-- env holds the caller's beside_editor, visual and editor, for the editor.
+function I.info(search_path, ctx, args_layout, env)
     local config = M.config or {}
     local layout = args_layout or config.layout or "auto"
     if layout == "auto" and ctx and ctx.block_id then
@@ -113,6 +114,20 @@ function I.info(search_path, ctx, args_layout)
             .. " -w (your leaf theme, else arctic or ocean to match light/dark)"
     else
         viewer_text = table.concat(viewer.argv, " ")
+    end
+    env = env or {}
+    local ok_editor, editor = pcall(I.resolve_editor, {
+        env = env.beside_editor,
+        config = config.editor,
+        visual = env.visual,
+        editor = env.editor,
+    }, function(name) return I.find_executable(name, search_path) end)
+    local editor_text
+    if not ok_editor then
+        editor_text = "error: " .. tostring(editor)
+    else
+        editor_text = table.concat(editor.argv, " ")
+            .. (editor.nvim and " (shared Neovim)" or " (one pane per file)")
     end
     -- What --layout reports: the setting and who set it, what auto picks
     -- here, and the layout this tab's side panes already use.
@@ -140,6 +155,7 @@ function I.info(search_path, ctx, args_layout)
         tab_layout = tab_layout or "none",
         tab_panes = tab_panes,
         viewer = viewer_text,
+        editor = editor_text,
         state = I.state_path(),
         warnings = table.concat(M.warnings or {}, "; "),
     }

@@ -3,7 +3,7 @@
 Side panes for Rex: `bin/beside` (POSIX sh) is a thin client for the
 actions in `lua/rex-beside/` (Lua 5.1, run inside the Rex server): `init.lua`
 registers them, and each other module holds one concern (`layout`, `panes`,
-`viewer`, `markdown`, `palette`, `config`, `state`, shared helpers in
+`viewer`, `markdown`, `editor`, `palette`, `config`, `state`, shared helpers in
 `core`). Shell that runs in panes lives in real files there (`run.sh`,
 `leaf.sh`), never in Lua strings, so shellcheck covers it.
 `skills/rex-beside/SKILL.md` is the agent skill that ships to users.
