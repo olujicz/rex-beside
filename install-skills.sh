@@ -83,7 +83,7 @@ if [ -n "$uninstall" ]; then
     # shellcheck disable=SC2329 # called through each_target
     remove() {
         t=$2/$1
-        { [ -e "$t" ] || [ -L "$t" ]; } && ours "$t" && rm -rf "$t" && echo "removed $t"
+        ours "$t" && rm -rf "$t" && echo "removed $t"
         return 0
     }
     each_target remove

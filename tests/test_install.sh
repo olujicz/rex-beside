@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests for install.sh, against temporary directories only.
+# Tests for install.sh, against temporary directories only. Needs no Rex.
 set -u
 . "$(dirname "$0")/lib.sh"
 trap 'rm -rf "$RP_TMP"' EXIT
@@ -7,7 +7,6 @@ mkdir -p "$RP_TMP/bin" "$RP_TMP/config"
 printf 'rex.bind("ctrl+a", "x")\n' >"$RP_TMP/config/init.lua"
 before=$(cksum <"$RP_TMP/config/init.lua")
 inst() { HOME=$RP_TMP/home sh "$RP_REPO/install.sh" --prefix "$RP_TMP/bin" --config-dir "$RP_TMP/config" "$@"; }
-points_into_repo() { [ -L "$1" ] && case $(readlink "$1") in "$RP_REPO"/*) true ;; *) false ;; esac; }
 
 [ -x "$RP_REPO/install.sh" ] || rp_fail "install.sh is not executable"
 out=$(inst) || rp_fail "install failed: $out"

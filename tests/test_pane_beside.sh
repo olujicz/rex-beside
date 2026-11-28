@@ -11,7 +11,7 @@ exists() { rp_blocks | jq -e --arg b "$1" '[.blocks[] | select(.block_id == $b)]
 # Opens a pane labelled logs and returns its ID.
 out=$(rp_do rex_pane_run label=logs argv='["sleep","60"]') || rp_fail "pane_beside failed: $out"
 first=$(printf '%s' "$out" | jq -r .block_id)
-[ "$(printf '%s' "$out" | jq -r .version)" = "$(jq -r .version "$RP_REPO/.claude-plugin/plugin.json")" ] ||
+[ "$(printf '%s' "$out" | jq -r .version)" = "$(rp_version)" ] ||
     rp_fail "result lacks the module version: $out"
 case $first in block:*) ;; *) rp_fail "no block_id in: $out" ;; esac
 [ "$(rp_count_label logs)" = 1 ] || rp_fail "expected one logs pane"
@@ -32,7 +32,7 @@ rex api call session.set_block_label \
     "{\"session_id\":\"$RP_SESSION\",\"block_id\":\"$RP_BLOCK\",\"label\":\"claude\"}" >/dev/null ||
     rp_fail "cannot label the caller"
 err=$(rp_do rex_pane_run label=claude argv='["sleep","60"]' 2>&1) && rp_fail "replaced a pane it didn't open"
-printf '%s' "$err" | grep -q "rex-pane didn't open" || rp_fail "foreign label message: $err"
+printf '%s' "$err" | grep -q "rex-pane can't replace" || rp_fail "foreign label message: $err"
 exists "$RP_BLOCK" || rp_fail "caller pane was closed"
 [ "$(rp_count_label claude)" = 1 ] || rp_fail "expected only the caller labelled claude"
 

@@ -6,6 +6,12 @@ RP_HARNESS=$RP_REPO/tests/harness.lua
 RP_TMP=$RP_REPO/tests/tmp/$$
 export RP_REPO RP_HARNESS RP_TMP
 
+# True when $1 is a symlink into this checkout.
+points_into_repo() { [ -L "$1" ] && case $(readlink "$1") in "$RP_REPO"/*) true ;; *) false ;; esac; }
+
+# The version the plugin manifest states.
+rp_version() { jq -r .version "$RP_REPO/.claude-plugin/plugin.json"; }
+
 rp_fail() {
     printf 'FAIL %s: %s\n' "$(basename "$0")" "$*" >&2
     exit 1

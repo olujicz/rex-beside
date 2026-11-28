@@ -35,11 +35,11 @@ EOF
 }
 bad_usage() { usage >&2; exit 2; }
 
-mode='' ratio=${REX_PANE_RATIO:-} place='' keep='' wait='' label='' run=''
+mode='' ratio=${REX_PANE_RATIO:-} place='' keep='' wait='' pos='' run=''
 viewer=${REX_PANE_MARKDOWN_VIEWER:-} app=${REX_PANE_MARKDOWN_APP:-}
-viewer_flag='' file=''
-# Options may come before or after the label or file; everything after --
-# is the command.
+viewer_flag=''
+# Options may come before or after the one positional argument (a label or
+# a file); everything after -- is the command.
 while [ $# -gt 0 ]; do
     case $1 in
         --) run=1; shift; break ;;
@@ -53,31 +53,39 @@ while [ $# -gt 0 ]; do
         --app) [ $# -ge 2 ] || bad_usage; app=$2 viewer='' viewer_flag=1; shift 2 ;;
         --close | --doctor | --version) [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
         -h | --help) usage; exit 0 ;;
-        -) [ -z "$label" ] || bad_usage; label=-; shift ;;
-        -*) bad_usage ;;
-        *) [ -z "$label" ] || bad_usage; label=$1; shift ;;
+        -?*) bad_usage ;;
+        *) [ -z "$pos" ] || bad_usage; pos=$1; shift ;;
     esac
 done
 
 if [ -n "$mode" ]; then
-    # --close, --doctor and --version take no pane options.
-    { [ -z "$run$ratio$place$keep$viewer_flag" ] && [ "$label" != - ]; } || bad_usage
-    [ "$mode" = close ] || [ -z "$label" ] || bad_usage
+    # --close takes an optional label; nothing else takes options.
+    { [ -z "$run$ratio$place$keep$viewer_flag" ] && [ "$pos" != - ]; } || bad_usage
+    [ "$mode" = close ] || [ -z "$pos" ] || bad_usage
+    label=$pos
 elif [ -n "$run" ]; then
-    { [ -n "$label" ] && [ "$label" != - ] && [ $# -ge 1 ] && [ -z "$viewer_flag" ]; } || bad_usage
+    { [ -n "$pos" ] && [ "$pos" != - ] && [ $# -ge 1 ] && [ -z "$viewer_flag" ]; } || bad_usage
+    label=$pos
 else
     # Markdown: the positional is the file; no file and a terminal on stdin
     # means the user forgot something.
     [ -z "$keep" ] || bad_usage
-    [ -n "$label" ] || [ ! -t 0 ] || bad_usage
-    file=${label:--}
-    label=''
+    [ -n "$pos" ] || [ ! -t 0 ] || bad_usage
+    file=${pos:--}
 fi
+
+tab=$(printf '\t') cr=$(printf '\r') nl='
+'
 
 in_rex() { [ -n "${REX_BLOCK:-}" ] && command -v rex >/dev/null 2>&1; }
 
-# One argument as a JSON string. The trailing "." keeps trailing newlines.
+# One argument as a JSON string. Plain text needs no escaping, so it skips
+# awk; otherwise the trailing "." keeps trailing newlines.
 json_string() {
+    case $1 in
+        *[\\\"$tab$cr]* | *"$nl"*) ;;
+        *) printf '"%s"' "$1"; return ;;
+    esac
     printf '%s.' "$1" | awk '
         { gsub(/\\/, "&&"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, "\\r")
           out = (NR > 1 ? out "\\n" : "") $0 }
@@ -87,6 +95,59 @@ json_argv() { # the arguments as a JSON array of strings
     a=''
     for arg do a="${a:+$a,}$(json_string "$arg")"; done
     printf '[%s]' "$a"
+}
+# A JSON array of strings, one element per line. Fails on anything else,
+# including an element with a newline or a \u escape outside ASCII.
+json_array_lines() {
+    printf '%s' "$1" | awk '
+        { text = text (NR > 1 ? "\n" : "") $0 }
+        function ws() { while (substr(text, i, 1) ~ /[ \t\n\r]/) i++ }
+        function fail() { bad = 1; exit 1 }
+        END {
+            if (bad) exit 1
+            i = 1; ws()
+            if (substr(text, i++, 1) != "[") fail()
+            n = 0
+            while (1) {
+                ws()
+                if (substr(text, i++, 1) != "\"") fail()
+                s = ""
+                while (1) {
+                    c = substr(text, i++, 1)
+                    if (c == "") fail()
+                    if (c == "\"") break
+                    if (c == "\n") fail()
+                    if (c == "\\") {
+                        e = substr(text, i++, 1)
+                        if (e == "n" || e == "r") fail()
+                        else if (e == "t") c = "\t"
+                        else if (e == "u") {
+                            h = tolower(substr(text, i, 4)); i += 4; v = 0
+                            for (k = 1; k <= 4; k++) {
+                                d = index("0123456789abcdef", substr(h, k, 1))
+                                if (d == 0) fail()
+                                v = v * 16 + d - 1
+                            }
+                            if (v < 32 || v > 126) fail()
+                            c = sprintf("%c", v)
+                        } else if (e == "\"" || e == "\\" || e == "/") c = e
+                        else fail()
+                    }
+                    s = s c
+                }
+                out[++n] = s
+                ws()
+                c = substr(text, i++, 1)
+                if (c == "]") break
+                if (c != ",") fail()
+            }
+            ws()
+            if (i <= length(text)) fail()
+            for (k = 1; k <= n; k++) print out[k]
+        }'
+}
+json_number() { # json_number NAME JSON: a number field of flat, one-line JSON
+    printf '%s\n' "$2" | sed -n 's/.*"'"$1"'":\([0-9.]*\).*/\1/p'
 }
 json_field() { # json_field NAME JSON: a string field of flat, one-line JSON
     printf '%s\n' "$2" |
@@ -108,20 +169,22 @@ rex_action() {
     err=$(mktemp "${TMPDIR:-/tmp}/rex-pane.XXXXXX") || exit 1
     out=$(rex do "$@" 2>"$err")
     status=$?
+    msg=$(sed -n 1p "$err")
+    rm -f "$err"
     if [ $status -ne 0 ]; then
-        if grep -q -e "no action named \"$action\"" -e 'reading script' "$err"; then
-            echo 'rex-pane: add require("rex-pane").setup{} to your Rex init.lua, or run rex config reload' >&2
-            status=1
-        elif grep -q 'no argument named' "$err"; then
-            echo "rex-pane: the rex-pane module loaded in Rex is older than this command ($version); run rex config reload, or update the module" >&2
-            status=1
-        else
-            sed -n '1s/^Error: /rex-pane: /p' "$err" >&2
-        fi
-        rm -f "$err"
+        case $msg in
+            *"no action named \"$action\""* | *'reading script'*)
+                echo 'rex-pane: add require("rex-pane").setup{} to your Rex init.lua, or run rex config reload' >&2
+                exit 1
+                ;;
+            *'no argument named'*)
+                echo "rex-pane: the rex-pane module loaded in Rex is older than this command ($version); run rex config reload, or update the module" >&2
+                exit 1
+                ;;
+        esac
+        printf '%s\n' "${msg#Error: }" | sed 's/^/rex-pane: /' >&2
         exit $status
     fi
-    rm -f "$err"
     module=$(json_field version "$out")
     if [ -n "$module" ] && [ "$module" != "$version" ]; then
         echo "rex-pane: warning: this command is $version but the module loaded in Rex is $module; update the older one" >&2
@@ -169,7 +232,7 @@ case $mode in
                 else
                     check FAIL "module $module loaded in Rex, but this command is $version"
                 fi
-                check ok "panes go $(json_field place "$info") at $(printf '%s' "$info" | sed -n 's/.*"ratio":\([0-9.]*\).*/\1/p')%"
+                check ok "panes go $(json_field place "$info") at $(json_number ratio "$info")%"
                 v=$(json_field viewer "$info")
                 case $v in
                     error:*) check FAIL "Markdown viewer: ${v#error: }" ;;
@@ -196,13 +259,10 @@ case $mode in
         ;;
     close)
         in_rex || exit 0
-        if [ -n "$label" ]; then
-            result=$(rex_action rex_pane_close label="$label") || exit
-        else
-            result=$(rex_action rex_pane_close) || exit
-        fi
-        closed=$(printf '%s' "$result" | sed -n 's/.*"closed":\([0-9]*\).*/\1/p')
-        if [ -n "$label" ] && [ "${closed:-0}" -eq 0 ]; then
+        set --
+        [ -z "$label" ] || set -- label="$label"
+        result=$(rex_action rex_pane_close "$@") || exit
+        if [ -n "$label" ] && [ "$(json_number closed "$result")" = 0 ]; then
             echo "rex-pane: no pane labelled $label that rex-pane opened in this tab" >&2
             exit 1
         fi
@@ -216,14 +276,14 @@ if [ -n "$run" ]; then
     in_rex || exec "$@"
     set -- label="$label" argv="$(json_argv "$@")" cwd="$PWD"
     [ -n "$keep" ] && set -- "$@" keep=1
+    block=$(open_pane rex_pane_run "$@") || exit
     if [ -z "$wait" ]; then
-        open_pane rex_pane_run "$@"
-        exit
+        [ -z "$block" ] || printf '%s\n' "$block"
+        exit 0
     fi
 
     # -w: rex wait returns the command's exit status. The pane stays open
     # (-w implies -k) so the user can still read it.
-    block=$(open_pane rex_pane_run "$@") || exit
     [ -n "$block" ] || { echo "rex-pane: Rex returned no pane" >&2; exit 1; }
     rex wait "$block" >/dev/null 2>&1
     status=$?
@@ -274,8 +334,38 @@ if ! in_rex; then
         exec xdg-open "$file"
     fi
     if [ -n "$viewer" ]; then
-        # shellcheck disable=SC2086 # the viewer is words, as with -v
-        exec $viewer "$file"
+        # Words or a JSON array, with the file at {file} or appended: the
+        # same rules the Lua module applies inside Rex.
+        case $viewer in
+            \[*)
+                lines=$(json_array_lines "$viewer") && [ -n "$lines" ] || {
+                    echo "rex-pane: viewer must be words or a JSON array of strings: $viewer" >&2
+                    exit 2
+                }
+                set --
+                while IFS= read -r word; do set -- "$@" "$word"; done <<EOF
+$lines
+EOF
+                ;;
+            *)
+                set -f
+                # shellcheck disable=SC2086 # the viewer is words, as with -v
+                set -- $viewer
+                set +f
+                ;;
+        esac
+        placed=''
+        for word do
+            shift
+            if [ "$word" = "{file}" ]; then
+                set -- "$@" "$file"
+                placed=1
+            else
+                set -- "$@" "$word"
+            fi
+        done
+        [ -n "$placed" ] || set -- "$@" "$file"
+        exec "$@"
     fi
     # Same order as auto_viewers in lua/rex-pane.lua.
     for v in "leaf -w" "glow -t" "bat --paging=always -l md" less; do

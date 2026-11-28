@@ -1,13 +1,14 @@
 #!/bin/sh
 # Runs rex-pane's tests: Lua unit tests, then every tests/test_*.sh.
 # Needs a running local Rex server, rex and jq.
-# --offline runs what needs no Rex, as CI does: the installer and version
-# tests, and the unit tests under luajit or lua5.1 with a stand-in for rex.
+# --offline runs what needs no Rex, as CI does: the tests whose header says
+# "Needs no Rex", and the unit tests under luajit or lua5.1.
 cd "$(dirname "$0")/.." || exit 1
 status=0
 
 if [ "${1:-}" = --offline ]; then
-    set -- tests/test_install.sh tests/test_install_skills.sh tests/test_versions.sh
+    # shellcheck disable=SC2046 # test file names have no spaces
+    set -- $(grep -l '^# .*Needs no Rex' tests/test_*.sh)
     lua=$(command -v luajit || command -v lua5.1 || command -v lua)
     if [ -z "$lua" ]; then
         echo "unit: SKIP (no luajit, lua5.1 or lua)"

@@ -119,44 +119,17 @@ end
 
 local function write_state(entries)
     local path = I.state_path()
-    local dir = path:match("^(.*)/[^/]+$")
-    if dir then rex.exec({ "/bin/mkdir", "-p", dir }) end
     local file = io.open(path, "w")
-    if not file then return end
+    if not file then
+        -- First write: make the folder, then try again.
+        local dir = path:match("^(.*)/[^/]+$")
+        if dir then rex.exec({ "/bin/mkdir", "-p", dir }) end
+        file = io.open(path, "w")
+        if not file then return end
+    end
     -- An empty Lua table encodes as an object; write an empty array.
     file:write(#entries > 0 and rex.json.encode(entries) or "[]")
     file:close()
-end
-
--- Drops this session's entries whose blocks are gone; keeps other sessions'.
-local function prune(entries, session_id)
-    local live = {}
-    for _, block in ipairs(list_blocks(session_id)) do
-        live[block.block_id] = true
-    end
-    local kept = {}
-    for _, e in ipairs(entries) do
-        if e.session_id ~= session_id or live[e.block_id] then kept[#kept + 1] = e end
-    end
-    return kept
-end
-
-function I.record_pane(session_id, block_id)
-    local entries = prune(read_state(), session_id)
-    entries[#entries + 1] = { session_id = session_id, block_id = block_id }
-    write_state(entries)
-end
-
--- Block IDs this module opened in the session that still exist.
-function I.tracked_panes(session_id)
-    local before = read_state()
-    local entries = prune(before, session_id)
-    if #entries ~= #before then write_state(entries) end
-    local ids = {}
-    for _, e in ipairs(entries) do
-        if e.session_id == session_id then ids[#ids + 1] = e.block_id end
-    end
-    return ids
 end
 
 local function caller_window(ctx, blocks)
@@ -175,38 +148,80 @@ local function caller_cwd(ctx)
     return cwd or os.getenv("HOME")
 end
 
+local function require_pane(ctx)
+    if not (ctx and ctx.block_id) then error("Run this from a Rex pane", 0) end
+end
+
+-- The panes in the caller's tab, labelled label when it is given, split
+-- into the ones rex-pane opened (mine; never the caller) and whether any
+-- other has that label. Also returns the state with this session's dead
+-- entries dropped, for the caller to update and save. Lists blocks once.
+local function side_panes(ctx, label)
+    require_pane(ctx)
+    local blocks = list_blocks(ctx.session_id)
+    local live = {}
+    for _, block in ipairs(blocks) do
+        live[block.block_id] = true
+    end
+    local entries, ours = {}, {}
+    for _, e in ipairs(read_state()) do
+        if e.session_id ~= ctx.session_id then
+            entries[#entries + 1] = e
+        elseif live[e.block_id] then
+            entries[#entries + 1] = e
+            ours[e.block_id] = true
+        end
+    end
+    local window = caller_window(ctx, blocks)
+    local mine, foreign = {}, false
+    for _, block in ipairs(blocks) do
+        if block.window_id == window and (label == nil or block.label == label) then
+            if ours[block.block_id] and block.block_id ~= ctx.block_id then
+                mine[#mine + 1] = block.block_id
+            elseif label ~= nil then
+                foreign = true
+            end
+        end
+    end
+    return mine, foreign, entries
+end
+
+-- Closes blocks and saves entries without them. Returns how many closed.
+local function close_and_save(ctx, ids, entries)
+    local closed, gone = 0, {}
+    for _, id in ipairs(ids) do
+        if rex.call("block.close", { session_id = ctx.session_id, block_id = id }) then
+            closed = closed + 1
+        end
+        gone[id] = true
+    end
+    local kept = {}
+    for _, e in ipairs(entries) do
+        if not gone[e.block_id] then kept[#kept + 1] = e end
+    end
+    return closed, kept
+end
+
 -- Opens argv in a new pane beside the caller and returns its block ID.
 -- opts: label, argv (list), ratio?, place?, keep? (boolean), cwd?
 function I.open_beside(ctx, opts)
-    if not (ctx and ctx.block_id) then error("Run this from a Rex pane", 0) end
     local config = M.config or {}
     local split =
         I.split_params(opts.place or config.place or "right", opts.ratio or config.ratio or 45)
 
-    -- Replace only panes rex-pane opened; never close one the user labelled.
-    local blocks = list_blocks(ctx.session_id)
-    local window = caller_window(ctx, blocks)
-    local ours = {}
-    for _, id in ipairs(I.tracked_panes(ctx.session_id)) do
-        ours[id] = true
+    -- Replace only panes rex-pane opened; never one the user labelled, nor
+    -- the pane the caller runs in.
+    local mine, foreign, entries = side_panes(ctx, opts.label)
+    if foreign then
+        error(
+            ("a pane labelled %q that rex-pane can't replace is already in this tab"):format(
+                opts.label
+            )
+                .. " (one it didn't open, or the one you're running in); use another label",
+            0
+        )
     end
-    local replace = {}
-    for _, block in ipairs(blocks) do
-        if block.window_id == window and block.label == opts.label then
-            if not ours[block.block_id] then
-                error(
-                    ("a pane labelled %q that rex-pane didn't open is already in this tab;"):format(
-                        opts.label
-                    ) .. " use another label",
-                    0
-                )
-            end
-            replace[#replace + 1] = block.block_id
-        end
-    end
-    for _, id in ipairs(replace) do
-        rex.call("block.close", { session_id = ctx.session_id, block_id = id })
-    end
+    local _, kept = close_and_save(ctx, mine, entries)
 
     local options = { command = opts.argv, cwd = opts.cwd or caller_cwd(ctx) }
     if opts.keep then options.exit = { on_completion = false } end
@@ -221,7 +236,8 @@ function I.open_beside(ctx, opts)
     })
     local block_id = created.block_ids and created.block_ids[1]
     if not block_id then error("Rex created no pane", 0) end
-    I.record_pane(ctx.session_id, block_id)
+    kept[#kept + 1] = { session_id = ctx.session_id, block_id = block_id }
+    write_state(kept)
     return block_id
 end
 
@@ -233,14 +249,12 @@ local function exec_ok(argv, opts)
 end
 
 -- Absolute path of an installed program, looked up on search_path (the
--- caller's PATH) when given. The server's own PATH is often short, so common
--- install directories are checked too.
+-- caller's PATH) when given, else the server's. Either may be short, so
+-- common install directories are searched after it, in one `which`.
 function I.find_executable(name, search_path)
-    local opts = search_path and { env = { PATH = search_path } } or nil
-    local ok, result = exec_ok({ "/usr/bin/which", name }, opts)
-    if ok then return (result.stdout:gsub("\n$", "")) end
     local home = os.getenv("HOME") or ""
-    for _, dir in ipairs({
+    local dirs = table.concat({
+        search_path or os.getenv("PATH") or "",
         "/opt/homebrew/bin",
         "/usr/local/bin",
         home .. "/.local/bin",
@@ -251,16 +265,17 @@ function I.find_executable(name, search_path)
         home .. "/.local/share/mise/shims",
         "/usr/bin",
         "/bin",
-    }) do
-        local path = dir .. "/" .. name
-        if exec_ok({ "/bin/test", "-x", path }) then return path end
-    end
+    }, ":")
+    local ok, result = exec_ok({ "/usr/bin/which", name }, { env = { PATH = dirs } })
+    if ok then return (result.stdout:gsub("\n$", "")) end
 end
 
+-- Tried in order; bin/rex-pane has the same list for use outside Rex.
 local auto_viewers = {
     { "leaf", "-w" },
     { "glow", "-t" },
     { "bat", "--paging=always", "-l", "md" },
+    { "less" },
 }
 
 local function with_path(argv, path)
@@ -305,7 +320,7 @@ function I.resolve_viewer(layers, find)
         local path = find(argv[1])
         if path then return { kind = "terminal", argv = with_path(argv, path) } end
     end
-    return { kind = "terminal", argv = { find("less") or "/usr/bin/less" } }
+    return { kind = "terminal", argv = { "/usr/bin/less" } }
 end
 
 -- The command that opens file in a desktop app. app == true means the
@@ -364,10 +379,13 @@ function I.show_markdown(ctx, args)
     if not path:match("^/") then error("path must be absolute: " .. path, 0) end
     local dir = path:match("^(.*)/[^/]*$")
     if dir == "" then dir = "/" end
-    if not exec_ok({ "/bin/test", "-d", dir }) then error("no such directory: " .. dir, 0) end
-    if not exec_ok({ "/bin/test", "-e", path }) then
-        if not exec_ok({ "/usr/bin/touch", path }) then error("cannot create " .. path, 0) end
+    -- Create the file if missing, so it can be shown before it is written.
+    local file = io.open(path, "a")
+    if not file then
+        if not exec_ok({ "/bin/test", "-d", dir }) then error("no such directory: " .. dir, 0) end
+        error("cannot create " .. path, 0)
     end
+    file:close()
 
     local function find(name) return I.find_executable(name, args.search_path) end
     local viewer = I.resolve_viewer({
@@ -407,46 +425,10 @@ end
 -- Closes the panes rex-pane opened in the caller's window, only those
 -- labelled label when it is given. Returns the count.
 function I.close_side_panes(ctx, label)
-    if not (ctx and ctx.block_id) then error("Run this from a Rex pane", 0) end
-    local blocks = list_blocks(ctx.session_id)
-    local window = caller_window(ctx, blocks)
-    local in_window = {}
-    for _, block in ipairs(blocks) do
-        if block.window_id == window and (label == nil or block.label == label) then
-            in_window[block.block_id] = true
-        end
-    end
-    local closed = 0
-    for _, id in ipairs(I.tracked_panes(ctx.session_id)) do
-        if in_window[id] and id ~= ctx.block_id then
-            if rex.call("block.close", { session_id = ctx.session_id, block_id = id }) then
-                closed = closed + 1
-            end
-        end
-    end
-    I.tracked_panes(ctx.session_id)
+    local mine, _, entries = side_panes(ctx, label)
+    local closed, kept = close_and_save(ctx, mine, entries)
+    write_state(kept)
     return closed
-end
-
-local function git_md_files(root, which)
-    local listed = rex.exec({
-        "/usr/bin/git",
-        "-C",
-        root,
-        "-c",
-        "core.quotePath=false",
-        "ls-files",
-        "-z",
-        which,
-        "--exclude-standard",
-        "--",
-        "*.md",
-    })
-    local names = {}
-    for name in (listed and listed.ok and listed.stdout or ""):gmatch("[^%z]+") do
-        names[#names + 1] = name
-    end
-    return names
 end
 
 -- Markdown files under the caller's Git root (or its directory), for a
@@ -458,12 +440,25 @@ function I.markdown_files(cwd)
     local files, untracked = {}, {}
     if repo and repo.ok then
         root = repo.stdout:gsub("\n$", "")
-        for _, name in ipairs(git_md_files(root, "--cached")) do
+        -- -t tags each name: "? " for untracked, a letter for tracked.
+        local listed = rex.exec({
+            "/usr/bin/git",
+            "-C",
+            root,
+            "-c",
+            "core.quotePath=false",
+            "ls-files",
+            "-z",
+            "-t",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            "*.md",
+        })
+        for tag, name in (listed and listed.ok and listed.stdout or ""):gmatch("(%S) ([^%z]+)") do
             files[#files + 1] = name
-        end
-        for _, name in ipairs(git_md_files(root, "--others")) do
-            files[#files + 1] = name
-            untracked[name] = true
+            if tag == "?" then untracked[name] = true end
         end
     else
         local found =
@@ -503,7 +498,7 @@ function I.pick_items(root, files, untracked)
 end
 
 function I.show_markdown_pick(ctx)
-    if not (ctx and ctx.block_id) then error("Run this from a Rex pane", 0) end
+    require_pane(ctx)
     require_local(ctx)
     local root, files, untracked = I.markdown_files(caller_cwd(ctx))
     if #files == 0 then error("No Markdown files under " .. root, 0) end
@@ -518,8 +513,10 @@ end
 
 local registered = false
 
-local defaults = { ratio = 45, place = "right", markdown_viewer = nil, keys = {} }
-local known_keys = { pick_markdown = true, close_side_panes = true }
+local defaults = { ratio = 45, place = "right" }
+-- setup's keys option: binding name -> the action it binds.
+local key_actions =
+    { pick_markdown = "rex_pane_pick_markdown", close_side_panes = "rex_pane_close" }
 
 local function is_viewer(v)
     if type(v) ~= "table" then return false end
@@ -560,7 +557,7 @@ function I.check_config(opts, warn)
                 warn("keys must be a table; ignoring it")
             else
                 for name, chord in pairs(v) do
-                    if not known_keys[name] then
+                    if not key_actions[name] then
                         warn("unknown key binding " .. tostring(name))
                     elseif type(chord) ~= "string" then
                         warn("keys." .. name .. ' must be a string such as "ctrl+cmd+m"')
@@ -608,7 +605,6 @@ local keywords = "rex-pane pane split side beside markdown"
 -- Adds the module's version to an action's result, so bin/rex-pane can tell
 -- when it talks to an older or newer module.
 local function versioned(result)
-    result = result or {}
     result.version = M.version
     return result
 end
@@ -706,9 +702,9 @@ function M.setup(opts, ctx)
         run = function(_, args) return I.info(args.search_path) end,
     })
 
-    local keys = M.config.keys
-    if keys.pick_markdown then rex.bind(keys.pick_markdown, "rex_pane_pick_markdown") end
-    if keys.close_side_panes then rex.bind(keys.close_side_panes, "rex_pane_close") end
+    for name, chord in pairs(M.config.keys) do
+        rex.bind(chord, key_actions[name])
+    end
     return M
 end
 

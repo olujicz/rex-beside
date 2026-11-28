@@ -1,13 +1,12 @@
 #!/bin/sh
-# Tests for install-skills.sh and the plugin manifests, against temporary
-# directories only.
+# Tests for install-skills.sh, against temporary directories only.
+# Needs no Rex.
 set -u
 . "$(dirname "$0")/lib.sh"
 trap 'rm -rf "$RP_TMP"' EXIT
 H=$RP_TMP/home
 mkdir -p "$H"
 inst() { env -u CLAUDE_CONFIG_DIR -u CODEX_HOME HOME="$H" sh "$RP_REPO/install-skills.sh" "$@"; }
-points_into_repo() { [ -L "$1" ] && case $(readlink "$1") in "$RP_REPO"/*) true ;; *) false ;; esac; }
 skill=rex-side-panes
 
 [ -x "$RP_REPO/install-skills.sh" ] || rp_fail "install-skills.sh is not executable"

@@ -100,7 +100,7 @@ grep -q "warning: this command is .* but the module loaded in Rex is 0.0.1" "$RP
     rp_fail "no version warning: $(cat "$RP_TMP/warn")"
 
 # --version matches the module and the manifests.
-[ "$("$RP_REPO/bin/rex-pane" --version)" = "rex-pane $(jq -r .version "$RP_REPO/.claude-plugin/plugin.json")" ] ||
+[ "$("$RP_REPO/bin/rex-pane" --version)" = "rex-pane $(rp_version)" ] ||
     rp_fail "--version: $("$RP_REPO/bin/rex-pane" --version)"
 
 # --close LABEL closes one pane; a label it didn't open is an error.
