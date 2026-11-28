@@ -1,0 +1,6 @@
+shell=sh
+# Follow sourced files such as tests/lib.sh.
+external-sources=true
+source-path=SCRIPTDIR
+# `rex do ...` is a command, not a loop body.
+disable=SC1010

@@ -108,13 +108,13 @@ Without a clone it downloads the repository and copies the skill:
 curl -fsSL https://raw.githubusercontent.com/olujicz/rex-pane/main/install-skills.sh | sh
 ```
 
-| Option | Meaning |
-| --- | --- |
-| `--agent claude\|codex\|all` | Install for these agents only, creating their folder if needed. |
-| `--dir DIR` | Install into DIR instead, such as a project's `.agents/skills` or `.claude/skills`. |
-| `--copy` | Copy instead of linking. |
-| `--ref REF` | Branch or tag to download. Default `main`. |
-| `--uninstall` | Remove the skill. It only removes what it installed. |
+| Option                       | Meaning                                                                             |
+| ---------------------------- | ----------------------------------------------------------------------------------- |
+| `--agent claude\|codex\|all` | Install for these agents only, creating their folder if needed.                     |
+| `--dir DIR`                  | Install into DIR instead, such as a project's `.agents/skills` or `.claude/skills`. |
+| `--copy`                     | Copy instead of linking.                                                            |
+| `--ref REF`                  | Branch or tag to download. Default `main`.                                          |
+| `--uninstall`                | Remove the skill. It only removes what it installed.                                |
 
 Set `REX_PANE_TARBALL` to a `.tar.gz` URL or file to download from a
 mirror. `install.sh --skills` runs `install-skills.sh` for you.
@@ -136,12 +136,12 @@ rex-pane report -k -- git log --oneline -20
 rex-pane tests -w -- npm test
 ```
 
-| Option | Meaning |
-| --- | --- |
-| `-p right\|below\|left\|above` | Where the pane goes. Default `right`. |
-| `-r PCT` | How much of the space it gets, in percent. Default 45, or `$REX_PANE_RATIO`. |
-| `-k` | Keep the pane open after the command exits. |
-| `-w` | Wait for the command to exit, print what the pane shows and exit with the command's status. The pane stays open. |
+| Option                         | Meaning                                                                                                          |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `-p right\|below\|left\|above` | Where the pane goes. Default `right`.                                                                            |
+| `-r PCT`                       | How much of the space it gets, in percent. Default 45, or `$REX_PANE_RATIO`.                                     |
+| `-k`                           | Keep the pane open after the command exits.                                                                      |
+| `-w`                           | Wait for the command to exit, print what the pane shows and exit with the command's status. The pane stays open. |
 
 Without `-w` it prints the new pane's block ID and returns straight away.
 `-w` suits one-shot commands, such as a test run, where you want to watch
@@ -166,12 +166,12 @@ piping again updates the same pane, and files left for a day are removed.
 rex-pane calls actions the module registers, which you can also run from
 the command palette or with `rex do`:
 
-| Action | What it does |
-| --- | --- |
-| `pane_beside` | Runs a command beside the calling pane. |
-| `show_markdown` | Shows a Markdown file beside the calling pane. |
+| Action               | What it does                                                  |
+| -------------------- | ------------------------------------------------------------- |
+| `pane_beside`        | Runs a command beside the calling pane.                       |
+| `show_markdown`      | Shows a Markdown file beside the calling pane.                |
 | `show_markdown_pick` | Picks a Markdown file in the current repository and shows it. |
-| `close_side_panes` | Closes the panes rex-pane opened in this tab. |
+| `close_side_panes`   | Closes the panes rex-pane opened in this tab.                 |
 
 ## Configuration
 
@@ -236,11 +236,17 @@ needs to read. Read it in [skills/rex-side-panes/SKILL.md](skills/rex-side-panes
 ## Development
 
 ```sh
-sh tests/run.sh
+brew install stylua lua-language-server shellcheck prettier jq
+make hooks   # lint before each commit
+make fmt     # format Lua, Markdown and JSON
+make lint    # StyLua, lua-language-server, shellcheck, Prettier
+make test    # all tests
 ```
 
-The tests need a running local Rex server and `jq`. They create and remove
-their own sessions.
+`make test` needs a running local Rex server. The tests create and remove
+their own sessions. CI runs the lint and `make test-offline`, the installer
+tests, which need no Rex. `types/rex.lua` describes the Rex Lua API for the
+language server.
 
 ## Licence
 

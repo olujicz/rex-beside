@@ -1,0 +1,4 @@
+#!/bin/sh
+# Lints before each commit. Enable with `make hooks`; skip once with
+# `git commit --no-verify`.
+exec sh "$(git rev-parse --show-toplevel)/tests/lint.sh"

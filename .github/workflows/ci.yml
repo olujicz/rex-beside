@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install linters
+        run: brew install stylua lua-language-server shellcheck prettier
+      - name: Lint
+        run: make lint
+
+  # The pane tests need a running Rex server, so CI runs only the installer
+  # tests. Run `make test` locally before merging.
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Installer tests
+        run: make test-offline

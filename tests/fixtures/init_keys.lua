@@ -1,4 +1,6 @@
 -- Rex config fixture: loads rex-pane from this checkout.
 local here = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/") or "."
 package.path = here:gsub("/tests/fixtures$", "") .. "/lua/?.lua;" .. package.path
-require("rex-pane").setup{ keys = { pick_markdown = "ctrl+cmd+m", close_side_panes = "ctrl+cmd+x" } }
+require("rex-pane").setup({
+    keys = { pick_markdown = "ctrl+cmd+m", close_side_panes = "ctrl+cmd+x" },
+})

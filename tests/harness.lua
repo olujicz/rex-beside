@@ -3,4 +3,4 @@
 local here = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/") or "."
 local repo = here:gsub("/tests$", "")
 package.path = repo .. "/lua/?.lua;" .. package.path
-require("rex-pane").setup{}
+require("rex-pane").setup({})

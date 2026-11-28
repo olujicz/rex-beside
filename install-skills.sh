@@ -80,6 +80,7 @@ each_target() { # calls "$1 SKILL_NAME DIR" for every skill and target folder
 if [ -n "$uninstall" ]; then
     # Uninstall needs no source: it removes anything of ours with a known name.
     skill_names=rex-side-panes
+    # shellcheck disable=SC2329 # called through each_target
     remove() {
         t=$2/$1
         { [ -e "$t" ] || [ -L "$t" ]; } && ours "$t" && rm -rf "$t" && echo "removed $t"
@@ -106,7 +107,9 @@ else
             ;;
         *) cp "$tarball" "$tmp/src.tar.gz" || die "cannot read $tarball" ;;
     esac
-    mkdir "$tmp/src" && tar -xzf "$tmp/src.tar.gz" -C "$tmp/src" || die "cannot unpack $tarball"
+    if ! mkdir "$tmp/src" || ! tar -xzf "$tmp/src.tar.gz" -C "$tmp/src"; then
+        die "cannot unpack $tarball"
+    fi
     src=$(find "$tmp/src" -maxdepth 2 -type d -name skills | head -n 1)
     [ -n "$src" ] || die "no skills folder in $tarball"
 fi

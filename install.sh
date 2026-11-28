@@ -15,7 +15,7 @@ repo=$(cd "$(dirname "$0")" && pwd)
 prefix=$HOME/.local/bin
 config_file=${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}
 config_dir=$(dirname "$config_file")
-bin_only= skills= uninstall=
+bin_only='' skills='' uninstall=''
 tab=$(printf '\t')
 
 usage() { sed -n '5,11s/^# \{0,1\}//p' "$0"; }

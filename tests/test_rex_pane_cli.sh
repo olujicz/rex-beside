@@ -11,6 +11,7 @@ nl=$(printf 'two\nlines')
 tab=$(printf 'tab\there')
 
 # Arguments reach the program unchanged.
+# shellcheck disable=SC2016 # literal $HOME on purpose
 out=$(cli dump -- sh "$RP_REPO/tests/argv_dump.sh" "$dump" \
     'a b' '"q"' "it's" '$HOME' 'back\slash' "$nl" "$tab" 'žćč 🚀' '') || rp_fail "rex-pane failed: $out"
 rp_wait "[ -s '$dump' ]" 10 || rp_fail "the command never ran"

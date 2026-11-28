@@ -38,57 +38,141 @@ eq(I.parse_command('["open","-a","Marked 2"]'), { "open", "-a", "Marked 2" }, "j
 
 -- viewer_argv: {file} token or path appended.
 eq(I.viewer_argv({ "glow", "-t" }, "/x/a.md"), { "glow", "-t", "/x/a.md" }, "append")
-eq(I.viewer_argv({ "mdcat", "{file}", "--paginate" }, "/x/a.md"), { "mdcat", "/x/a.md", "--paginate" }, "token")
+eq(
+    I.viewer_argv({ "mdcat", "{file}", "--paginate" }, "/x/a.md"),
+    { "mdcat", "/x/a.md", "--paginate" },
+    "token"
+)
 
 -- resolve_viewer: which viewer show_markdown uses.
 local function finder(installed)
     local set = {}
-    for _, name in ipairs(installed) do set[name] = true end
+    for _, name in ipairs(installed) do
+        set[name] = true
+    end
     return function(name) return set[name] and ("/bin/" .. name) or nil end
 end
 local all = finder({ "leaf", "glow", "bat", "less", "mdcat" })
 
-eq(I.resolve_viewer({ call = { viewer = "glow -p" }, config = { "bat" } }, all),
-    { argv = { "/bin/glow", "-p" }, kind = "terminal" }, "call beats config")
-eq(I.resolve_viewer({ call = {}, config = { "mdcat", "{file}" } }, all),
-    { argv = { "/bin/mdcat", "{file}" }, kind = "terminal" }, "config viewer")
-eq(I.resolve_viewer({ config = { app = "Marked 2" } }, all),
-    { app = "Marked 2", kind = "app" }, "config app")
-eq(I.resolve_viewer({ call = { app = "true" } }, all), { app = true, kind = "app" }, "call app true")
-eq(I.resolve_viewer({ call = { app = "Typora" }, config = { "glow" } }, all),
-    { app = "Typora", kind = "app" }, "call app beats config viewer")
+eq(
+    I.resolve_viewer({ call = { viewer = "glow -p" }, config = { "bat" } }, all),
+    { argv = { "/bin/glow", "-p" }, kind = "terminal" },
+    "call beats config"
+)
+eq(
+    I.resolve_viewer({ call = {}, config = { "mdcat", "{file}" } }, all),
+    { argv = { "/bin/mdcat", "{file}" }, kind = "terminal" },
+    "config viewer"
+)
+eq(
+    I.resolve_viewer({ config = { app = "Marked 2" } }, all),
+    { app = "Marked 2", kind = "app" },
+    "config app"
+)
+eq(
+    I.resolve_viewer({ call = { app = "true" } }, all),
+    { app = true, kind = "app" },
+    "call app true"
+)
+eq(
+    I.resolve_viewer({ call = { app = "Typora" }, config = { "glow" } }, all),
+    { app = "Typora", kind = "app" },
+    "call app beats config viewer"
+)
 eq(I.resolve_viewer({}, all), { argv = { "/bin/leaf", "-w" }, kind = "terminal" }, "auto leaf")
-eq(I.resolve_viewer({}, finder({ "glow" })), { argv = { "/bin/glow", "-t" }, kind = "terminal" }, "auto glow")
-eq(I.resolve_viewer({}, finder({ "bat" })),
-    { argv = { "/bin/bat", "--paging=always", "-l", "md" }, kind = "terminal" }, "auto bat")
-eq(I.resolve_viewer({}, finder({})), { argv = { "/usr/bin/less" }, kind = "terminal" }, "auto less fallback")
-eq(I.resolve_viewer({ call = { viewer = "/opt/x/mdv" } }, finder({})),
-    { argv = { "/opt/x/mdv" }, kind = "terminal" }, "absolute viewer path kept")
-fails(I.resolve_viewer, "set either a viewer or an app, not both", "both in call",
-    { call = { viewer = "glow", app = "Typora" } }, all)
-fails(I.resolve_viewer, "set either a viewer or an app, not both", "both in config",
-    { config = { "glow", app = "Typora" } }, all)
-fails(I.resolve_viewer, "markdown viewer not found: mdfoo", "missing viewer",
-    { call = { viewer = "mdfoo" } }, all)
+eq(
+    I.resolve_viewer({}, finder({ "glow" })),
+    { argv = { "/bin/glow", "-t" }, kind = "terminal" },
+    "auto glow"
+)
+eq(
+    I.resolve_viewer({}, finder({ "bat" })),
+    { argv = { "/bin/bat", "--paging=always", "-l", "md" }, kind = "terminal" },
+    "auto bat"
+)
+eq(
+    I.resolve_viewer({}, finder({})),
+    { argv = { "/usr/bin/less" }, kind = "terminal" },
+    "auto less fallback"
+)
+eq(
+    I.resolve_viewer({ call = { viewer = "/opt/x/mdv" } }, finder({})),
+    { argv = { "/opt/x/mdv" }, kind = "terminal" },
+    "absolute viewer path kept"
+)
+fails(
+    I.resolve_viewer,
+    "set either a viewer or an app, not both",
+    "both in call",
+    { call = { viewer = "glow", app = "Typora" } },
+    all
+)
+fails(
+    I.resolve_viewer,
+    "set either a viewer or an app, not both",
+    "both in config",
+    { config = { "glow", app = "Typora" } },
+    all
+)
+fails(
+    I.resolve_viewer,
+    "markdown viewer not found: mdfoo",
+    "missing viewer",
+    { call = { viewer = "mdfoo" } },
+    all
+)
 
 -- app_command: how a desktop app opens the file.
-eq(I.app_command("Darwin", "Marked 2", "/x/a.md"), { "/usr/bin/open", "-a", "Marked 2", "/x/a.md" }, "mac app")
+eq(
+    I.app_command("Darwin", "Marked 2", "/x/a.md"),
+    { "/usr/bin/open", "-a", "Marked 2", "/x/a.md" },
+    "mac app"
+)
 eq(I.app_command("Darwin", true, "/x/a.md"), { "/usr/bin/open", "/x/a.md" }, "mac default")
 eq(I.app_command("Linux", true, "/x/a.md"), { "xdg-open", "/x/a.md" }, "linux default")
-eq(I.app_command("Linux", "typora", "/x/a.md", function(n) return "/bin/" .. n end),
-    { "/bin/sh", "-c", '"$0" "$1" >/dev/null 2>&1 &', "/bin/typora", "/x/a.md" }, "linux app")
-fails(I.app_command, "desktop app mode supports macOS and Linux", "other os", "FreeBSD", true, "/x/a.md")
-fails(I.app_command, "markdown app not found: typora", "linux missing app", "Linux", "typora", "/x/a.md",
-    function() return nil end)
+eq(
+    I.app_command("Linux", "typora", "/x/a.md", function(n) return "/bin/" .. n end),
+    { "/bin/sh", "-c", '"$0" "$1" >/dev/null 2>&1 &', "/bin/typora", "/x/a.md" },
+    "linux app"
+)
+fails(
+    I.app_command,
+    "desktop app mode supports macOS and Linux",
+    "other os",
+    "FreeBSD",
+    true,
+    "/x/a.md"
+)
+fails(
+    I.app_command,
+    "markdown app not found: typora",
+    "linux missing app",
+    "Linux",
+    "typora",
+    "/x/a.md",
+    function() return nil end
+)
 
 -- has_local_app_client: is someone watching on the server's machine?
 local function client(kind, transport, state)
-    return { connection_state = state or "connected", info = { kind = kind }, principal = { transport = transport } }
+    return {
+        connection_state = state or "connected",
+        info = { kind = kind },
+        principal = { transport = transport },
+    }
 end
-eq(I.has_local_app_client({ clients = { client("cli", "unix"), client("app", "unix") } }), true, "local app")
+eq(
+    I.has_local_app_client({ clients = { client("cli", "unix"), client("app", "unix") } }),
+    true,
+    "local app"
+)
 eq(I.has_local_app_client({ clients = { client("cli", "unix") } }), false, "cli only")
 eq(I.has_local_app_client({ clients = { client("app", "tcp") } }), false, "remote app")
-eq(I.has_local_app_client({ clients = { client("app", "unix", "disconnected") } }), false, "disconnected app")
+eq(
+    I.has_local_app_client({ clients = { client("app", "unix", "disconnected") } }),
+    false,
+    "disconnected app"
+)
 eq(I.has_local_app_client({ clients = { { connection_state = "connected" } } }), false, "no info")
 
 return "ok"

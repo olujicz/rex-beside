@@ -57,7 +57,7 @@ err=$(inst --dir "$proj" 2>&1) && rp_fail "replaced a foreign skill"
 printf '%s' "$err" | grep -qF "$proj/$skill" || rp_fail "refusal does not name the folder: $err"
 inst --dir "$proj" --uninstall >/dev/null
 [ "$(cat "$proj/$skill/SKILL.md")" = mine ] || rp_fail "uninstall removed a foreign skill"
-rm -rf "$proj/$skill"
+rm -rf "${proj:?}/$skill"
 
 # Uninstall also clears the old ~/.codex/skills link from earlier versions.
 mkdir -p "$H/.codex/skills" && ln -s "$RP_REPO/skills/$skill" "$H/.codex/skills/$skill"

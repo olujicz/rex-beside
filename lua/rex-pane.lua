@@ -48,7 +48,9 @@ end
 function I.parse_command(s)
     if s:match("^%s*%[") then return I.decode_argv(s) end
     local argv = {}
-    for word in s:gmatch("%S+") do argv[#argv + 1] = word end
+    for word in s:gmatch("%S+") do
+        argv[#argv + 1] = word
+    end
     return argv
 end
 
@@ -101,7 +103,11 @@ local function read_state()
     if not ok or type(decoded) ~= "table" then return {} end
     local entries = {}
     for _, e in ipairs(decoded) do
-        if type(e) == "table" and type(e.session_id) == "string" and type(e.block_id) == "string" then
+        if
+            type(e) == "table"
+            and type(e.session_id) == "string"
+            and type(e.block_id) == "string"
+        then
             entries[#entries + 1] = e
         end
     end
@@ -122,7 +128,9 @@ end
 -- Drops this session's entries whose blocks are gone; keeps other sessions'.
 local function prune(entries, session_id)
     local live = {}
-    for _, block in ipairs(list_blocks(session_id)) do live[block.block_id] = true end
+    for _, block in ipairs(list_blocks(session_id)) do
+        live[block.block_id] = true
+    end
     local kept = {}
     for _, e in ipairs(entries) do
         if e.session_id ~= session_id or live[e.block_id] then kept[#kept + 1] = e end
@@ -156,7 +164,9 @@ end
 
 local function caller_cwd(ctx)
     local process = rex.call(terminal .. ".process", {
-        session_id = ctx.session_id, block_id = ctx.block_id, args = {},
+        session_id = ctx.session_id,
+        block_id = ctx.block_id,
+        args = {},
     })
     local cwd = process and process.foreground and process.foreground.cwd
     return cwd or os.getenv("HOME")
@@ -167,14 +177,17 @@ end
 function I.open_beside(ctx, opts)
     if not (ctx and ctx.block_id) then error("Run this from a Rex pane", 0) end
     local config = M.config or {}
-    local split = I.split_params(opts.place or config.place or "right",
-        opts.ratio or config.ratio or 45)
+    local split =
+        I.split_params(opts.place or config.place or "right", opts.ratio or config.ratio or 45)
 
     local blocks = list_blocks(ctx.session_id)
     local window = caller_window(ctx, blocks)
     for _, block in ipairs(blocks) do
-        if block.window_id == window and block.label == opts.label
-            and block.block_id ~= ctx.block_id then
+        if
+            block.window_id == window
+            and block.label == opts.label
+            and block.block_id ~= ctx.block_id
+        then
             rex.call("block.close", { session_id = ctx.session_id, block_id = block.block_id })
         end
     end
@@ -188,7 +201,7 @@ function I.open_beside(ctx, opts)
         side = split.side,
         ratio = split.ratio,
         focus = false,
-        layout = rex.layout.block{ flavor = shell_flavor, label = opts.label, options = options },
+        layout = rex.layout.block({ flavor = shell_flavor, label = opts.label, options = options }),
     })
     local block_id = created.block_ids and created.block_ids[1]
     if not block_id then error("Rex created no pane", 0) end
@@ -209,9 +222,18 @@ function I.find_executable(name)
     local ok, result = exec_ok({ "/usr/bin/which", name })
     if ok then return (result.stdout:gsub("\n$", "")) end
     local home = os.getenv("HOME") or ""
-    for _, dir in ipairs({ "/opt/homebrew/bin", "/usr/local/bin", home .. "/.local/bin",
-        "/home/linuxbrew/.linuxbrew/bin", home .. "/.cargo/bin", home .. "/go/bin",
-        home .. "/.nix-profile/bin", home .. "/.local/share/mise/shims", "/usr/bin", "/bin" }) do
+    for _, dir in ipairs({
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        home .. "/.local/bin",
+        "/home/linuxbrew/.linuxbrew/bin",
+        home .. "/.cargo/bin",
+        home .. "/go/bin",
+        home .. "/.nix-profile/bin",
+        home .. "/.local/share/mise/shims",
+        "/usr/bin",
+        "/bin",
+    }) do
         local path = dir .. "/" .. name
         if exec_ok({ "/bin/test", "-x", path }) then return path end
     end
@@ -225,7 +247,9 @@ local auto_viewers = {
 
 local function with_path(argv, path)
     local out = { path }
-    for i = 2, #argv do out[#out + 1] = argv[i] end
+    for i = 2, #argv do
+        out[#out + 1] = argv[i]
+    end
     return out
 end
 
@@ -287,8 +311,13 @@ end
 -- person is looking at this machine's screen.
 function I.has_local_app_client(list)
     for _, c in ipairs(list and list.clients or {}) do
-        if c.connection_state == "connected" and c.info and c.info.kind == "app"
-            and c.principal and c.principal.transport == "unix" then
+        if
+            c.connection_state == "connected"
+            and c.info
+            and c.info.kind == "app"
+            and c.principal
+            and c.principal.transport == "unix"
+        then
             return true
         end
     end
@@ -320,7 +349,13 @@ function I.show_markdown(ctx, args)
         end
         local ok, result = exec_ok(argv)
         if not ok then
-            error("cannot open " .. path .. ": " .. tostring(result and result.stderr or "exec failed"), 0)
+            error(
+                "cannot open "
+                    .. path
+                    .. ": "
+                    .. tostring(result and result.stderr or "exec failed"),
+                0
+            )
         end
         return { opened_app = viewer.app, path = path }
     end
@@ -364,13 +399,26 @@ function I.markdown_files(cwd)
     if repo and repo.ok then
         root = repo.stdout:gsub("\n$", "")
         -- Untracked files too (a plan an agent just wrote), unquoted names.
-        local listed = rex.exec({ "/usr/bin/git", "-C", root, "-c", "core.quotePath=false",
-            "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md" })
+        local listed = rex.exec({
+            "/usr/bin/git",
+            "-C",
+            root,
+            "-c",
+            "core.quotePath=false",
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            "*.md",
+        })
         for name in (listed and listed.ok and listed.stdout or ""):gmatch("[^%z]+") do
             files[#files + 1] = name
         end
     else
-        local found = rex.exec({ "/usr/bin/find", cwd, "-maxdepth", "3", "-name", "*.md", "-type", "f" })
+        local found =
+            rex.exec({ "/usr/bin/find", cwd, "-maxdepth", "3", "-name", "*.md", "-type", "f" })
         for line in (found and found.ok and found.stdout or ""):gmatch("[^\n]+") do
             files[#files + 1] = line:sub(#cwd + 2)
         end
@@ -387,7 +435,7 @@ function I.show_markdown_pick(ctx)
     for _, rel in ipairs(files) do
         items[#items + 1] = { id = root .. "/" .. rel, title = rel, icon = "doc.text" }
     end
-    local path, reason, detail = rex.ui.pick{ title = "Show Markdown Beside", items = items }
+    local path, reason, detail = rex.ui.pick({ title = "Show Markdown Beside", items = items })
     if not path then
         if reason and reason ~= "cancelled" then error(detail or reason, 0) end
         return nil
@@ -404,19 +452,27 @@ local defaults = { ratio = 45, place = "right", markdown_viewer = nil, keys = {}
 function M.setup(opts, ctx)
     opts = opts or {}
     local config = {}
-    for k, v in pairs(defaults) do config[k] = v end
-    for k, v in pairs(opts) do config[k] = v end
+    for k, v in pairs(defaults) do
+        config[k] = v
+    end
+    for k, v in pairs(opts) do
+        config[k] = v
+    end
     M.config, M.ctx = config, ctx
     if registered then return M end
     registered = true
 
-    rex.action{
+    rex.action({
         name = "pane_beside",
         title = "Run Command Beside",
         description = "Runs a command in a pane beside the calling pane without taking focus.",
         args = {
-            label = "string", argv = "string", ratio = "number?",
-            place = "string?", keep = "string?", cwd = "string?",
+            label = "string",
+            argv = "string",
+            ratio = "number?",
+            place = "string?",
+            keep = "string?",
+            cwd = "string?",
         },
         run = function(actx, args)
             return {
@@ -430,32 +486,35 @@ function M.setup(opts, ctx)
                 }),
             }
         end,
-    }
+    })
 
-    rex.action{
+    rex.action({
         name = "show_markdown",
         title = "Show Markdown Beside",
         description = "Shows a Markdown file beside the calling pane, or in a desktop app.",
         args = {
-            path = "string", viewer = "string?", app = "string?",
-            ratio = "number?", place = "string?",
+            path = "string",
+            viewer = "string?",
+            app = "string?",
+            ratio = "number?",
+            place = "string?",
         },
         run = function(actx, args) return I.show_markdown(actx, args) end,
-    }
+    })
 
-    rex.action{
+    rex.action({
         name = "show_markdown_pick",
         title = "Show Markdown File Beside…",
         description = "Picks a Markdown file in this repository and shows it beside the pane.",
         run = function(actx) return I.show_markdown_pick(actx) end,
-    }
+    })
 
-    rex.action{
+    rex.action({
         name = "close_side_panes",
         title = "Close Side Panes",
         description = "Closes the panes rex-pane opened in this tab.",
         run = function(actx) return { closed = I.close_side_panes(actx) } end,
-    }
+    })
 
     local keys = config.keys or {}
     if keys.pick_markdown then rex.bind(keys.pick_markdown, "show_markdown_pick") end

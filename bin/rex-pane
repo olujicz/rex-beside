@@ -118,6 +118,7 @@ if [ -n "$run" ]; then
     trap 'rm -rf "$tmp"' EXIT
     trap 'exit 130' INT TERM HUP
     status_file=$tmp/status
+    # shellcheck disable=SC2016 # expanded by the pane's shell, not here
     wrap='f=$1; shift; "$@"; s=$?; echo "$s" >"$f.part" && mv "$f.part" "$f"; exit "$s"'
     set -- label="$label" cwd="$PWD" keep=1 \
         argv="$(json_argv /bin/sh -c "$wrap" rex-pane "$status_file" "$@")"
@@ -155,7 +156,7 @@ if [ "$file" = - ]; then
     # viewer reloads) instead of leaving a new temp file behind each time.
     # Ones untouched for a day are removed.
     dir=${TMPDIR:-/tmp}/rex-pane-$(id -u)
-    mkdir -p -m 700 "$dir" || exit 1
+    mkdir -m 700 "$dir" 2>/dev/null || [ -d "$dir" ] || exit 1
     find "$dir" -name 'stdin-*.md' -mtime +0 -exec rm -f {} + 2>/dev/null
     name=$(printf '%s' "${REX_BLOCK:-$$}" | tr -c 'A-Za-z0-9-' '_')
     file=$dir/stdin-$name.md
