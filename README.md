@@ -124,13 +124,13 @@ Without a clone it downloads the repository and copies the skill:
 curl -fsSL https://raw.githubusercontent.com/olujicz/rex-pane/main/install-skills.sh | sh
 ```
 
-| Option                       | Meaning                                                                             |
-| ---------------------------- | ----------------------------------------------------------------------------------- |
-| `--agent claude\|codex\|all` | Install for these agents only, creating their folder if needed.                     |
-| `--dir DIR`                  | Install into DIR instead, such as a project's `.agents/skills` or `.claude/skills`. |
-| `--copy`                     | Copy instead of linking.                                                            |
-| `--ref REF`                  | Branch or tag to download. Default `main`.                                          |
-| `--uninstall`                | Remove the skill. It only removes what it installed.                                |
+| Option                         | Meaning                                                                                                          |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `-l LAYOUT`                    | How side panes are arranged; see [Layouts](#layouts). Default `auto`, or `$REX_PANE_LAYOUT`.                     |
+| `-p right\|below\|left\|above` | Where the first side pane goes. Default `right`.                                                                 |
+| `-r PCT`                       | How much space the first side pane gets, in percent. Default 45, or `$REX_PANE_RATIO`.                           |
+| `-k`                           | Keep the pane open after the command exits.                                                                      |
+| `-w`                           | Wait for the command to exit, print what the pane shows and exit with the command's status. The pane stays open. |
 
 Set `REX_PANE_TARBALL` to a `.tar.gz` URL or file to download from a
 mirror. `install.sh --skills` runs `install-skills.sh` for you.
@@ -166,6 +166,24 @@ current terminal.
 
 rex-pane only replaces panes it opened. If a pane you labelled yourself has
 the same label, it refuses and asks for another label.
+
+### Layouts
+
+rex-pane arranges its panes so yours keeps its size:
+
+| Layout   | Arrangement                                                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `column` | Side panes stack in a column beside your pane, sharing its height evenly.                                                                                                 |
+| `row`    | Side panes sit in a row below your pane, sharing its width evenly.                                                                                                        |
+| `mixed`  | Markdown gets a full-height column on the right; commands share a row below your pane.                                                                                    |
+| `split`  | Every pane splits your pane, with no arranging.                                                                                                                           |
+| `auto`   | The default. Picks `mixed` for a very large pane (200×45 cells or more), `column` when it is wide (156 columns or more), `row` when it is tall but narrow, else `column`. |
+
+A tab keeps the layout of its first side pane, so `-l`, `-p` and `-r` only
+matter for that pane: `-p left` or `-p below` gives a column or row on that
+side, and `-r` sets its size. Replacing a pane keeps it in its place, and
+closing one evens out the rest. `rex-pane --doctor` shows what `auto` picks
+for your pane.
 
 ### Show Markdown
 
@@ -214,8 +232,9 @@ on that host instead.
 
 ```lua
 require("rex-pane").setup{
-  ratio = 45,                -- default size in percent
-  place = "right",           -- right, below, left or above
+  ratio = 45,                -- size of the first side pane, in percent
+  layout = "auto",           -- auto, column, row, mixed or split
+  place = "right",           -- where it goes: right, below, left or above
   markdown_viewer = nil,     -- see below; nil picks one for you
   keys = {                   -- none are bound unless you set them
     pick_markdown = "ctrl+cmd+m",

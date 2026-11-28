@@ -68,15 +68,17 @@ say "Project copy: $work"
 
 step "A plan beside you"
 say "Agents keep a plan open where you can see it. Edits show up live."
-shown "rex-pane -r 40 PLAN.md"
-"$rp" -r 40 PLAN.md >/dev/null || exit 1
+shown "rex-pane PLAN.md"
+"$rp" PLAN.md >/dev/null || exit 1
+layout=$("$rp" --doctor 2>/dev/null | sed -n 's/^ok    layout: \([^;]*\);.*/\1/p')
+[ -z "$layout" ] || say "Layout: $layout. Every side pane joins it; your pane keeps its size."
 pause
 
-step "A dev server below"
+step "A dev server"
 if command -v python3 >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
     port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
-    shown "rex-pane devserver -p below -r 35 -- python3 -m http.server $port --directory public"
-    "$rp" devserver -p below -r 35 -- python3 -m http.server "$port" --bind 127.0.0.1 --directory public >/dev/null || exit 1
+    shown "rex-pane devserver -- python3 -m http.server $port --directory public"
+    "$rp" devserver -- python3 -m http.server "$port" --bind 127.0.0.1 --directory public >/dev/null || exit 1
     i=0
     until curl -fs "http://127.0.0.1:$port/" >/dev/null 2>&1; do
         i=$((i + 1))
@@ -92,8 +94,8 @@ fi
 pause
 
 step "Watch the app log"
-shown "rex-pane logs -p below -- tail -f app.log"
-"$rp" logs -p below -- tail -f app.log >/dev/null || exit 1
+shown "rex-pane logs -- tail -f app.log"
+"$rp" logs -- tail -f app.log >/dev/null || exit 1
 sleep 0.5
 for path in / /about /missing; do
     [ -z "$port" ] || curl -s -o /dev/null "http://127.0.0.1:$port$path"
@@ -114,8 +116,8 @@ pause
 
 step "Run the tests and wait for the result"
 say "-w waits for the command, hands back what the pane shows and its exit status."
-shown "rex-pane tests -w -p below -r 40 -- sh test.sh"
-out=$("$rp" tests -w -p below -r 40 -- sh test.sh)
+shown "rex-pane tests -w -- sh test.sh"
+out=$("$rp" tests -w -- sh test.sh)
 status=$?
 printf '%s\n' "$out" | indent
 say "exit status: $status"
@@ -123,11 +125,12 @@ tick "Run the tests"
 pause
 
 step "Fix the bug and rerun in the same pane"
-say "add.sh subtracted instead of adding. After the fix, the same label replaces the pane."
+say "add.sh subtracted instead of adding. After the fix, the same label replaces the"
+say "pane in its place."
 # shellcheck disable=SC2016 # editing the literal text $1 - $2
 sed 's/\$1 - \$2/$1 + $2/' add.sh >add.sh.part && mv add.sh.part add.sh
-shown "rex-pane tests -w -p below -r 40 -- sh test.sh"
-out=$("$rp" tests -w -p below -r 40 -- sh test.sh)
+shown "rex-pane tests -w -- sh test.sh"
+out=$("$rp" tests -w -- sh test.sh)
 status=$?
 printf '%s\n' "$out" | indent
 say "exit status: $status"
@@ -161,7 +164,7 @@ shown "rex-pane --close tests"
 "$rp" --close tests
 shown "rex-pane --close logs"
 "$rp" --close logs
-say "The dev server and the summary stay open."
+say "The rest even out. The dev server and the summary stay open."
 pause
 
 echo

@@ -10,13 +10,16 @@ version=0.1.0
 
 usage() {
     cat <<'EOF'
-Usage: rex-pane [-p DIR] [-r PCT] [-k] [-w] LABEL -- CMD [ARGS...]
-       rex-pane [-p DIR] [-r PCT] [-v VIEWER | --app APP] FILE.md
-       CMD | rex-pane [-p DIR] [-r PCT] [-v VIEWER | --app APP] [-]
+Usage: rex-pane [-l LAYOUT] [-p DIR] [-r PCT] [-k] [-w] LABEL -- CMD [ARGS...]
+       rex-pane [-l LAYOUT] [-p DIR] [-r PCT] [-v VIEWER | --app APP] FILE.md
+       CMD | rex-pane [-l LAYOUT] [-p DIR] [-r PCT] [-v VIEWER | --app APP] [-]
        rex-pane --close [LABEL]
        rex-pane --doctor | --version | --help
-  -p DIR      where the pane goes: right (default), below, left or above
-  -r PCT      size of the pane in percent (default 45, or $REX_PANE_RATIO)
+  -l LAYOUT   how side panes are arranged: auto (default, or $REX_PANE_LAYOUT),
+              column, row, mixed (Markdown right, commands below) or split
+  -p DIR      where the first side pane goes: right, below, left or above
+  -r PCT      size of the first side pane in percent (default 45, or
+              $REX_PANE_RATIO); later panes share its space evenly
   -k          keep the pane open after CMD exits
   -w          wait for CMD to exit, print what the pane shows and exit with
               CMD's status; the pane stays open (implies -k)
@@ -28,6 +31,8 @@ Usage: rex-pane [-p DIR] [-r PCT] [-k] [-w] LABEL -- CMD [ARGS...]
   With -- it runs CMD; without, it shows FILE.md (created if missing) or
   Markdown piped on stdin. For pipes or shell syntax in CMD use sh -c '...'.
   One pane per LABEL per tab; Markdown always uses the label "markdown".
+  A tab keeps the layout of its first side pane; -l, -p and -r only matter
+  for that first pane.
   REX_PANE_MARKDOWN_VIEWER / REX_PANE_MARKDOWN_APP set -v / --app.
 Outside Rex it runs CMD, or opens the Markdown, in the current terminal.
 Needs require("rex-pane").setup{} in the Rex init.lua.
@@ -35,9 +40,9 @@ EOF
 }
 bad_usage() { usage >&2; exit 2; }
 
-mode='' ratio=${REX_PANE_RATIO:-} place='' keep='' wait='' pos='' run=''
+mode='' ratio=${REX_PANE_RATIO:-} place='' layout=${REX_PANE_LAYOUT:-} keep='' wait='' pos='' run=''
 viewer=${REX_PANE_MARKDOWN_VIEWER:-} app=${REX_PANE_MARKDOWN_APP:-}
-viewer_flag=''
+viewer_flag='' layout_flag=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
 while [ $# -gt 0 ]; do
@@ -45,6 +50,7 @@ while [ $# -gt 0 ]; do
         --) run=1; shift; break ;;
         -r) [ $# -ge 2 ] || bad_usage; ratio=$2; shift 2 ;;
         -r?*) ratio=${1#-r}; shift ;;
+        -l) [ $# -ge 2 ] || bad_usage; layout=$2; layout_flag=1; shift 2 ;;
         -p) [ $# -ge 2 ] || bad_usage; place=$2; shift 2 ;;
         -p?*) place=${1#-p}; shift ;;
         -k) keep=1; shift ;;
@@ -60,7 +66,7 @@ done
 
 if [ -n "$mode" ]; then
     # --close takes an optional label; nothing else takes options.
-    { [ -z "$run$ratio$place$keep$viewer_flag" ] && [ "$pos" != - ]; } || bad_usage
+    { [ -z "$run$place$keep$viewer_flag$layout_flag" ] && [ "$pos" != - ]; } || bad_usage
     [ "$mode" = close ] || [ -z "$pos" ] || bad_usage
     label=$pos
 elif [ -n "$run" ]; then
@@ -196,6 +202,7 @@ rex_action() {
 open_pane() {
     [ -n "$ratio" ] && set -- "$@" ratio="$ratio"
     [ -n "$place" ] && set -- "$@" place="$place"
+    [ -n "$layout" ] && set -- "$@" layout="$layout"
     result=$(rex_action "$@") || exit
     json_field block_id "$result"
 }
@@ -232,7 +239,7 @@ case $mode in
                 else
                     check FAIL "module $module loaded in Rex, but this command is $version"
                 fi
-                check ok "panes go $(json_field place "$info") at $(json_number ratio "$info")%"
+                check ok "layout: $(json_field layout "$info"); first pane $(json_field place "$info") at $(json_number ratio "$info")%"
                 v=$(json_field viewer "$info")
                 case $v in
                     error:*) check FAIL "Markdown viewer: ${v#error: }" ;;

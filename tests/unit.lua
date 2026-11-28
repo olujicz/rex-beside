@@ -182,11 +182,11 @@ local function config_of(opts)
     return config, warnings
 end
 local c, w = config_of(nil)
-eq({ c, w }, { { keys = {}, place = "right", ratio = 45 }, {} }, "no options")
+eq({ c, w }, { { keys = {}, layout = "auto", place = "right", ratio = 45 }, {} }, "no options")
 c, w = config_of({ ratio = 30, place = "below", keys = { pick_markdown = "ctrl+m" } })
 eq(
     { c, w },
-    { { keys = { pick_markdown = "ctrl+m" }, place = "below", ratio = 30 }, {} },
+    { { keys = { pick_markdown = "ctrl+m" }, layout = "auto", place = "below", ratio = 30 }, {} },
     "good options"
 )
 c, w = config_of({ markdown_veiwer = { "glow" } })
@@ -199,6 +199,10 @@ c, w = config_of({ markdown_viewer = { app = "Marked 2" } })
 eq({ c.markdown_viewer, w }, { { app = "Marked 2" }, {} }, "viewer app")
 c, w = config_of({ keys = { close_side_panes = 1, nope = "x" } })
 eq({ c.keys, #w }, { {}, 2 }, "bad keys warn")
+c, w = config_of({ layout = "mixed" })
+eq({ c.layout, w }, { "mixed", {} }, "layout option")
+c, w = config_of({ layout = "grid" })
+eq({ c.layout, #w }, { "auto", 1 }, "bad layout falls back")
 c, w = config_of("x")
 eq(w, { "setup takes a table of options" }, "not a table")
 
@@ -221,5 +225,61 @@ for i = 1, I.pick_limit + 5 do
 end
 items, title = I.pick_items("/r", many, {})
 eq({ #items, title }, { I.pick_limit, "Show Markdown Beside (first 2000 of 2005)" }, "pick limit")
+
+-- auto_layout: mixed on very large panes, column when wide, row when tall.
+eq({
+    I.auto_layout(220, 60),
+    I.auto_layout(193, 54),
+    I.auto_layout(120, 50),
+    I.auto_layout(100, 24),
+    I.auto_layout(nil, nil),
+}, { "mixed", "column", "row", "column", "column" }, "auto layout")
+
+-- group_for: which group a pane joins, and where that group sits.
+eq({ I.group_for("column", "tests") }, { "side", "right" }, "column")
+eq({ I.group_for("column", "tests", "left") }, { "side", "left" }, "column left")
+eq({ I.group_for("column", "tests", "below") }, { "side", "right" }, "column ignores below")
+eq({ I.group_for("row", "tests") }, { "side", "below" }, "row")
+eq({ I.group_for("row", "tests", "above") }, { "side", "above" }, "row above")
+eq({ I.group_for("mixed", "markdown") }, { "docs", "right", true }, "mixed docs")
+eq({ I.group_for("mixed", "tests") }, { "commands", "below" }, "mixed commands")
+
+-- leaf_rects and balance_steps on a caller with a column of three panes,
+-- built by splitting the last pane each time.
+local function leaf(id, y, h) return { block_id = id, rect = { 0.55, y, 0.45, h } } end
+local tree = {
+    split = {
+        direction = "horizontal",
+        before = { block_id = "me", rect = { 0, 0, 0.55, 1 } },
+        after = {
+            split = {
+                direction = "vertical",
+                before = leaf("a", 0, 0.5),
+                after = {
+                    split = {
+                        direction = "vertical",
+                        before = leaf("b", 0.5, 0.3),
+                        after = leaf("c", 0.8, 0.2),
+                    },
+                },
+            },
+        },
+    },
+}
+local rects = I.leaf_rects(tree)
+eq({ rects.me[1], rects.a[2], rects.c[2] }, { 0, 0, 0.8 }, "leaf rects")
+eq(I.balance_steps(tree, { "a", "b", "c" }, "vertical"), {
+    { after = "b", before = "a", ratio = 1 / 3 },
+    { after = "c", before = "b", ratio = 0.5 },
+}, "balance a column of three")
+eq(I.balance_steps(tree, { "a" }, "vertical"), {}, "one pane needs no balancing")
+tree.split.split_id = "outer"
+tree.split.after.split.split_id = "column"
+tree.split.after.split.after.split.split_id = "inner"
+eq(I.enclosing_split(tree, { "b", "c" }), "inner", "enclosing two neighbours")
+eq(I.enclosing_split(tree, { "a", "c" }), "column", "enclosing the column")
+eq(I.enclosing_split(tree, { "me", "b" }), "outer", "enclosing caller and a pane")
+eq(I.enclosing_split(tree, { "me", "zz" }), nil, "enclosing a missing block")
+eq(I.balance_steps(tree, { "a", "b" }, "horizontal"), {}, "wrong direction finds no split")
 
 return "ok"

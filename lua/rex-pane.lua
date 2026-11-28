@@ -152,82 +152,296 @@ local function require_pane(ctx)
     if not (ctx and ctx.block_id) then error("Run this from a Rex pane", 0) end
 end
 
--- The panes in the caller's tab, labelled label when it is given, split
--- into the ones rex-pane opened (mine; never the caller) and whether any
--- other has that label. Also returns the state with this session's dead
--- entries dropped, for the caller to update and save. Lists blocks once.
-local function side_panes(ctx, label)
+-- Live state for the caller's tab: the entries to save (other sessions'
+-- kept, this session's dead ones dropped), the caller's window, and this
+-- tab's live rex-pane panes as block_id -> entry (never the caller).
+local function tab_state(ctx)
     require_pane(ctx)
     local blocks = list_blocks(ctx.session_id)
-    local live = {}
+    local live, window = {}, caller_window(ctx, blocks)
     for _, block in ipairs(blocks) do
-        live[block.block_id] = true
+        live[block.block_id] = block
     end
-    local entries, ours = {}, {}
+    local entries, tab = {}, {}
     for _, e in ipairs(read_state()) do
         if e.session_id ~= ctx.session_id then
             entries[#entries + 1] = e
         elseif live[e.block_id] then
             entries[#entries + 1] = e
-            ours[e.block_id] = true
-        end
-    end
-    local window = caller_window(ctx, blocks)
-    local mine, foreign = {}, false
-    for _, block in ipairs(blocks) do
-        if block.window_id == window and (label == nil or block.label == label) then
-            if ours[block.block_id] and block.block_id ~= ctx.block_id then
-                mine[#mine + 1] = block.block_id
-            elseif label ~= nil then
-                foreign = true
+            if live[e.block_id].window_id == window and e.block_id ~= ctx.block_id then
+                tab[e.block_id] = e
             end
         end
     end
-    return mine, foreign, entries
+    return { entries = entries, tab = tab, blocks = live, window = window }
 end
 
--- Closes blocks and saves entries without them. Returns how many closed.
-local function close_and_save(ctx, ids, entries)
+-- Closes blocks and drops them from the state. Returns how many closed.
+local function close_blocks(ctx, st, ids)
     local closed, gone = 0, {}
     for _, id in ipairs(ids) do
         if rex.call("block.close", { session_id = ctx.session_id, block_id = id }) then
             closed = closed + 1
         end
         gone[id] = true
+        st.tab[id] = nil
     end
     local kept = {}
-    for _, e in ipairs(entries) do
+    for _, e in ipairs(st.entries) do
         if not gone[e.block_id] then kept[#kept + 1] = e end
     end
-    return closed, kept
+    st.entries = kept
+    return closed
+end
+
+-- ---- Layouts --------------------------------------------------------------
+--
+-- column  side panes stack in one column beside the caller, even heights
+-- row     side panes sit in one row beside the caller, even widths
+-- mixed   Markdown in a column on the right, commands in a row below
+-- split   every pane splits the caller (no arranging)
+-- auto    picks one of the above from the caller's size
+-- A tab keeps the layout its first side pane used.
+
+I.layouts = { auto = true, column = true, row = true, mixed = true, split = true }
+
+-- The layout auto picks for a caller of cols x rows cells: room for a
+-- readable column (about 70 columns at 45%) or row (about 12 rows at 40%).
+function I.auto_layout(cols, rows)
+    if not (cols and rows) then return "column" end
+    if cols >= 200 and rows >= 45 then return "mixed" end
+    if cols >= 156 then return "column" end
+    if rows >= 30 then return "row" end
+    return "column"
+end
+
+local beside = { right = true, left = true }
+
+-- The group a pane joins under layout: its name, where the group sits
+-- relative to the caller, and whether it spans the caller's other side
+-- panes too (mixed's Markdown column runs the full height). place is the
+-- -p the caller asked for, if any.
+function I.group_for(layout, label, place)
+    if layout == "mixed" then
+        if label == "markdown" then return "docs", "right", true end
+        return "commands", "below"
+    elseif layout == "row" then
+        return "side", (place and not beside[place]) and place or "below"
+    end
+    return "side", (place and beside[place]) and place or "right"
+end
+
+-- How a group stacks: a column beside the caller grows downwards (a
+-- vertical split), a row above or below grows to the right.
+local function stack_direction(place) return beside[place] and "vertical" or "horizontal" end
+
+-- Block ID -> rect ({ x, y, w, h } as fractions of the window) for every
+-- leaf under a layout node.
+function I.leaf_rects(node, out)
+    out = out or {}
+    if node.block_id then
+        out[node.block_id] = node.rect
+    elseif node.split then
+        I.leaf_rects(node.split.before, out)
+        I.leaf_rects(node.split.after, out)
+    end
+    return out
+end
+
+-- The ID of the smallest split that holds every block in ids, or nil.
+function I.enclosing_split(node, ids)
+    local split = node.split
+    if not split then return nil end
+    for _, side in ipairs({ split.before, split.after }) do
+        local found = I.enclosing_split(side, ids)
+        if found then return found end
+    end
+    local leaves = I.leaf_rects(node)
+    for _, id in ipairs(ids) do
+        if not leaves[id] then return nil end
+    end
+    return split.split_id
+end
+
+-- The resizes that give ordered (block IDs along the stack) equal shares:
+-- for each neighbouring pair, the innermost split of direction with one on
+-- each side gets the share of the group's panes on its before side.
+function I.balance_steps(tree, ordered, direction)
+    local member = {}
+    for _, id in ipairs(ordered) do
+        member[id] = true
+    end
+    local function count(node)
+        local n = 0
+        for id in pairs(I.leaf_rects(node)) do
+            if member[id] then n = n + 1 end
+        end
+        return n
+    end
+    local function innermost(node, a, b)
+        local split = node.split
+        if not split then return nil end
+        local found = innermost(split.before, a, b) or innermost(split.after, a, b)
+        if found then return found end
+        if split.direction == direction then
+            local before, after = I.leaf_rects(split.before), I.leaf_rects(split.after)
+            if before[a] and after[b] then return split end
+        end
+    end
+    local steps = {}
+    for i = 1, #ordered - 1 do
+        local split = innermost(tree, ordered[i], ordered[i + 1])
+        if split then
+            local nb, na = count(split.before), count(split.after)
+            steps[#steps + 1] = {
+                before = ordered[i],
+                after = ordered[i + 1],
+                ratio = nb / (nb + na),
+            }
+        end
+    end
+    return steps
+end
+
+-- The caller's tiled layout tree and its leaf rects.
+local function window_layout(ctx)
+    local view = call("session.view", { session_id = ctx.session_id })
+    for _, w in ipairs(view.windows or {}) do
+        for _, layer in ipairs(w.layers or {}) do
+            if layer.layout then
+                local rects = I.leaf_rects(layer.layout)
+                if rects[ctx.block_id] then return layer.layout, rects end
+            end
+        end
+    end
+    return nil, {}
+end
+
+-- The tab's panes in group, ordered along its stack.
+local function group_members(st, group, rects)
+    local ids, place = {}, nil
+    for id, e in pairs(st.tab) do
+        if e.group == group and rects[id] then
+            ids[#ids + 1] = id
+            place = e.place
+        end
+    end
+    local axis = stack_direction(place or "right") == "vertical" and 2 or 1
+    table.sort(ids, function(a, b) return rects[a][axis] < rects[b][axis] end)
+    return ids, place
+end
+
+-- Evens out every group in the caller's tab.
+local function balance(ctx, st)
+    local tree, rects = window_layout(ctx)
+    if not tree then return end
+    local seen = {}
+    for _, e in pairs(st.tab) do
+        if e.group and not seen[e.group] then
+            seen[e.group] = true
+            local ids, place = group_members(st, e.group, rects)
+            local direction = stack_direction(place or "right")
+            for _, step in ipairs(I.balance_steps(tree, ids, direction)) do
+                rex.call("session.resize_pane", {
+                    session_id = ctx.session_id,
+                    direction = direction,
+                    before_block_id = step.before,
+                    after_block_id = step.after,
+                    ratio = step.ratio,
+                })
+            end
+        end
+    end
+end
+
+-- The caller's size in cells, or nil.
+local function caller_size(ctx)
+    local size = rex.call(terminal .. ".size", {
+        session_id = ctx.session_id,
+        block_id = ctx.block_id,
+        args = {},
+    })
+    if size then return size.columns, size.rows end
+end
+
+-- The layout for a new pane: the tab's, if it has side panes already;
+-- otherwise what was asked for (an explicit -p picks column or row), else
+-- the configured one, with auto decided from the caller's size.
+local function choose_layout(ctx, st, opts)
+    for _, e in pairs(st.tab) do
+        if e.layout then return e.layout end
+    end
+    local layout = opts.layout
+    if not layout and opts.place then layout = beside[opts.place] and "column" or "row" end
+    layout = layout or (M.config or {}).layout or "auto"
+    if not I.layouts[layout] then error("layout must be auto, column, row, mixed or split", 0) end
+    if layout == "auto" then layout = I.auto_layout(caller_size(ctx)) end
+    return layout
 end
 
 -- Opens argv in a new pane beside the caller and returns its block ID.
--- opts: label, argv (list), ratio?, place?, keep? (boolean), cwd?
+-- opts: label, argv (list), ratio?, place?, layout?, keep? (boolean), cwd?
 function I.open_beside(ctx, opts)
     local config = M.config or {}
-    local split =
-        I.split_params(opts.place or config.place or "right", opts.ratio or config.ratio or 45)
+    if opts.place and not places[opts.place] then
+        error("place must be right, below, left or above", 0)
+    end
+    local st = tab_state(ctx)
 
     -- Replace only panes rex-pane opened; never one the user labelled, nor
     -- the pane the caller runs in.
-    local mine, foreign, entries = side_panes(ctx, opts.label)
-    if foreign then
-        error(
-            ("a pane labelled %q that rex-pane can't replace is already in this tab"):format(
-                opts.label
-            )
-                .. " (one it didn't open, or the one you're running in); use another label",
-            0
+    local replace = {}
+    for _, block in pairs(st.blocks) do
+        if block.window_id == st.window and block.label == opts.label then
+            if not st.tab[block.block_id] then
+                error(
+                    ("a pane labelled %q that rex-pane can't replace is already in this tab"):format(
+                        opts.label
+                    )
+                        .. " (one it didn't open, or the one you're running in); use another label",
+                    0
+                )
+            end
+            replace[#replace + 1] = block.block_id
+        end
+    end
+
+    local layout = choose_layout(ctx, st, opts)
+    local group, place, span
+    if layout ~= "split" then
+        group, place, span = I.group_for(layout, opts.label, opts.place)
+    end
+
+    -- Where the new pane goes: in place of the one it replaces, after the
+    -- last pane of its group, or (for a group's first pane) beside the
+    -- caller with -p and -r.
+    local anchor, split = ctx.block_id, nil
+    local tree, rects = window_layout(ctx)
+    local members = group and group_members(st, group, rects) or {}
+    if group and (replace[1] or members[1]) then
+        anchor = replace[1] or members[#members]
+        split = { direction = stack_direction(place), side = "after", ratio = 0.5 }
+    else
+        -- A spanning group's first pane splits the region that holds the
+        -- caller and the other side panes, not just the caller.
+        if span and tree then
+            local ids = { ctx.block_id }
+            for id in pairs(st.tab) do
+                if rects[id] then ids[#ids + 1] = id end
+            end
+            if #ids > 1 then anchor = I.enclosing_split(tree, ids) or anchor end
+        end
+        split = I.split_params(
+            place or opts.place or config.place or "right",
+            opts.ratio or config.ratio or 45
         )
     end
-    local _, kept = close_and_save(ctx, mine, entries)
 
     local options = { command = opts.argv, cwd = opts.cwd or caller_cwd(ctx) }
     if opts.keep then options.exit = { on_completion = false } end
     local created = call("session.new_split", {
         session_id = ctx.session_id,
-        anchor_id = ctx.block_id,
+        anchor_id = anchor,
         direction = split.direction,
         side = split.side,
         ratio = split.ratio,
@@ -236,8 +450,19 @@ function I.open_beside(ctx, opts)
     })
     local block_id = created.block_ids and created.block_ids[1]
     if not block_id then error("Rex created no pane", 0) end
-    kept[#kept + 1] = { session_id = ctx.session_id, block_id = block_id }
-    write_state(kept)
+    close_blocks(ctx, st, replace)
+
+    local entry = {
+        session_id = ctx.session_id,
+        block_id = block_id,
+        layout = layout,
+        group = group,
+        place = place,
+    }
+    st.entries[#st.entries + 1] = entry
+    st.tab[block_id] = entry
+    write_state(st.entries)
+    if group then balance(ctx, st) end
     return block_id
 end
 
@@ -418,16 +643,23 @@ function I.show_markdown(ctx, args)
             cwd = dir,
             ratio = args.ratio,
             place = args.place,
+            layout = args.layout,
         }),
     }
 end
 
 -- Closes the panes rex-pane opened in the caller's window, only those
--- labelled label when it is given. Returns the count.
+-- labelled label when it is given, and evens out what is left. Returns the
+-- count.
 function I.close_side_panes(ctx, label)
-    local mine, _, entries = side_panes(ctx, label)
-    local closed, kept = close_and_save(ctx, mine, entries)
-    write_state(kept)
+    local st = tab_state(ctx)
+    local ids = {}
+    for id in pairs(st.tab) do
+        if label == nil or st.blocks[id].label == label then ids[#ids + 1] = id end
+    end
+    local closed = close_blocks(ctx, st, ids)
+    write_state(st.entries)
+    if closed > 0 then balance(ctx, st) end
     return closed
 end
 
@@ -513,7 +745,7 @@ end
 
 local registered = false
 
-local defaults = { ratio = 45, place = "right" }
+local defaults = { ratio = 45, place = "right", layout = "auto" }
 -- setup's keys option: binding name -> the action it binds.
 local key_actions =
     { pick_markdown = "rex_pane_pick_markdown", close_side_panes = "rex_pane_close" }
@@ -528,7 +760,8 @@ end
 -- reported through warn(message) and left at its default, so a typo never
 -- stops the rest of init.lua from loading.
 function I.check_config(opts, warn)
-    local config = { ratio = defaults.ratio, place = defaults.place, keys = {} }
+    local config =
+        { ratio = defaults.ratio, place = defaults.place, layout = defaults.layout, keys = {} }
     if type(opts) ~= "table" then
         if opts ~= nil then warn("setup takes a table of options") end
         return config
@@ -545,6 +778,12 @@ function I.check_config(opts, warn)
                 config.place = v
             else
                 warn("place must be right, below, left or above; using " .. defaults.place)
+            end
+        elseif k == "layout" then
+            if I.layouts[v] then
+                config.layout = v
+            else
+                warn("layout must be auto, column, row, mixed or split; using " .. defaults.layout)
             end
         elseif k == "markdown_viewer" then
             if is_viewer(v) then
@@ -574,8 +813,15 @@ function I.check_config(opts, warn)
 end
 
 -- What --doctor reports: the module's version, settings and chosen viewer.
-function I.info(search_path)
+function I.info(search_path, ctx)
     local config = M.config or {}
+    local layout = config.layout or "auto"
+    if layout == "auto" and ctx and ctx.block_id then
+        local cols, rows = caller_size(ctx)
+        if cols then
+            layout = ("auto (here: %s, for %dx%d)"):format(I.auto_layout(cols, rows), cols, rows)
+        end
+    end
     local ok, viewer = pcall(
         I.resolve_viewer,
         { config = config.markdown_viewer },
@@ -593,6 +839,7 @@ function I.info(search_path)
         version = M.version,
         place = config.place,
         ratio = config.ratio,
+        layout = layout,
         viewer = viewer_text,
         state = I.state_path(),
         warnings = table.concat(M.warnings or {}, "; "),
@@ -637,6 +884,7 @@ function M.setup(opts, ctx)
             argv = "string",
             ratio = "number?",
             place = "string?",
+            layout = "string?",
             keep = "string?",
             cwd = "string?",
         },
@@ -647,6 +895,7 @@ function M.setup(opts, ctx)
                     argv = I.decode_argv(args.argv),
                     ratio = args.ratio,
                     place = args.place,
+                    layout = args.layout,
                     keep = truthy(args.keep),
                     cwd = args.cwd,
                 }),
@@ -666,6 +915,7 @@ function M.setup(opts, ctx)
             app = "string?",
             ratio = "number?",
             place = "string?",
+            layout = "string?",
             search_path = "string?",
         },
         run = function(actx, args) return versioned(I.show_markdown(actx, args)) end,
@@ -699,7 +949,7 @@ function M.setup(opts, ctx)
         category = category,
         keywords = keywords,
         args = { search_path = "string?" },
-        run = function(_, args) return I.info(args.search_path) end,
+        run = function(actx, args) return I.info(args.search_path, actx) end,
     })
 
     for name, chord in pairs(M.config.keys) do

@@ -29,13 +29,16 @@ instead of piling up panes, shows Markdown in the user's viewer, and with
 ```sh
 rex-pane LABEL -- CMD [ARGS...]
 rex-pane devserver -- npm run dev
-rex-pane tests -p below -r 30 -- cargo watch -x test
+rex-pane tests -- cargo watch -x test
 rex-pane logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
 rex-pane report -k -- git log --oneline -20     # -k: keep the pane after it exits
-rex-pane tests -w -p below -- npm test          # -w: wait, print its output, pass on its exit status
+rex-pane tests -w -- npm test                   # -w: wait, print its output, pass on its exit status
 ```
 
-- `-p right|below|left|above` (default right), `-r PCT` size (default 45).
+- rex-pane arranges the side panes itself: by default a column beside the
+  user's pane or a row below it, picked from the pane's size, with the
+  panes sharing that space evenly. Don't pass `-p`, `-r` or `-l`; the user
+  sets the layout in their config. They only affect a tab's first pane.
 - Without `-w` it prints the new pane's block ID and returns at once.
 - Use `-w` for a one-shot command the user should watch and whose result you
   need: a test run or a build. It waits for the command to exit, prints what
@@ -53,7 +56,6 @@ rex-pane tests -w -p below -- npm test          # -w: wait, print its output, pa
 ```sh
 rex-pane PLAN.md           # created if missing; write to it after opening
 some-command | rex-pane    # piped Markdown
-rex-pane -p below PLAN.md  # -p and -r work here too
 ```
 
 - Without `--`, rex-pane shows Markdown. The pane is always labelled

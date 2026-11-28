@@ -12,6 +12,10 @@ First release.
   It only replaces panes it opened, never one you labelled yourself.
 - `rex-pane FILE.md`, or Markdown piped to `rex-pane`, shows Markdown in your
   terminal viewer or a desktop app.
+- Layouts: side panes stack in a column or row beside your pane, which
+  keeps its size, or `mixed` puts Markdown on the right and commands below;
+  `auto` picks one from the pane's size. Panes share the space evenly,
+  replacing one keeps its place, and closing one evens out the rest.
 - `-w` waits for the command, prints what the pane shows and exits with the
   command's status.
 - `rex-pane --close [LABEL]`, `--doctor` and `--version`.
