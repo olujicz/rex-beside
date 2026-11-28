@@ -1,4 +1,4 @@
-# rex-pane
+# rex-beside
 
 Side panes for [Rex](https://www.superlogical.com/rex). Run a command or show
 a Markdown file in a pane next to the one you're typing in. Focus stays where
@@ -11,7 +11,7 @@ it was.
 │   and keep fixing the    │   compiled /login   │
 │   login bug              │                     │
 │                          │                     │
-│  (you keep typing here)  │  rex-pane devserver │
+│  (you keep typing here)  │  beside devserver   │
 └──────────────────────────┴─────────────────────┘
 ```
 
@@ -19,14 +19,14 @@ It is built for coding agents. An agent can put a dev server, a test watcher
 or the plan it is writing beside itself. You watch while it keeps working.
 It works just as well by hand.
 
-- **`rex-pane LABEL -- CMD`** runs a command beside you. Running it again
+- **`beside LABEL -- CMD`** runs a command beside you. Running it again
   with the same label replaces that pane instead of adding another.
-- **`rex-pane FILE.md`** shows Markdown beside you in your terminal viewer,
+- **`beside FILE.md`** shows Markdown beside you in your terminal viewer,
   live-reloading as the file changes.
 - **An agent skill** teaches Claude Code and Codex when to use it.
 
 Other Rex Markdown projects such as rex-md-viewer and mddog render Markdown
-themselves. rex-pane doesn't: it runs any command in a pane, uses the viewer
+themselves. rex-beside doesn't: it runs any command in a pane, uses the viewer
 you already have, and comes with a skill for agents.
 
 ## Demo
@@ -40,7 +40,7 @@ demo/run.sh --step    # waits for Enter before each step
 
 It works like a coding agent on a small project, in panes beside you: a
 live plan, a dev server and a log tail, a test run that fails, a fix and a
-passing rerun in the same pane, a pane refused because rex-pane didn't open
+passing rerun in the same pane, a pane refused because rex-beside didn't open
 it, and a summary piped into the Markdown pane. It runs on a copy of
 `demo/project` and closes its panes when it ends; `--keep` leaves them open.
 
@@ -55,33 +55,33 @@ it, and a summary piped into the Markdown pane. It runs on a copy of
 ### With Amber
 
 [Amber](https://github.com/rawnly/amber) is a plugin manager for Rex. Add
-rex-pane to your plugin list:
+rex-beside to your plugin list:
 
 ```lua
 amber.setup({
   plugins = {
-    { "olujicz/rex-pane", version = "^0.1.0", opts = {}, build = "./install.sh --bin-only" },
+    { "olujicz/rex-beside", version = "^0.1.0", opts = {}, build = "./install.sh --bin-only" },
   },
 })
 ```
 
-Then run `amber install`. The build step links `rex-pane` into
+Then run `amber install`. The build step links `beside` into
 `~/.local/bin`. `version` follows the release tags (`vX.Y.Z`); leave it out
 to track the main branch. See [CHANGELOG.md](CHANGELOG.md).
 
 ### By hand
 
 ```sh
-git clone https://github.com/olujicz/rex-pane ~/.local/share/rex-pane
-~/.local/share/rex-pane/install.sh
+git clone https://github.com/olujicz/rex-beside ~/.local/share/rex-beside
+~/.local/share/rex-beside/install.sh
 ```
 
-`install.sh` symlinks `rex-pane.lua` next to your `init.lua` and the
-`rex-pane` command into `~/.local/bin`. It doesn't edit `init.lua`. Add this line
+`install.sh` symlinks `rex-beside.lua` next to your `init.lua` and the
+`beside` command into `~/.local/bin`. It doesn't edit `init.lua`. Add this line
 yourself, then run `rex config reload`:
 
 ```lua
-require("rex-pane").setup{}
+require("rex-beside").setup{}
 ```
 
 `install.sh --uninstall` removes the links. `--prefix DIR` and
@@ -92,15 +92,15 @@ require("rex-pane").setup{}
 Claude Code:
 
 ```
-/plugin marketplace add olujicz/rex-pane
-/plugin install rex-pane@rex-pane
+/plugin marketplace add olujicz/rex-beside
+/plugin install rex-beside@rex-beside
 ```
 
 Codex:
 
 ```sh
-codex plugin marketplace add olujicz/rex-pane
-codex plugin add rex-pane@rex-pane
+codex plugin marketplace add olujicz/rex-beside
+codex plugin add rex-beside@rex-beside
 ```
 
 Start a new session afterwards so the agent loads the skill.
@@ -115,47 +115,47 @@ each agent whose folder (`~/.claude`, `~/.codex`) exists.
 From a clone it links the skill, so `git pull` updates it:
 
 ```sh
-~/.local/share/rex-pane/install-skills.sh
+~/.local/share/rex-beside/install-skills.sh
 ```
 
 Without a clone it downloads the repository and copies the skill:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/olujicz/rex-pane/main/install-skills.sh | sh
+curl -fsSL https://raw.githubusercontent.com/olujicz/rex-beside/main/install-skills.sh | sh
 ```
 
 | Option                         | Meaning                                                                                                          |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `-l LAYOUT`                    | How side panes are arranged; see [Layouts](#layouts). Default `auto`, or `$REX_PANE_LAYOUT`.                     |
+| `-l LAYOUT`                    | How side panes are arranged; see [Layouts](#layouts). Default `auto`, or `$REX_BESIDE_LAYOUT`.                   |
 | `-p right\|below\|left\|above` | Where the first side pane goes. Default `right`.                                                                 |
-| `-r PCT`                       | How much space the first side pane gets, in percent. Default 45, or `$REX_PANE_RATIO`.                           |
+| `-r PCT`                       | How much space the first side pane gets, in percent. Default 45, or `$REX_BESIDE_RATIO`.                         |
 | `-k`                           | Keep the pane open after the command exits.                                                                      |
 | `-w`                           | Wait for the command to exit, print what the pane shows and exit with the command's status. The pane stays open. |
 
-Set `REX_PANE_TARBALL` to a `.tar.gz` URL or file to download from a
+Set `REX_BESIDE_TARBALL` to a `.tar.gz` URL or file to download from a
 mirror. `install.sh --skills` runs `install-skills.sh` for you.
 
 Any other agent that reads Agent Skills can use
-`npx skills add olujicz/rex-pane --skill rex-side-panes`.
+`npx skills add olujicz/rex-beside --skill rex-beside`.
 
 ## Usage
 
-With `--`, rex-pane runs a command. Without it, rex-pane shows Markdown.
+With `--`, rex-beside runs a command. Without it, rex-beside shows Markdown.
 
 ### Run a command
 
 ```sh
-rex-pane devserver -- npm run dev
-rex-pane tests -p below -r 30 -- cargo watch -x test
-rex-pane logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
-rex-pane report -k -- git log --oneline -20
-rex-pane tests -w -- npm test
+beside devserver -- npm run dev
+beside tests -p below -r 30 -- cargo watch -x test
+beside logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
+beside report -k -- git log --oneline -20
+beside tests -w -- npm test
 ```
 
 | Option                         | Meaning                                                                                                          |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | `-p right\|below\|left\|above` | Where the pane goes. Default `right`.                                                                            |
-| `-r PCT`                       | How much of the space it gets, in percent. Default 45, or `$REX_PANE_RATIO`.                                     |
+| `-r PCT`                       | How much of the space it gets, in percent. Default 45, or `$REX_BESIDE_RATIO`.                                   |
 | `-k`                           | Keep the pane open after the command exits.                                                                      |
 | `-w`                           | Wait for the command to exit, print what the pane shows and exit with the command's status. The pane stays open. |
 
@@ -164,12 +164,12 @@ Without `-w` it prints the new pane's block ID and returns straight away.
 the run and the caller needs the result. Outside Rex the command runs in the
 current terminal.
 
-rex-pane only replaces panes it opened. If a pane you labelled yourself has
+rex-beside only replaces panes it opened. If a pane you labelled yourself has
 the same label, it refuses and asks for another label.
 
 ### Layouts
 
-rex-pane arranges its panes so yours keeps its size:
+rex-beside arranges its panes so yours keeps its size:
 
 | Layout   | Arrangement                                                                                                                                                               |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -185,24 +185,24 @@ side, and `-r` sets its size. Replacing a pane keeps it in its place, and
 closing one evens out the rest.
 
 ```sh
-rex-pane --layout            # the setting, what auto picks here, this tab's layout
-rex-pane --arrange mixed     # move this tab's panes into another layout
-rex-pane --arrange           # pick the layout again, e.g. after resizing the window
+beside --layout            # the setting, what auto picks here, this tab's layout
+beside --arrange mixed     # move this tab's panes into another layout
+beside --arrange           # pick the layout again, e.g. after resizing the window
 ```
 
 `--arrange` moves the open panes without restarting what runs in them. The
 agent skill reads `--layout`: when the setting is `auto`, an agent picks a
 layout to suit its work (`mixed` for a plan beside commands, `row` for long
 log lines) and re-arranges once when the work changes. A layout you set in
-`setup{}` or `REX_PANE_LAYOUT` is never overridden.
+`setup{}` or `REX_BESIDE_LAYOUT` is never overridden.
 
 ### Show Markdown
 
 ```sh
-rex-pane PLAN.md              # created if it doesn't exist yet
-git log -5 | rex-pane         # piped Markdown
-rex-pane -p below -r 30 PLAN.md
-rex-pane -v 'glow -p' notes.md
+beside PLAN.md              # created if it doesn't exist yet
+git log -5 | beside         # piped Markdown
+beside -p below -r 30 PLAN.md
+beside -v 'glow -p' notes.md
 ```
 
 There's one Markdown pane per tab, labelled `markdown`. A second file
@@ -212,10 +212,10 @@ piping again updates the same pane, and files left for a day are removed.
 ### Close, check
 
 ```sh
-rex-pane --close tests        # close the pane labelled tests
-rex-pane --close              # close every pane rex-pane opened in this tab
-rex-pane --doctor             # check the setup and show what it would use
-rex-pane --version
+beside --close tests        # close the pane labelled tests
+beside --close              # close every pane rex-beside opened in this tab
+beside --doctor             # check the setup and show what it would use
+beside --version
 ```
 
 `--doctor` checks that you are in a Rex pane, that the module is loaded and
@@ -224,26 +224,26 @@ whether the agent skill is installed.
 
 ### Actions
 
-rex-pane calls actions the module registers. They're grouped under "Side
+rex-beside calls actions the module registers. They're grouped under "Side
 Panes" in the command palette, and you can run them with `rex do`:
 
-| Action                   | What it does                                                     |
-| ------------------------ | ---------------------------------------------------------------- |
-| `rex_pane_run`           | Runs a command beside the calling pane.                          |
-| `rex_pane_markdown`      | Shows a Markdown file beside the calling pane.                   |
-| `rex_pane_pick_markdown` | Picks a Markdown file in the current repository and shows it.    |
-| `rex_pane_close`         | Closes the panes rex-pane opened in this tab, or one by `label`. |
-| `rex_pane_arrange`       | Moves this tab's side panes into a `layout`, or re-picks it.     |
-| `rex_pane_info`          | Reports the version, settings and Markdown viewer.               |
+| Action                 | What it does                                                       |
+| ---------------------- | ------------------------------------------------------------------ |
+| `beside_run`           | Runs a command beside the calling pane.                            |
+| `beside_markdown`      | Shows a Markdown file beside the calling pane.                     |
+| `beside_pick_markdown` | Picks a Markdown file in the current repository and shows it.      |
+| `beside_close`         | Closes the panes rex-beside opened in this tab, or one by `label`. |
+| `beside_arrange`       | Moves this tab's side panes into a `layout`, or re-picks it.       |
+| `beside_info`          | Reports the version, settings and Markdown viewer.                 |
 
 The Markdown actions run `git` and the viewer lookup where Rex runs, so from
-the palette they don't work yet in a pane on a remote host. Run `rex-pane`
+the palette they don't work yet in a pane on a remote host. Run `beside`
 on that host instead.
 
 ## Configuration
 
 ```lua
-require("rex-pane").setup{
+require("rex-beside").setup{
   ratio = 45,                -- size of the first side pane, in percent
   layout = "auto",           -- auto, column, row, mixed or split
   place = "right",           -- where it goes: right, below, left or above
@@ -262,7 +262,7 @@ of `init.lua` from loading.
 
 ## Markdown viewers
 
-Without `markdown_viewer`, rex-pane uses the first of these it finds:
+Without `markdown_viewer`, rex-beside uses the first of these it finds:
 
 1. `leaf -w` (live reload)
 2. `glow -t` (live reload since glow 2.1)
@@ -282,8 +282,8 @@ markdown_viewer = { "mdcat", "--paginate", "{file}" }
 Other terminal viewers that work: `mdfried`, `mdt` (md-tui), `frogmouth`,
 `mdless`.
 
-For one call, use `rex-pane -v 'COMMAND' FILE.md`. For every call from a shell, set
-`REX_PANE_MARKDOWN_VIEWER`. A per-call choice beats the environment, which
+For one call, use `beside -v 'COMMAND' FILE.md`. For every call from a shell, set
+`REX_BESIDE_MARKDOWN_VIEWER`. A per-call choice beats the environment, which
 beats `setup{}`.
 
 ### Use a desktop app instead
@@ -292,17 +292,17 @@ beats `setup{}`.
 markdown_viewer = { app = "Marked 2" }   -- app = true uses your default .md app
 ```
 
-Or `rex-pane --app Typora FILE.md`, or `REX_PANE_MARKDOWN_APP`. No pane
+Or `beside --app Typora FILE.md`, or `REX_BESIDE_MARKDOWN_APP`. No pane
 opens; the app does. Whether it reloads on save is up to the app. The app
-opens on the machine running the Rex server, so rex-pane refuses when no Rex
+opens on the machine running the Rex server, so rex-beside refuses when no Rex
 window is connected on that machine.
 
 ## For agents
 
-The `rex-side-panes` skill tells an agent to check that it runs inside Rex
+The `rex-beside` skill tells an agent to check that it runs inside Rex
 and to use one label per purpose (`devserver`, `tests`, `logs`). It leaves
 your viewer choice alone and doesn't open panes for output only the agent
-needs to read. Read it in [skills/rex-side-panes/SKILL.md](skills/rex-side-panes/SKILL.md).
+needs to read. Read it in [skills/rex-beside/SKILL.md](skills/rex-beside/SKILL.md).
 
 ## Development
 

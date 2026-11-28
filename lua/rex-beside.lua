@@ -1,12 +1,12 @@
--- rex-pane: run a command or show Markdown in a pane beside the caller's
--- Rex pane, without taking focus. Load with require("rex-pane").setup{}.
+-- beside: run a command or show Markdown in a pane beside the caller's
+-- Rex pane, without taking focus. Load with require("rex-beside").setup{}.
 -- Lua 5.1, as Rex runs it.
 
 local M = {}
 local I = {}
 M._internal = I
 
--- Keep in step with bin/rex-pane, the plugin manifests and CHANGELOG.md.
+-- Keep in step with bin/beside, the plugin manifests and CHANGELOG.md.
 M.version = "0.1.0"
 
 local places = {
@@ -94,7 +94,7 @@ function I.state_path()
     local ctx = M.ctx
     if ctx and ctx.data_dir then return ctx.data_dir .. "/panes.json" end
     local base = os.getenv("XDG_STATE_HOME") or ((os.getenv("HOME") or "") .. "/.local/state")
-    return base .. "/rex-pane/panes.json"
+    return base .. "/rex-beside/panes.json"
 end
 
 local function read_state()
@@ -154,7 +154,7 @@ end
 
 -- Live state for the caller's tab: the entries to save (other sessions'
 -- kept, this session's dead ones dropped), the caller's window, and this
--- tab's live rex-pane panes as block_id -> entry (never the caller).
+-- tab's live rex-beside panes as block_id -> entry (never the caller).
 local function tab_state(ctx)
     require_pane(ctx)
     local blocks = list_blocks(ctx.session_id)
@@ -394,14 +394,14 @@ function I.open_beside(ctx, opts)
     end
     local st = tab_state(ctx)
 
-    -- Replace only panes rex-pane opened; never one the user labelled, nor
+    -- Replace only panes rex-beside opened; never one the user labelled, nor
     -- the pane the caller runs in.
     local replace = {}
     for _, block in pairs(st.blocks) do
         if block.window_id == st.window and block.label == opts.label then
             if not st.tab[block.block_id] then
                 error(
-                    ("a pane labelled %q that rex-pane can't replace is already in this tab"):format(
+                    ("a pane labelled %q that rex-beside can't replace is already in this tab"):format(
                         opts.label
                     )
                         .. " (one it didn't open, or the one you're running in); use another label",
@@ -501,7 +501,7 @@ function I.find_executable(name, search_path)
     if ok then return (result.stdout:gsub("\n$", "")) end
 end
 
--- Tried in order; bin/rex-pane has the same list for use outside Rex.
+-- Tried in order; bin/beside has the same list for use outside Rex.
 local auto_viewers = {
     { "leaf", "-w" },
     { "glow", "-t" },
@@ -595,7 +595,7 @@ local function require_local(ctx)
         error(
             "Markdown panes aren't supported for panes on a remote host ("
                 .. tostring(ctx.server)
-                .. ") yet; run rex-pane there instead",
+                .. ") yet; run rex-beside there instead",
             0
         )
     end
@@ -741,7 +741,7 @@ function I.arrange(ctx, layout)
     return layout, #ids
 end
 
--- Closes the panes rex-pane opened in the caller's window, only those
+-- Closes the panes rex-beside opened in the caller's window, only those
 -- labelled label when it is given, and evens out what is left. Returns the
 -- count.
 function I.close_side_panes(ctx, label)
@@ -841,9 +841,9 @@ local registered = false
 local defaults = { ratio = 45, place = "right", layout = "auto" }
 -- setup's keys option: binding name -> the action it binds.
 local key_actions = {
-    pick_markdown = "rex_pane_pick_markdown",
-    close_side_panes = "rex_pane_close",
-    arrange = "rex_pane_arrange",
+    pick_markdown = "beside_pick_markdown",
+    close_side_panes = "beside_close",
+    arrange = "beside_arrange",
 }
 
 local function is_viewer(v)
@@ -963,10 +963,10 @@ function I.info(search_path, ctx, args_layout)
     }
 end
 
-local category = "Side Panes"
-local keywords = "rex-pane pane split side beside markdown"
+local category = "Beside"
+local keywords = "rex-beside pane split side beside markdown"
 
--- Adds the module's version to an action's result, so bin/rex-pane can tell
+-- Adds the module's version to an action's result, so bin/beside can tell
 -- when it talks to an older or newer module.
 local function versioned(result)
     result.version = M.version
@@ -976,7 +976,7 @@ end
 ---@class RexPaneSetupContext
 ---@field data_dir string? where to keep state (Amber and Rex pass it)
 
--- Registers rex-pane's actions. Rex runs this on every config load and
+-- Registers rex-beside's actions. Rex runs this on every config load and
 -- check, so it only registers: no file writes, no processes.
 ---@param opts table?
 ---@param ctx RexPaneSetupContext?
@@ -984,14 +984,14 @@ function M.setup(opts, ctx)
     M.warnings = {}
     M.config = I.check_config(opts, function(message)
         M.warnings[#M.warnings + 1] = message
-        rex.log("warn", "rex-pane: " .. message)
+        rex.log("warn", "beside: " .. message)
     end)
     M.ctx = ctx
     if registered then return M end
     registered = true
 
     rex.action({
-        name = "rex_pane_run",
+        name = "beside_run",
         title = "Run Command Beside",
         description = "Runs a command in a pane beside the calling pane without taking focus.",
         category = category,
@@ -1021,7 +1021,7 @@ function M.setup(opts, ctx)
     })
 
     rex.action({
-        name = "rex_pane_markdown",
+        name = "beside_markdown",
         title = "Show Markdown Beside",
         description = "Shows a Markdown file beside the calling pane, or in a desktop app.",
         category = category,
@@ -1039,7 +1039,7 @@ function M.setup(opts, ctx)
     })
 
     rex.action({
-        name = "rex_pane_pick_markdown",
+        name = "beside_pick_markdown",
         title = "Show Markdown File Beside…",
         description = "Picks a Markdown file in this repository and shows it beside the pane.",
         category = category,
@@ -1048,9 +1048,9 @@ function M.setup(opts, ctx)
     })
 
     rex.action({
-        name = "rex_pane_close",
+        name = "beside_close",
         title = "Close Side Panes",
-        description = "Closes the panes rex-pane opened in this tab.",
+        description = "Closes the panes rex-beside opened in this tab.",
         category = category,
         keywords = keywords,
         args = { label = "string?" },
@@ -1060,7 +1060,7 @@ function M.setup(opts, ctx)
     })
 
     rex.action({
-        name = "rex_pane_arrange",
+        name = "beside_arrange",
         title = "Arrange Side Panes",
         description = "Moves this tab's side panes into a layout; without one, re-picks it for the pane's size.",
         category = category,
@@ -1073,9 +1073,9 @@ function M.setup(opts, ctx)
     })
 
     rex.action({
-        name = "rex_pane_info",
-        title = "rex-pane Info",
-        description = "Reports rex-pane's version, settings and Markdown viewer.",
+        name = "beside_info",
+        title = "rex-beside Info",
+        description = "Reports rex-beside's version, settings and Markdown viewer.",
         category = category,
         keywords = keywords,
         args = { search_path = "string?", layout = "string?" },

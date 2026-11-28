@@ -1,11 +1,11 @@
 #!/bin/sh
-# Tests for the bin/rex-pane wrapper.
+# Tests for the bin/beside wrapper.
 set -u
 . "$(dirname "$0")/lib.sh"
 trap rp_session_stop EXIT
 rp_session_start
 
-cli() { REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=$RP_HARNESS "$RP_REPO/bin/rex-pane" "$@"; }
+cli() { REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_HARNESS "$RP_REPO/bin/beside" "$@"; }
 dump=$RP_TMP/argv.json
 nl=$(printf 'two\nlines')
 tab=$(printf 'tab\there')
@@ -13,7 +13,7 @@ tab=$(printf 'tab\there')
 # Arguments reach the program unchanged.
 # shellcheck disable=SC2016 # literal $HOME on purpose
 out=$(cli dump -- sh "$RP_REPO/tests/argv_dump.sh" "$dump" \
-    'a b' '"q"' "it's" '$HOME' 'back\slash' "$nl" "$tab" 'žćč 🚀' '') || rp_fail "rex-pane failed: $out"
+    'a b' '"q"' "it's" '$HOME' 'back\slash' "$nl" "$tab" 'žćč 🚀' '') || rp_fail "rex-beside failed: $out"
 rp_wait "[ -s '$dump' ]" 10 || rp_fail "the command never ran"
 expected=$(jq -n --args '$ARGS.positional' -- 'a b' '"q"' "it's" '$HOME' 'back\slash' "$nl" "$tab" 'žćč 🚀' '')
 [ "$(jq -c . "$dump")" = "$(printf '%s' "$expected" | jq -c .)" ] ||
@@ -47,7 +47,7 @@ status=$?
 [ $status -eq 3 ] || rp_fail "-w exit status $status, want 3"
 [ "$out" = "$(printf 'first\nlast line')" ] || rp_fail "-w output: $out"
 [ "$(rp_count_label waited)" = 1 ] || rp_fail "-w did not keep the pane open"
-[ -z "$(find "$RP_TMP" -maxdepth 1 -name 'rex-pane.*')" ] || rp_fail "-w left its temp folder"
+[ -z "$(find "$RP_TMP" -maxdepth 1 -name 'beside.*')" ] || rp_fail "-w left its temp folder"
 
 # Shell syntax and status 0.
 out=$(cli -w waited -p below -- sh -c 'printf "%s\n" a b | wc -l | tr -d " "') || rp_fail "-w with status 0 failed"
@@ -71,37 +71,37 @@ status=$?
 grep -q "closed before the command finished" "$errf" || rp_fail "closed pane message: $(cat "$errf")"
 
 # Outside Rex the command runs here; -w keeps its status.
-[ "$(env -u REX_BLOCK "$RP_REPO/bin/rex-pane" x -- echo hi)" = hi ] || rp_fail "outside Rex did not run the command"
-env -u REX_BLOCK "$RP_REPO/bin/rex-pane" -w x -- sh -c 'exit 4'
+[ "$(env -u REX_BLOCK "$RP_REPO/bin/beside" x -- echo hi)" = hi ] || rp_fail "outside Rex did not run the command"
+env -u REX_BLOCK "$RP_REPO/bin/beside" -w x -- sh -c 'exit 4'
 [ $? -eq 4 ] || rp_fail "outside Rex -w lost the status"
 
 # Bad usage exits 2 with the usage text.
-err=$("$RP_REPO/bin/rex-pane" x echo 2>&1)
+err=$("$RP_REPO/bin/beside" x echo 2>&1)
 [ $? -eq 2 ] || rp_fail "bad usage did not exit 2"
-printf '%s' "$err" | grep -q '^Usage: rex-pane' || rp_fail "no usage text: $err"
+printf '%s' "$err" | grep -q '^Usage: beside' || rp_fail "no usage text: $err"
 
 # Module not loaded: one clear line, exit 1.
-hint='rex-pane: add require("rex-pane").setup{} to your Rex init.lua, or run rex config reload'
-err=$(REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=/nonexistent.lua "$RP_REPO/bin/rex-pane" x -- true 2>&1)
+hint='beside: add require("rex-beside").setup{} to your Rex init.lua, or run rex config reload'
+err=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=/nonexistent.lua "$RP_REPO/bin/beside" x -- true 2>&1)
 [ $? -eq 1 ] || rp_fail "missing module did not exit 1"
 [ "$err" = "$hint" ] || rp_fail "missing module message: $err"
 
 # A module that lacks an argument this command sends: one clear line.
-err=$(REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=$RP_REPO/tests/stub_old.lua "$RP_REPO/bin/rex-pane" x -- true 2>&1)
+err=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_REPO/tests/stub_old.lua "$RP_REPO/bin/beside" x -- true 2>&1)
 [ $? -eq 1 ] || rp_fail "old module did not exit 1"
 printf '%s' "$err" | grep -q "module loaded in Rex is older than this command" || rp_fail "old module message: $err"
 
 # A module of another version that still works: a warning, and the result.
 stub_new=$RP_TMP/stub_new.lua
 sed -e 's/keep = "string?" }/keep = "string?", cwd = "string?" }/' "$RP_REPO/tests/stub_old.lua" >"$stub_new"
-out=$(REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=$stub_new "$RP_REPO/bin/rex-pane" x -- true 2>"$RP_TMP/warn")
+out=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$stub_new "$RP_REPO/bin/beside" x -- true 2>"$RP_TMP/warn")
 [ "$out" = block:old ] || rp_fail "mismatched module result: $out"
 grep -q "warning: this command is .* but the module loaded in Rex is 0.0.1" "$RP_TMP/warn" ||
     rp_fail "no version warning: $(cat "$RP_TMP/warn")"
 
 # --version matches the module and the manifests.
-[ "$("$RP_REPO/bin/rex-pane" --version)" = "rex-pane $(rp_version)" ] ||
-    rp_fail "--version: $("$RP_REPO/bin/rex-pane" --version)"
+[ "$("$RP_REPO/bin/beside" --version)" = "rex-beside $(rp_version)" ] ||
+    rp_fail "--version: $("$RP_REPO/bin/beside" --version)"
 
 # --close LABEL closes one pane; a label it didn't open is an error.
 cli one -- sleep 60 >/dev/null || rp_fail "open one for --close"
@@ -120,7 +120,7 @@ out=$(cli --layout) || rp_fail "--layout failed: $out"
 printf '%s' "$out" | grep -q "^setting:    auto (the default)" || rp_fail "--layout setting: $out"
 printf '%s' "$out" | grep -q "^auto picks: [a-z]* for this [0-9]*x[0-9]* pane" || rp_fail "--layout auto: $out"
 printf '%s' "$out" | grep -q "^this tab:   no side panes yet" || rp_fail "--layout tab: $out"
-REX_PANE_LAYOUT=row cli --layout | grep -q "^setting:    row (from REX_PANE_LAYOUT)" || rp_fail "--layout env"
+REX_BESIDE_LAYOUT=row cli --layout | grep -q "^setting:    row (from REX_BESIDE_LAYOUT)" || rp_fail "--layout env"
 cli -l column one -- sleep 60 >/dev/null || rp_fail "open for --arrange"
 [ "$(cli --arrange row)" = "arranged 1 side panes as row" ] || rp_fail "--arrange row"
 cli --layout | grep -q "^this tab:   row, 1 side panes" || rp_fail "--layout after arrange: $(cli --layout)"
@@ -131,11 +131,11 @@ cli --arrange -p below 2>/dev/null; [ $? -eq 2 ] || rp_fail "--arrange took pane
 out=$(cli --doctor) || rp_fail "--doctor failed: $out"
 printf '%s' "$out" | grep -q "^ok    module .* loaded in Rex" || rp_fail "--doctor module line: $out"
 printf '%s' "$out" | grep -q "^ok    Markdown viewer: " || rp_fail "--doctor viewer line: $out"
-out=$(REX_PANE_LAYOUT=mixed cli --doctor) || rp_fail "--doctor with REX_PANE_LAYOUT failed: $out"
-printf '%s' "$out" | grep -q "^ok    layout: mixed, from REX_PANE_LAYOUT;" || rp_fail "--doctor layout from env: $out"
-out=$(REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=$RP_REPO/tests/fixtures/init_typo.lua "$RP_REPO/bin/rex-pane" --doctor 2>&1)
+out=$(REX_BESIDE_LAYOUT=mixed cli --doctor) || rp_fail "--doctor with REX_BESIDE_LAYOUT failed: $out"
+printf '%s' "$out" | grep -q "^ok    layout: mixed, from REX_BESIDE_LAYOUT;" || rp_fail "--doctor layout from env: $out"
+out=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_REPO/tests/fixtures/init_typo.lua "$RP_REPO/bin/beside" --doctor 2>&1)
 printf '%s' "$out" | grep -q "^warn  setup{} options: .*unknown option markdown_veiwer" ||
     rp_fail "--doctor does not show setup warnings: $out"
-out=$(env -u REX_BLOCK "$RP_REPO/bin/rex-pane" --doctor) && rp_fail "--doctor outside Rex passed"
+out=$(env -u REX_BLOCK "$RP_REPO/bin/beside" --doctor) && rp_fail "--doctor outside Rex passed"
 printf '%s' "$out" | grep -q "^FAIL  not in a Rex pane" || rp_fail "--doctor outside Rex: $out"
 exit 0

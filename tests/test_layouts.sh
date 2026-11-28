@@ -19,8 +19,8 @@ expect() { # expect LABEL "X Y W H"
     got=$(rect "$1")
     [ "$got" = "$2" ] || rp_fail "$3: $1 at '$got', want '$2'; layout: $(geometry | tr '\n' ';')"
 }
-open() { l=$1; shift; rp_do rex_pane_run label="$l" argv='["sleep","60"]' "$@" >/dev/null || rp_fail "open $l"; }
-reset() { rp_do rex_pane_close >/dev/null; }
+open() { l=$1; shift; rp_do beside_run label="$l" argv='["sleep","60"]' "$@" >/dev/null || rp_fail "open $l"; }
+reset() { rp_do beside_close >/dev/null; }
 label_caller() {
     rex api call session.set_block_label \
         "{\"session_id\":\"$RP_SESSION\",\"block_id\":\"$RP_BLOCK\",\"label\":\"caller\"}" >/dev/null
@@ -40,7 +40,7 @@ expect c "55 67 45 33" "column"
 # Replacing keeps the place; closing evens out the rest.
 open b
 expect b "55 33 45 33" "replace in place"
-rp_do rex_pane_close label=a >/dev/null
+rp_do beside_close label=a >/dev/null
 expect b "55 0 45 50" "close evens out"
 expect c "55 50 45 50" "close evens out"
 reset
@@ -64,7 +64,7 @@ reset
 # caller, whatever order they open in.
 open dev layout=mixed
 open logs
-rp_do rex_pane_run label=markdown argv='["sleep","60"]' >/dev/null || rp_fail "open markdown"
+rp_do beside_run label=markdown argv='["sleep","60"]' >/dev/null || rp_fail "open markdown"
 expect markdown "55 0 45 100" "mixed"
 expect dev "0 55 28 45" "mixed"
 expect logs "28 55 28 45" "mixed"
@@ -82,8 +82,8 @@ reset
 open a layout=column
 open b
 ids_before=$(rp_blocks | jq -c '[.blocks[] | select(.label == "a" or .label == "b") | .block_id] | sort')
-rp_do rex_pane_run label=markdown argv='["sleep","60"]' >/dev/null || rp_fail "open markdown"
-out=$(rp_do rex_pane_arrange layout=mixed) || rp_fail "arrange mixed: $out"
+rp_do beside_run label=markdown argv='["sleep","60"]' >/dev/null || rp_fail "open markdown"
+out=$(rp_do beside_arrange layout=mixed) || rp_fail "arrange mixed: $out"
 [ "$(printf '%s' "$out" | jq -c '[.layout, .moved]')" = '["mixed",3]' ] || rp_fail "arrange result: $out"
 expect markdown "55 0 45 100" "arrange mixed"
 expect a "0 55 28 45" "arrange mixed"
@@ -92,17 +92,17 @@ expect b "28 55 28 45" "arrange mixed"
     rp_fail "arrange restarted panes"
 open c
 expect c "37 55 18 45" "a pane after arrange joins the new layout"
-rp_do rex_pane_arrange layout=row >/dev/null || rp_fail "arrange row"
+rp_do beside_arrange layout=row >/dev/null || rp_fail "arrange row"
 expect caller "0 0 100 55" "arrange row"
 # Panes keep their reading order (top to bottom, then left to right).
 expect markdown "0 55 25 45" "arrange row"
 expect a "25 55 25 45" "arrange row"
-err=$(rp_do rex_pane_arrange layout=split 2>&1) && rp_fail "arrange split succeeded"
+err=$(rp_do beside_arrange layout=split 2>&1) && rp_fail "arrange split succeeded"
 printf '%s' "$err" | grep -q "arrange into column, row, mixed or auto" || rp_fail "arrange split message: $err"
 reset
-[ "$(rp_do rex_pane_arrange | jq .moved)" = 0 ] || rp_fail "arrange with no panes"
+[ "$(rp_do beside_arrange | jq .moved)" = 0 ] || rp_fail "arrange with no panes"
 
 # A bad layout is an error.
-err=$(rp_do rex_pane_run label=x argv='["true"]' layout=grid 2>&1) && rp_fail "layout=grid succeeded"
+err=$(rp_do beside_run label=x argv='["true"]' layout=grid 2>&1) && rp_fail "layout=grid succeeded"
 printf '%s' "$err" | grep -q "layout must be auto, column, row, mixed or split" || rp_fail "bad layout message: $err"
 exit 0

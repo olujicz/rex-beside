@@ -1,11 +1,11 @@
 {
-  "name": "rex-pane",
+  "name": "rex-beside",
   "owner": {
     "name": "olujicz"
   },
   "plugins": [
     {
-      "name": "rex-pane",
+      "name": "rex-beside",
       "source": "./",
       "description": "Rex side panes for coding agents: commands and Markdown beside you."
     }

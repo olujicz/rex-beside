@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs rex-pane's agent skills without a plugin marketplace.
+# Installs rex-beside's agent skills without a plugin marketplace.
 #
 # Usage: install-skills.sh [--agent claude|codex|all] [--dir DIR] [--copy] [--ref REF] [--uninstall]
 #   --agent NAME   claude (~/.claude/skills), codex (~/.agents/skills) or all.
@@ -13,11 +13,11 @@
 #
 # From a checkout it links the skills, so `git pull` updates them. Without
 # one (curl ... | sh) it downloads the repository and copies them. Set
-# REX_PANE_TARBALL to a .tar.gz URL or file to download from a mirror.
+# REX_BESIDE_TARBALL to a .tar.gz URL or file to download from a mirror.
 set -u
 
-repo_url=https://github.com/olujicz/rex-pane
-marker=.installed-by-rex-pane
+repo_url=https://github.com/olujicz/rex-beside
+marker=.installed-by-rex-beside
 agents='' dirs='' copy='' ref=main uninstall=''
 nl='
 '
@@ -61,12 +61,12 @@ for a in $agents; do dirs="$dirs$(agent_dir "$a")$nl"; done
 [ -n "$uninstall" ] && case $agents in *codex*) dirs="$dirs$legacy_codex_dir$nl" ;; esac
 
 # A skill copy or link is ours if it carries our marker or links to a
-# rex-pane checkout's skills folder.
+# rex-beside checkout's skills folder.
 ours() {
     if [ -L "$1" ]; then
         case $(readlink "$1") in */skills/"$(basename "$1")") [ -f "$1/SKILL.md" ] || [ ! -e "$1" ] ;; *) false ;; esac
     else
-        [ -f "$1/$marker" ]
+        [ -f "$1/$marker" ] || [ -f "$1/.installed-by-rex-pane" ]
     fi
 }
 
@@ -79,7 +79,8 @@ each_target() { # calls "$1 SKILL_NAME DIR" for every skill and target folder
 
 if [ -n "$uninstall" ]; then
     # Uninstall needs no source: it removes anything of ours with a known name.
-    skill_names=rex-side-panes
+    # rex-side-panes is the skill's name from before the rename.
+    skill_names="rex-beside rex-side-panes"
     # shellcheck disable=SC2329 # called through each_target
     remove() {
         t=$2/$1
@@ -98,7 +99,7 @@ else
     copy=1
     tmp=$(mktemp -d) || die "cannot create a temporary folder"
     trap 'rm -rf "$tmp"' EXIT
-    tarball=${REX_PANE_TARBALL:-$repo_url/archive/$ref.tar.gz}
+    tarball=${REX_BESIDE_TARBALL:-$repo_url/archive/$ref.tar.gz}
     case $tarball in
         http://* | https://*)
             if command -v curl >/dev/null 2>&1; then curl -fsSL "$tarball" -o "$tmp/src.tar.gz"
@@ -124,7 +125,7 @@ done
 check() {
     t=$2/$1
     if { [ -e "$t" ] || [ -L "$t" ]; } && ! ours "$t"; then
-        echo "install-skills.sh: $t already exists and was not installed by rex-pane; move it away first" >&2
+        echo "install-skills.sh: $t already exists and was not installed by rex-beside; move it away first" >&2
         return 1
     fi
 }
@@ -141,4 +142,9 @@ install_one() {
     fi
 }
 each_target install_one || exit 1
+# Remove the skill under its name from before the rename, if we put it there.
+printf '%s' "$dirs" | while IFS= read -r d; do
+    t=$d/rex-side-panes
+    [ -n "$d" ] && ours "$t" && rm -rf "$t" && echo "removed $t"
+done
 echo "Start a new agent session to pick up the skills."

@@ -1,4 +1,4 @@
--- Rex config fixture: rex-pane with a misspelled option and a bad place.
+-- Rex config fixture: rex-beside with a misspelled option and a bad place.
 local here = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/") or "."
 package.path = here:gsub("/tests/fixtures$", "") .. "/lua/?.lua;" .. package.path
-require("rex-pane").setup({ place = "rigth", markdown_veiwer = { "glow" } })
+require("rex-beside").setup({ place = "rigth", markdown_veiwer = { "glow" } })

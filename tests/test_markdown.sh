@@ -1,19 +1,19 @@
 #!/bin/sh
-# Tests for show_markdown and rex-pane's Markdown mode. A viewer that dumps
+# Tests for show_markdown and rex-beside's Markdown mode. A viewer that dumps
 # its arguments stands in for a real one, so the tests see the exact path.
 set -u
 . "$(dirname "$0")/lib.sh"
 trap rp_session_stop EXIT
 rp_session_start
 
-lp() { REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=$RP_HARNESS TMPDIR=$RP_TMP/t "$RP_REPO/bin/rex-pane" "$@"; }
+lp() { REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_HARNESS TMPDIR=$RP_TMP/t "$RP_REPO/bin/beside" "$@"; }
 mkdir -p "$RP_TMP/t"
 dumper="sh $RP_REPO/tests/argv_dump.sh"
 mkdir -p "$RP_TMP/sub"
 cd "$RP_TMP/sub" || rp_fail "cd"
 
 # A relative path with a space that doesn't exist yet: created, passed absolute.
-lp -v "$dumper $RP_TMP/d1.json" "my notes.md" >/dev/null || rp_fail "rex-pane FILE failed"
+lp -v "$dumper $RP_TMP/d1.json" "my notes.md" >/dev/null || rp_fail "rex-beside FILE failed"
 [ -f "$RP_TMP/sub/my notes.md" ] || rp_fail "file was not created"
 rp_wait "[ -s '$RP_TMP/d1.json' ]" 10 || rp_fail "viewer never ran"
 [ "$(jq -r '.[0]' "$RP_TMP/d1.json")" = "$RP_TMP/sub/my notes.md" ] ||
@@ -21,7 +21,7 @@ rp_wait "[ -s '$RP_TMP/d1.json' ]" 10 || rp_fail "viewer never ran"
 [ "$(rp_count_label markdown)" -le 1 ] || rp_fail "more than one markdown pane"
 
 # Piped Markdown goes to a stdin file for the calling pane.
-printf '# hi\n' | lp -v "$dumper $RP_TMP/d2.json" >/dev/null || rp_fail "piped rex-pane failed"
+printf '# hi\n' | lp -v "$dumper $RP_TMP/d2.json" >/dev/null || rp_fail "piped rex-beside failed"
 rp_wait "[ -s '$RP_TMP/d2.json' ]" 10 || rp_fail "viewer never ran for stdin"
 piped=$(jq -r '.[0]' "$RP_TMP/d2.json")
 case $piped in "$RP_TMP"/t/*/stdin-*.md) ;; *) rp_fail "stdin path: $piped" ;; esac
@@ -42,7 +42,7 @@ printf x | lp -v "$dumper $RP_TMP/d2c.json" >/dev/null || rp_fail "third pipe fa
 
 # -p and -r reach the Markdown pane; -k and -w are for commands only.
 PATH="$RP_TMP/userbin:$PATH" STUB_OUT=$RP_TMP/stubpr.json REX_BLOCK=$RP_BLOCK \
-    REX_PANE_SCRIPT=$RP_REPO/tests/stub_show.lua "$RP_REPO/bin/rex-pane" -p below -r 30 a.md >/dev/null ||
+    REX_BESIDE_SCRIPT=$RP_REPO/tests/stub_show.lua "$RP_REPO/bin/beside" -p below -r 30 a.md >/dev/null ||
     rp_fail "stub -p -r run failed"
 [ "$(jq -c '[.place, .ratio]' "$RP_TMP/stubpr.json")" = '["below",30]' ] ||
     rp_fail "-p/-r not sent: $(jq -c . "$RP_TMP/stubpr.json")"
@@ -50,7 +50,7 @@ lp -k a.md >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "-k with Markdown was accept
 lp -w a.md >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "-w with Markdown was accepted"
 
 # The environment variable picks the viewer.
-REX_PANE_MARKDOWN_VIEWER="$dumper $RP_TMP/d3.json" lp a.md >/dev/null || rp_fail "env viewer failed"
+REX_BESIDE_MARKDOWN_VIEWER="$dumper $RP_TMP/d3.json" lp a.md >/dev/null || rp_fail "env viewer failed"
 rp_wait "[ -s '$RP_TMP/d3.json' ]" 10 || rp_fail "env viewer never ran"
 [ "$(jq -r '.[0]' "$RP_TMP/d3.json")" = "$RP_TMP/sub/a.md" ] || rp_fail "env viewer path"
 
@@ -75,7 +75,7 @@ printf '%s\n' "\$0" "\$@" >"$RP_TMP/myviewer.out"
 EOF
 chmod +x "$RP_TMP/userbin/myviewer"
 PATH="$RP_TMP/userbin:$PATH" STUB_OUT=$RP_TMP/stub.json REX_BLOCK=$RP_BLOCK \
-    REX_PANE_SCRIPT=$RP_REPO/tests/stub_show.lua "$RP_REPO/bin/rex-pane" -v 'myviewer --flag' a.md >/dev/null ||
+    REX_BESIDE_SCRIPT=$RP_REPO/tests/stub_show.lua "$RP_REPO/bin/beside" -v 'myviewer --flag' a.md >/dev/null ||
     rp_fail "stub run failed"
 [ "$(jq -r .viewer "$RP_TMP/stub.json")" = 'myviewer --flag' ] ||
     rp_fail "wrapper changed the viewer: $(jq -r .viewer "$RP_TMP/stub.json")"
@@ -84,7 +84,7 @@ PATH="$RP_TMP/userbin:$PATH" STUB_OUT=$RP_TMP/stub.json REX_BLOCK=$RP_BLOCK \
 
 # Lua finds the viewer on search_path even when its own PATH lacks it, and
 # runs it by absolute path.
-REX_BLOCK=$RP_BLOCK rex do "$RP_HARNESS" --action rex_pane_markdown path="$RP_TMP/sub/a.md" \
+REX_BLOCK=$RP_BLOCK rex do "$RP_HARNESS" --action beside_markdown path="$RP_TMP/sub/a.md" \
     viewer='myviewer --flag' search_path="$RP_TMP/userbin:/usr/bin:/bin" >/dev/null ||
     rp_fail "show_markdown with search_path failed"
 rp_wait "[ -s '$RP_TMP/myviewer.out' ]" 10 || rp_fail "viewer from search_path never ran"
@@ -96,12 +96,12 @@ repo=$RP_TMP/pickrepo
 mkdir -p "$repo/docs" && git -C "$repo" init -q && printf x >"$repo/docs/žćč.md" && printf x >"$repo/README.md" &&
     git -C "$repo" add -A && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm init && printf x >"$repo/PLAN.md"
 files=$(rex do -e "package.path = '$RP_REPO/lua/?.lua;' .. package.path
-    local root, files = require('rex-pane')._internal.markdown_files('$repo/docs')
+    local root, files = require('rex-beside')._internal.markdown_files('$repo/docs')
     return { root = root, files = files }") || rp_fail "markdown_files failed"
 [ "$(printf '%s' "$files" | jq -c .files)" = '["PLAN.md","README.md","docs/žćč.md"]' ] ||
     rp_fail "picker files: $(printf '%s' "$files" | jq -c .files)"
 
-# Module not loaded: the same hint as rex-pane.
-err=$(REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=/nonexistent.lua "$RP_REPO/bin/rex-pane" a.md 2>&1)
-[ "$err" = 'rex-pane: add require("rex-pane").setup{} to your Rex init.lua, or run rex config reload' ] || rp_fail "hint: $err"
+# Module not loaded: the same hint as rex-beside.
+err=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=/nonexistent.lua "$RP_REPO/bin/beside" a.md 2>&1)
+[ "$err" = 'beside: add require("rex-beside").setup{} to your Rex init.lua, or run rex config reload' ] || rp_fail "hint: $err"
 exit 0

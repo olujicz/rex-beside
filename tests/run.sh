@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs rex-pane's tests: Lua unit tests, then every tests/test_*.sh.
+# Runs rex-beside's tests: Lua unit tests, then every tests/test_*.sh.
 # Needs a running local Rex server, rex and jq.
 # --offline runs what needs no Rex, as CI does: the tests whose header says
 # "Needs no Rex", and the unit tests under luajit or lua5.1.

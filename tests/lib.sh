@@ -1,4 +1,4 @@
-# Shared helpers for rex-pane's integration tests. Source from a test script.
+# Shared helpers for rex-beside's integration tests. Source from a test script.
 # Tests run against the local Rex server in a throwaway session.
 
 RP_REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -17,10 +17,10 @@ rp_fail() {
     exit 1
 }
 
-# Creates session rex-pane-test-PID; exports RP_SESSION, RP_WINDOW, RP_BLOCK.
+# Creates session rex-beside-test-PID; exports RP_SESSION, RP_WINDOW, RP_BLOCK.
 rp_session_start() {
     mkdir -p "$RP_TMP"
-    out=$(rex new "rex-pane-test-$$" -c "$RP_TMP" --json) || rp_fail "cannot create a test session"
+    out=$(rex new "rex-beside-test-$$" -c "$RP_TMP" --json) || rp_fail "cannot create a test session"
     RP_SESSION=$(printf '%s' "$out" | jq -r .session_id)
     RP_WINDOW=$(printf '%s' "$out" | jq -r '.initial_windows[0].window_id')
     RP_BLOCK=$(printf '%s' "$out" | jq -r '.initial_windows[0].block_ids[0]')

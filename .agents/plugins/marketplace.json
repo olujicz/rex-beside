@@ -1,11 +1,11 @@
 {
-  "name": "rex-pane",
+  "name": "rex-beside",
   "interface": {
-    "displayName": "rex-pane"
+    "displayName": "rex-beside"
   },
   "plugins": [
     {
-      "name": "rex-pane",
+      "name": "rex-beside",
       "source": {
         "source": "local",
         "path": "./"

@@ -1,12 +1,12 @@
 #!/bin/sh
-# rex-pane outside Rex: commands run here and Markdown opens in the viewer
+# rex-beside outside Rex: commands run here and Markdown opens in the viewer
 # here, with the viewer given the same ways as inside Rex. Needs no Rex.
 set -u
 . "$(dirname "$0")/lib.sh"
 trap 'rm -rf "$RP_TMP"' EXIT
 mkdir -p "$RP_TMP"
 cd "$RP_TMP" || rp_fail "cd"
-out() { env -u REX_BLOCK -u REX_PANE_MARKDOWN_VIEWER -u REX_PANE_MARKDOWN_APP "$RP_REPO/bin/rex-pane" "$@"; }
+out() { env -u REX_BLOCK -u REX_BESIDE_MARKDOWN_VIEWER -u REX_BESIDE_MARKDOWN_APP "$RP_REPO/bin/beside" "$@"; }
 dump="$RP_REPO/tests/argv_dump.sh"
 
 # A command runs here and keeps its exit status.
@@ -28,7 +28,7 @@ out -v '["sh","'"$dump"'","'"$RP_TMP"'/j1.json","two words","q\"uote","{file}"]'
     rp_fail "JSON viewer failed"
 [ "$(jq -c . j1.json)" = "$(jq -nc --arg f "$RP_TMP/a.md" '["two words","q\"uote",$f]')" ] ||
     rp_fail "JSON viewer got $(jq -c . j1.json)"
-REX_PANE_MARKDOWN_VIEWER='["sh","'"$dump"'","'"$RP_TMP"'/j2.json"]' env -u REX_BLOCK "$RP_REPO/bin/rex-pane" a.md ||
+REX_BESIDE_MARKDOWN_VIEWER='["sh","'"$dump"'","'"$RP_TMP"'/j2.json"]' env -u REX_BLOCK "$RP_REPO/bin/beside" a.md ||
     rp_fail "JSON viewer from the environment failed"
 [ "$(jq -c . j2.json)" = "$(jq -nc --arg f "$RP_TMP/a.md" '[$f]')" ] ||
     rp_fail "environment JSON viewer got $(jq -c . j2.json)"

@@ -1,4 +1,4 @@
--- Rex config fixture: loads rex-pane from this checkout.
+-- Rex config fixture: loads rex-beside from this checkout.
 local here = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/") or "."
 package.path = here:gsub("/tests/fixtures$", "") .. "/lua/?.lua;" .. package.path
-require("rex-pane").setup({})
+require("rex-beside").setup({})

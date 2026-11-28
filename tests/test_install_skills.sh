@@ -7,7 +7,7 @@ trap 'rm -rf "$RP_TMP"' EXIT
 H=$RP_TMP/home
 mkdir -p "$H"
 inst() { env -u CLAUDE_CONFIG_DIR -u CODEX_HOME HOME="$H" sh "$RP_REPO/install-skills.sh" "$@"; }
-skill=rex-side-panes
+skill=rex-beside
 
 [ -x "$RP_REPO/install-skills.sh" ] || rp_fail "install-skills.sh is not executable"
 for f in .claude-plugin/plugin.json .claude-plugin/marketplace.json .codex-plugin/plugin.json .agents/plugins/marketplace.json; do
@@ -61,11 +61,18 @@ mkdir -p "$H/.codex/skills" && ln -s "$RP_REPO/skills/$skill" "$H/.codex/skills/
 inst --uninstall >/dev/null
 [ -L "$H/.codex/skills/$skill" ] && rp_fail "legacy Codex link left"
 
+# Installing removes the skill's link from before the rename to rex-beside.
+mkdir -p "$H/.claude/skills" && ln -s "$RP_REPO/skills/rex-side-panes" "$H/.claude/skills/rex-side-panes"
+inst --agent claude >/dev/null || rp_fail "install with the old skill link failed"
+[ -L "$H/.claude/skills/rex-side-panes" ] && rp_fail "old rex-side-panes link left"
+points_into_repo "$H/.claude/skills/$skill" || rp_fail "no rex-beside skill after replacing the old one"
+inst --uninstall --agent claude >/dev/null
+
 # Without a checkout (curl | sh) it downloads and copies.
-mkdir -p "$RP_TMP/mirror/rex-pane-main" "$RP_TMP/elsewhere"
-cp -R "$RP_REPO/skills" "$RP_TMP/mirror/rex-pane-main/"
-tar -czf "$RP_TMP/src.tar.gz" -C "$RP_TMP/mirror" rex-pane-main
-(cd "$RP_TMP/elsewhere" && env -u CLAUDE_CONFIG_DIR HOME="$H" REX_PANE_TARBALL="$RP_TMP/src.tar.gz" \
+mkdir -p "$RP_TMP/mirror/rex-beside-main" "$RP_TMP/elsewhere"
+cp -R "$RP_REPO/skills" "$RP_TMP/mirror/rex-beside-main/"
+tar -czf "$RP_TMP/src.tar.gz" -C "$RP_TMP/mirror" rex-beside-main
+(cd "$RP_TMP/elsewhere" && env -u CLAUDE_CONFIG_DIR HOME="$H" REX_BESIDE_TARBALL="$RP_TMP/src.tar.gz" \
     sh -s -- --agent claude <"$RP_REPO/install-skills.sh" >/dev/null) || rp_fail "piped install failed"
 t=$H/.claude/skills/$skill
 [ -f "$t/SKILL.md" ] && [ ! -L "$t" ] || rp_fail "piped install did not copy"

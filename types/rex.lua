@@ -1,7 +1,7 @@
 ---@meta
--- Type hints for the parts of Rex's Lua API that rex-pane uses, for the Lua
+-- Type hints for the parts of Rex's Lua API that rex-beside uses, for the Lua
 -- language server. Rex provides `rex` at runtime; this file is never loaded.
--- Shapes follow Rex's Lua reference, limited to the calls rex-pane makes.
+-- Shapes follow Rex's Lua reference, limited to the calls rex-beside makes.
 
 ---@class RexExecResult
 ---@field ok boolean

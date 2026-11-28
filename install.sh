@@ -1,10 +1,10 @@
 #!/bin/sh
-# Installs rex-pane from this checkout by symlinking its files. It never
+# Installs rex-beside from this checkout by symlinking its files. It never
 # edits your Rex init.lua; it prints the line to add.
 #
 # Usage: install.sh [--prefix DIR] [--config-dir DIR] [--bin-only] [--skills] [--uninstall]
-#   --prefix DIR      where the rex-pane command goes (default ~/.local/bin)
-#   --config-dir DIR  where rex-pane.lua goes (default: the folder of your init.lua)
+#   --prefix DIR      where the rex-beside command goes (default ~/.local/bin)
+#   --config-dir DIR  where rex-beside.lua goes (default: the folder of your init.lua)
 #   --bin-only        link only the commands (for Amber's build step)
 #   --skills          also link the agent skills for Claude Code and Codex
 #                     (runs install-skills.sh; see its --help)
@@ -33,16 +33,18 @@ done
 
 # SOURCE<TAB>TARGET pairs, one per line (paths may contain spaces).
 links() {
-    printf '%s\t%s\n' "$repo/bin/rex-pane" "$prefix/rex-pane"
-    [ -n "$bin_only" ] || printf '%s\t%s\n' "$repo/lua/rex-pane.lua" "$config_dir/rex-pane.lua"
+    printf '%s\t%s\n' "$repo/bin/beside" "$prefix/beside"
+    [ -n "$bin_only" ] || printf '%s\t%s\n' "$repo/lua/rex-beside.lua" "$config_dir/rex-beside.lua"
     return 0
 }
 
 ours() { [ -L "$1" ] && case $(readlink "$1") in "$repo"/*) true ;; *) false ;; esac; }
 
-# leaf-pane was merged into rex-pane; remove the link older versions made.
-legacy=$prefix/leaf-pane
-if ours "$legacy"; then rm "$legacy" && echo "removed $legacy"; fi
+# Remove links older versions made: leaf-pane (merged into the command) and
+# the names from before the rename to rex-beside.
+for legacy in "$prefix/leaf-pane" "$prefix/rex-pane" "$config_dir/rex-pane.lua"; do
+    if ours "$legacy"; then rm "$legacy" && echo "removed $legacy"; fi
+done
 
 if [ -n "$uninstall" ]; then
     bin_only=
@@ -74,7 +76,7 @@ links | while IFS="$tab" read -r src dst; do
 done
 
 if [ -z "$bin_only" ]; then
-    echo "Add this line to $config_file: require(\"rex-pane\").setup{}"
+    echo "Add this line to $config_file: require(\"rex-beside\").setup{}"
 fi
 case ":$PATH:" in
     *":$prefix:"*) ;;

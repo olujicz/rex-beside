@@ -1,10 +1,10 @@
--- Unit tests for rex-pane's pure helpers. Run: rex do tests/unit.lua
+-- Unit tests for rex-beside's pure helpers. Run: rex do tests/unit.lua
 -- Prints "ok" when every assertion holds; any failure raises an error.
 local here = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/") or "."
 local repo = here:gsub("/tests$", "")
 package.path = repo .. "/lua/?.lua;" .. package.path
 
-local I = require("rex-pane")._internal
+local I = require("rex-beside")._internal
 
 local function eq(actual, expected, what)
     local a, e = rex.json.encode(actual), rex.json.encode(expected)

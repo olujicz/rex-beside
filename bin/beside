@@ -1,53 +1,53 @@
 #!/bin/sh
-# rex-pane: run a command, or show Markdown, in a Rex pane beside the
+# beside: run a command, or show Markdown, in a Rex pane beside the
 # caller's pane, without taking focus. The work is done by the actions in
-# lua/rex-pane.lua; this script turns its arguments into an action call and
+# lua/rex-beside.lua; this script turns its arguments into an action call and
 # handles what needs the caller's shell: stdin, $PWD and $PATH, running
 # outside Rex, and waiting for -w.
 
-# Keep in step with lua/rex-pane.lua, the plugin manifests and CHANGELOG.md.
+# Keep in step with lua/rex-beside.lua, the plugin manifests and CHANGELOG.md.
 version=0.1.0
 
 usage() {
     cat <<'EOF'
-Usage: rex-pane [-l LAYOUT] [-p DIR] [-r PCT] [-k] [-w] LABEL -- CMD [ARGS...]
-       rex-pane [-l LAYOUT] [-p DIR] [-r PCT] [-v VIEWER | --app APP] FILE.md
-       CMD | rex-pane [-l LAYOUT] [-p DIR] [-r PCT] [-v VIEWER | --app APP] [-]
-       rex-pane --close [LABEL]
-       rex-pane --arrange [LAYOUT] | --layout
-       rex-pane --doctor | --version | --help
-  -l LAYOUT   how side panes are arranged: auto (default, or $REX_PANE_LAYOUT),
+Usage: beside [-l LAYOUT] [-p DIR] [-r PCT] [-k] [-w] LABEL -- CMD [ARGS...]
+       beside [-l LAYOUT] [-p DIR] [-r PCT] [-v VIEWER | --app APP] FILE.md
+       CMD | beside [-l LAYOUT] [-p DIR] [-r PCT] [-v VIEWER | --app APP] [-]
+       beside --close [LABEL]
+       beside --arrange [LAYOUT] | --layout
+       beside --doctor | --version | --help
+  -l LAYOUT   how side panes are arranged: auto (default, or $REX_BESIDE_LAYOUT),
               column, row, mixed (Markdown right, commands below) or split
   -p DIR      where the first side pane goes: right, below, left or above
   -r PCT      size of the first side pane in percent (default 45, or
-              $REX_PANE_RATIO); later panes share its space evenly
+              $REX_BESIDE_RATIO); later panes share its space evenly
   -k          keep the pane open after CMD exits
   -w          wait for CMD to exit, print what the pane shows and exit with
               CMD's status; the pane stays open (implies -k)
   -v VIEWER   Markdown viewer, e.g. 'glow -t' or '["mdcat","{file}"]'
   --app APP   open the Markdown in a desktop app ("true" = default app)
-  --close     close the pane labelled LABEL, or every pane rex-pane opened
+  --close     close the pane labelled LABEL, or every pane rex-beside opened
               in this tab
   --arrange   move this tab's side panes into LAYOUT without restarting them;
               without LAYOUT, pick the configured one again for the pane's
               current size
   --layout    show the layout setting, what auto picks here, and what this
               tab uses
-  --doctor    check that rex-pane is set up and show what it would use
+  --doctor    check that rex-beside is set up and show what it would use
   With -- it runs CMD; without, it shows FILE.md (created if missing) or
   Markdown piped on stdin. For pipes or shell syntax in CMD use sh -c '...'.
   One pane per LABEL per tab; Markdown always uses the label "markdown".
   A tab keeps the layout of its first side pane; -l, -p and -r only matter
   for that first pane.
-  REX_PANE_MARKDOWN_VIEWER / REX_PANE_MARKDOWN_APP set -v / --app.
+  REX_BESIDE_MARKDOWN_VIEWER / REX_BESIDE_MARKDOWN_APP set -v / --app.
 Outside Rex it runs CMD, or opens the Markdown, in the current terminal.
-Needs require("rex-pane").setup{} in the Rex init.lua.
+Needs require("rex-beside").setup{} in the Rex init.lua.
 EOF
 }
 bad_usage() { usage >&2; exit 2; }
 
-mode='' ratio=${REX_PANE_RATIO:-} place='' layout=${REX_PANE_LAYOUT:-} keep='' wait='' pos='' run=''
-viewer=${REX_PANE_MARKDOWN_VIEWER:-} app=${REX_PANE_MARKDOWN_APP:-}
+mode='' ratio=${REX_BESIDE_RATIO:-} place='' layout=${REX_BESIDE_LAYOUT:-} keep='' wait='' pos='' run=''
+viewer=${REX_BESIDE_MARKDOWN_VIEWER:-} app=${REX_BESIDE_MARKDOWN_APP:-}
 viewer_flag='' layout_flag=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
@@ -169,17 +169,17 @@ json_field() { # json_field NAME JSON: a string field of flat, one-line JSON
 }
 
 # Runs the Rex action $1 with key=value arguments and prints its JSON
-# result. Explains the errors that mean rex-pane isn't set up or is out of
+# result. Explains the errors that mean rex-beside isn't set up or is out of
 # step with its Lua module.
 rex_action() {
     action=$1
     shift
-    if [ -n "${REX_PANE_SCRIPT:-}" ]; then
-        set -- "$REX_PANE_SCRIPT" --action "$action" "$@"
+    if [ -n "${REX_BESIDE_SCRIPT:-}" ]; then
+        set -- "$REX_BESIDE_SCRIPT" --action "$action" "$@"
     else
         set -- "$action" "$@"
     fi
-    err=$(mktemp "${TMPDIR:-/tmp}/rex-pane.XXXXXX") || exit 1
+    err=$(mktemp "${TMPDIR:-/tmp}/beside.XXXXXX") || exit 1
     out=$(rex do "$@" 2>"$err")
     status=$?
     msg=$(sed -n 1p "$err")
@@ -187,20 +187,20 @@ rex_action() {
     if [ $status -ne 0 ]; then
         case $msg in
             *"no action named \"$action\""* | *'reading script'*)
-                echo 'rex-pane: add require("rex-pane").setup{} to your Rex init.lua, or run rex config reload' >&2
+                echo 'beside: add require("rex-beside").setup{} to your Rex init.lua, or run rex config reload' >&2
                 exit 1
                 ;;
             *'no argument named'*)
-                echo "rex-pane: the rex-pane module loaded in Rex is older than this command ($version); run rex config reload, or update the module" >&2
+                echo "beside: the rex-beside module loaded in Rex is older than this command ($version); run rex config reload, or update the module" >&2
                 exit 1
                 ;;
         esac
-        printf '%s\n' "${msg#Error: }" | sed 's/^/rex-pane: /' >&2
+        printf '%s\n' "${msg#Error: }" | sed 's/^/beside: /' >&2
         exit $status
     fi
     module=$(json_field version "$out")
     if [ -n "$module" ] && [ "$module" != "$version" ]; then
-        echo "rex-pane: warning: this command is $version but the module loaded in Rex is $module; update the older one" >&2
+        echo "beside: warning: this command is $version but the module loaded in Rex is $module; update the older one" >&2
     fi
     printf '%s\n' "$out"
 }
@@ -218,7 +218,7 @@ open_pane() {
 
 case $mode in
     version)
-        echo "rex-pane $version"
+        echo "rex-beside $version"
         exit 0
         ;;
     doctor)
@@ -227,21 +227,21 @@ case $mode in
             printf '%-5s %s\n' "$1" "$2"
             [ "$1" != FAIL ] || problems=$((problems + 1))
         }
-        check ok "rex-pane $version ($0)"
+        check ok "rex-beside $version ($0)"
         if ! command -v rex >/dev/null 2>&1; then
             check FAIL "rex is not on PATH"
             exit 1
         fi
-        check ok "$(rex version 2>/dev/null | sed -n 1p) ($(command -v rex)); rex-pane needs 0.1.0-preview.25 or later"
+        check ok "$(rex version 2>/dev/null | sed -n 1p) ($(command -v rex)); rex-beside needs 0.1.0-preview.25 or later"
         if [ -z "${REX_BLOCK:-}" ]; then
-            check FAIL "not in a Rex pane (REX_BLOCK is empty); rex-pane runs commands here instead"
+            check FAIL "not in a Rex pane (REX_BLOCK is empty); rex-beside runs commands here instead"
         elif ! rex block inspect "$REX_BLOCK" >/dev/null 2>&1; then
             check FAIL "REX_BLOCK names a pane Rex doesn't know: $REX_BLOCK"
         else
             check ok "in Rex pane $REX_BLOCK"
             set -- search_path="$PATH"
             [ -z "$layout" ] || set -- "$@" layout="$layout"
-            if info=$(rex_action rex_pane_info "$@" 2>&1); then
+            if info=$(rex_action beside_info "$@" 2>&1); then
                 module=$(json_field version "$info")
                 if [ "$module" = "$version" ]; then
                     check ok "module $module loaded in Rex"
@@ -249,7 +249,7 @@ case $mode in
                     check FAIL "module $module loaded in Rex, but this command is $version"
                 fi
                 from=''
-                [ -z "$layout" ] || from=", from REX_PANE_LAYOUT"
+                [ -z "$layout" ] || from=", from REX_BESIDE_LAYOUT"
                 check ok "layout: $(json_field layout "$info")$from; first pane $(json_field place "$info") at $(json_number ratio "$info")%"
                 v=$(json_field viewer "$info")
                 case $v in
@@ -260,12 +260,12 @@ case $mode in
                 warnings=$(json_field warnings "$info")
                 [ -z "$warnings" ] || check warn "setup{} options: $warnings"
             else
-                check FAIL "$(printf '%s' "$info" | sed 's/^rex-pane: //')"
+                check FAIL "$(printf '%s' "$info" | sed 's/^beside: //')"
             fi
         fi
         skills=''
         for d in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" "$HOME/.agents/skills"; do
-            [ -e "$d/rex-side-panes/SKILL.md" ] && skills="${skills:+$skills, }$d"
+            [ -e "$d/rex-beside/SKILL.md" ] && skills="${skills:+$skills, }$d"
         done
         if [ -n "$skills" ]; then
             check ok "agent skill in $skills"
@@ -276,12 +276,12 @@ case $mode in
         exit
         ;;
     layout)
-        in_rex || { echo "rex-pane: not in a Rex pane" >&2; exit 1; }
+        in_rex || { echo "beside: not in a Rex pane" >&2; exit 1; }
         set -- search_path="$PATH"
         [ -z "$layout" ] || set -- "$@" layout="$layout"
-        info=$(rex_action rex_pane_info "$@") || exit
+        info=$(rex_action beside_info "$@") || exit
         case $(json_field setting_source "$info") in
-            env) source="from REX_PANE_LAYOUT" ;;
+            env) source="from REX_BESIDE_LAYOUT" ;;
             setup) source="set in setup{}" ;;
             *) source="the default" ;;
         esac
@@ -299,7 +299,7 @@ case $mode in
         in_rex || exit 0
         set --
         [ -z "$label" ] || set -- layout="$label"
-        result=$(rex_action rex_pane_arrange "$@") || exit
+        result=$(rex_action beside_arrange "$@") || exit
         printf 'arranged %s side panes as %s\n' "$(json_number moved "$result")" "$(json_field layout "$result")"
         exit 0
         ;;
@@ -307,9 +307,9 @@ case $mode in
         in_rex || exit 0
         set --
         [ -z "$label" ] || set -- label="$label"
-        result=$(rex_action rex_pane_close "$@") || exit
+        result=$(rex_action beside_close "$@") || exit
         if [ -n "$label" ] && [ "$(json_number closed "$result")" = 0 ]; then
-            echo "rex-pane: no pane labelled $label that rex-pane opened in this tab" >&2
+            echo "beside: no pane labelled $label that rex-beside opened in this tab" >&2
             exit 1
         fi
         exit 0
@@ -322,7 +322,7 @@ if [ -n "$run" ]; then
     in_rex || exec "$@"
     set -- label="$label" argv="$(json_argv "$@")" cwd="$PWD"
     [ -n "$keep" ] && set -- "$@" keep=1
-    block=$(open_pane rex_pane_run "$@") || exit
+    block=$(open_pane beside_run "$@") || exit
     if [ -z "$wait" ]; then
         [ -z "$block" ] || printf '%s\n' "$block"
         exit 0
@@ -330,12 +330,12 @@ if [ -n "$run" ]; then
 
     # -w: rex wait returns the command's exit status. The pane stays open
     # (-w implies -k) so the user can still read it.
-    [ -n "$block" ] || { echo "rex-pane: Rex returned no pane" >&2; exit 1; }
+    [ -n "$block" ] || { echo "beside: Rex returned no pane" >&2; exit 1; }
     rex wait "$block" >/dev/null 2>&1
     status=$?
     # rex wait also returns 1 when the pane closes first; tell the two apart.
     if ! rex block inspect "$block" >/dev/null 2>&1; then
-        echo "rex-pane: the $label pane was closed before the command finished" >&2
+        echo "beside: the $label pane was closed before the command finished" >&2
         exit 1
     fi
     # The terminal may still be drawing the last output: capture until two
@@ -359,7 +359,7 @@ if [ "$file" = - ]; then
     # One stdin file per calling pane, so piping again reuses it (and a live
     # viewer reloads) instead of leaving a new temp file behind each time.
     # Ones untouched for a day are removed.
-    dir=${TMPDIR:-/tmp}/rex-pane-$(id -u)
+    dir=${TMPDIR:-/tmp}/rex-beside-$(id -u)
     mkdir -m 700 "$dir" 2>/dev/null || [ -d "$dir" ] || exit 1
     find "$dir" -name 'stdin-*.md' -mtime +0 -exec rm -f {} + 2>/dev/null
     name=$(printf '%s' "${REX_BLOCK:-$$}" | tr -c 'A-Za-z0-9-' '_')
@@ -367,7 +367,7 @@ if [ "$file" = - ]; then
     cat >"$file.part" && mv "$file.part" "$file" || exit 1
 else
     dir=$(dirname -- "$file")
-    [ -d "$dir" ] || { echo "rex-pane: no such directory: $dir" >&2; exit 1; }
+    [ -d "$dir" ] || { echo "beside: no such directory: $dir" >&2; exit 1; }
     file=$(cd -- "$dir" && pwd)/$(basename -- "$file")
 fi
 
@@ -385,7 +385,7 @@ if ! in_rex; then
         case $viewer in
             \[*)
                 lines=$(json_array_lines "$viewer") && [ -n "$lines" ] || {
-                    echo "rex-pane: viewer must be words or a JSON array of strings: $viewer" >&2
+                    echo "beside: viewer must be words or a JSON array of strings: $viewer" >&2
                     exit 2
                 }
                 set --
@@ -413,13 +413,13 @@ EOF
         [ -n "$placed" ] || set -- "$@" "$file"
         exec "$@"
     fi
-    # Same order as auto_viewers in lua/rex-pane.lua.
+    # Same order as auto_viewers in lua/rex-beside.lua.
     for v in "leaf -w" "glow -t" "bat --paging=always -l md" less; do
         command -v "${v%% *}" >/dev/null 2>&1 || continue
         # shellcheck disable=SC2086
         exec $v "$file"
     done
-    echo "rex-pane: no Markdown viewer found" >&2
+    echo "beside: no Markdown viewer found" >&2
     exit 1
 fi
 
@@ -427,4 +427,4 @@ fi
 set -- path="$file" search_path="$PATH"
 [ -n "$viewer" ] && set -- "$@" viewer="$viewer"
 [ -n "$app" ] && set -- "$@" app="$app"
-open_pane rex_pane_markdown "$@"
+open_pane beside_markdown "$@"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# A guided tour of rex-pane in the panes beside you. It works the way a
+# A guided tour of rex-beside in the panes beside you. It works the way a
 # coding agent would on a small project: a plan, a dev server, a log tail,
 # a failing test run, a fix, and a summary. It runs a copy of demo/project
 # in a temporary folder, so nothing in the repository changes.
@@ -11,7 +11,7 @@
 # Run it from a Rex pane. Needs python3 and curl for the dev server step.
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
-rp=$repo/bin/rex-pane
+rp=$repo/bin/beside
 pace=auto keep=''
 for arg do
     case $arg in
@@ -33,7 +33,7 @@ pause() {
     case $pace in
         fast) ;;
         step) printf '   %s[Enter]%s ' "$dim" "$off"; read -r _ </dev/tty ;;
-        *) sleep "${REX_PANE_DEMO_DELAY:-3}" ;;
+        *) sleep "${REX_BESIDE_DEMO_DELAY:-3}" ;;
     esac
 }
 tick() { # tick TEXT: check off the plan item that starts with TEXT
@@ -44,13 +44,13 @@ if [ -z "${REX_BLOCK:-}" ]; then
     echo "demo: run this from a Rex pane" >&2
     exit 1
 fi
-if ! "$rp" --doctor >/dev/null 2>&1 && [ -z "${REX_PANE_SCRIPT:-}" ]; then
-    echo "demo: rex-pane isn't set up; run $rp --doctor to see why" >&2
+if ! "$rp" --doctor >/dev/null 2>&1 && [ -z "${REX_BESIDE_SCRIPT:-}" ]; then
+    echo "demo: rex-beside isn't set up; run $rp --doctor to see why" >&2
     exit 1
 fi
 
 tmp=${TMPDIR:-/tmp}
-work=$(mktemp -d "${tmp%/}/rex-pane-demo.XXXXXX") || exit 1
+work=$(mktemp -d "${tmp%/}/rex-beside-demo.XXXXXX") || exit 1
 cp -R "$repo/demo/project/." "$work/" && : >"$work/app.log" || exit 1
 cd "$work" || exit 1
 git init -q && git add -A && git -c user.name=demo -c user.email=demo@example.com commit -qm "Start the demo project"
@@ -63,12 +63,12 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-printf '%srex-pane demo%s: watch the panes open beside this one. Focus stays here.\n' "$bold" "$off"
+printf '%srex-beside demo%s: watch the panes open beside this one. Focus stays here.\n' "$bold" "$off"
 say "Project copy: $work"
 
 step "A plan beside you"
 say "Agents keep a plan open where you can see it. Edits show up live."
-shown "rex-pane PLAN.md"
+shown "beside PLAN.md"
 "$rp" PLAN.md >/dev/null || exit 1
 layout=$("$rp" --doctor 2>/dev/null | sed -n 's/^ok    layout: \([^;]*\);.*/\1/p')
 [ -z "$layout" ] || say "Layout: $layout. Every side pane joins it; your pane keeps its size."
@@ -77,7 +77,7 @@ pause
 step "A dev server"
 if command -v python3 >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
     port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
-    shown "rex-pane devserver -- python3 -m http.server $port --directory public"
+    shown "beside devserver -- python3 -m http.server $port --directory public"
     "$rp" devserver -- python3 -m http.server "$port" --bind 127.0.0.1 --directory public >/dev/null || exit 1
     i=0
     until curl -fs "http://127.0.0.1:$port/" >/dev/null 2>&1; do
@@ -94,7 +94,7 @@ fi
 pause
 
 step "Watch the app log"
-shown "rex-pane logs -- tail -f app.log"
+shown "beside logs -- tail -f app.log"
 "$rp" logs -- tail -f app.log >/dev/null || exit 1
 sleep 0.5
 for path in / /about /missing; do
@@ -116,7 +116,7 @@ pause
 
 step "Run the tests and wait for the result"
 say "-w waits for the command, hands back what the pane shows and its exit status."
-shown "rex-pane tests -w -- sh test.sh"
+shown "beside tests -w -- sh test.sh"
 out=$("$rp" tests -w -- sh test.sh)
 status=$?
 printf '%s\n' "$out" | indent
@@ -129,7 +129,7 @@ say "add.sh subtracted instead of adding. After the fix, the same label replaces
 say "pane in its place."
 # shellcheck disable=SC2016 # editing the literal text $1 - $2
 sed 's/\$1 - \$2/$1 + $2/' add.sh >add.sh.part && mv add.sh.part add.sh
-shown "rex-pane tests -w -- sh test.sh"
+shown "beside tests -w -- sh test.sh"
 out=$("$rp" tests -w -- sh test.sh)
 status=$?
 printf '%s\n' "$out" | indent
@@ -141,15 +141,15 @@ pause
 own=$(rex block inspect "$REX_BLOCK" --json 2>/dev/null | sed -n 's/.*"label": *"\([^"]*\)".*/\1/p' | sed -n 1p)
 if [ -n "$own" ]; then
     step "Your panes are safe"
-    say "rex-pane only replaces panes it opened. This pane is labelled \"$own\":"
-    shown "rex-pane $own -- true"
+    say "rex-beside only replaces panes it opened. This pane is labelled \"$own\":"
+    shown "beside $own -- true"
     "$rp" "$own" -- true 2>&1 | indent
     pause
 fi
 
 step "Pipe a summary into the Markdown pane"
 say "Piped Markdown replaces the plan in the same pane."
-shown "git log --format='- %s' | rex-pane"
+shown "git log --format='- %s' | beside"
 {
     echo "# Session summary"
     echo
@@ -162,21 +162,21 @@ pause
 step "Re-arrange for the work at hand"
 say "The work is now the summary beside a running server: Markdown full height,"
 say "commands below. Panes move without restarting."
-shown "rex-pane --arrange mixed"
+shown "beside --arrange mixed"
 "$rp" --arrange mixed | indent
 pause
 
 step "Close panes by label"
-shown "rex-pane --close tests"
+shown "beside --close tests"
 "$rp" --close tests
-shown "rex-pane --close logs"
+shown "beside --close logs"
 "$rp" --close logs
 say "The rest even out. The dev server and the summary stay open."
 pause
 
 echo
 if [ -n "$keep" ]; then
-    say "Left open. Close them with: rex-pane --close"
+    say "Left open. Close them with: beside --close"
     say "Project copy: $work"
 else
     say "Done. Closing the demo's panes."
