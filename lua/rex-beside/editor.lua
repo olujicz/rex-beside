@@ -163,7 +163,7 @@ local function edit_nvim(ctx, editor, targets, focus)
         wrap = false,
         focus = focus,
         detail = "Editing " .. short_name(targets[1].path),
-        fields = { editor = "nvim", socket = socket },
+        fields = { editor = "nvim", socket = socket, nvim = nvim },
     })
     if #targets > 1 then
         local started = false
@@ -178,6 +178,46 @@ local function edit_nvim(ctx, editor, targets, focus)
         nvim_open_all(nvim, socket, targets)
     end
     return { block_id }
+end
+
+-- Any other editor: one pane per file. A file that already has a pane is
+-- focused, not reopened, so its unsaved changes stay; its line can't be
+-- applied without typing into the editor. Returns the block IDs and notes.
+local function edit_plain(ctx, editor, targets, focus)
+    local ids, notes = {}, {}
+    for i, target in ipairs(targets) do
+        local st = I.tab_state(ctx)
+        local existing
+        for id, entry in pairs(st.tab) do
+            if entry.editor == "plain" and entry.file == target.path then existing = id end
+        end
+        local want_focus = focus and i == 1
+        if existing then
+            if want_focus then focus_block(ctx, existing) end
+            if target.line then
+                notes[#notes + 1] = ("%s is already open in %s; line %d wasn't applied"):format(
+                    short_name(target.path),
+                    st.blocks[existing].label or "its pane",
+                    target.line
+                )
+            end
+            ids[#ids + 1] = existing
+        else
+            local taken = {}
+            for _, block in pairs(st.blocks) do
+                if block.window_id == st.window and block.label then taken[block.label] = true end
+            end
+            ids[#ids + 1] = I.open_beside(ctx, {
+                label = I.edit_label(target.path, taken),
+                argv = I.plain_editor_argv(editor.argv, target),
+                wrap = false,
+                focus = want_focus,
+                detail = "Editing " .. short_name(target.path),
+                fields = { editor = "plain", file = target.path },
+            })
+        end
+    end
+    return ids, notes
 end
 
 -- Opens targets (as typed) in the user's editor beside the caller.
@@ -201,7 +241,35 @@ function I.edit(ctx, args)
     if editor.nvim then
         return { block_ids = edit_nvim(ctx, editor, targets, args.focus), editor = "nvim" }
     end
-    error("only Neovim is supported yet", 0)
+    local ids, notes = edit_plain(ctx, editor, targets, args.focus)
+    return { block_ids = ids, editor = "plain", message = notes[1] and table.concat(notes, "\n") }
+end
+
+-- The files with unsaved changes in the Neovim on socket, or nil when it
+-- doesn't answer.
+function I.nvim_modified(socket, nvim)
+    local ok, out = I.nvim_expr(
+        nvim or "nvim",
+        socket,
+        [[join(map(getbufinfo({'bufmodified': 1}), {_, b -> empty(b.name) ? '[No Name]' : fnamemodify(b.name, ':~:.')}), "\n")]]
+    )
+    if not ok or not out then return nil end
+    local names = {}
+    for name in out:gmatch("[^\n]+") do
+        names[#names + 1] = name
+    end
+    return names
+end
+
+-- What an editor pane shows, for --status: Neovim's current file (asked
+-- over its socket), or the file a per-file pane opened.
+function I.editor_detail(entry)
+    if entry.editor == "nvim" then
+        local ok, out = I.nvim_expr(entry.nvim or "nvim", entry.socket, [[expand('%:~:.')]])
+        if ok then return out end
+        return entry.detail or ""
+    end
+    return short_name(entry.file or "")
 end
 
 return M
