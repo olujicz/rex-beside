@@ -118,6 +118,8 @@ cli --close -p below 2>/dev/null; [ $? -eq 2 ] || rp_fail "--close took pane opt
 out=$(cli --doctor) || rp_fail "--doctor failed: $out"
 printf '%s' "$out" | grep -q "^ok    module .* loaded in Rex" || rp_fail "--doctor module line: $out"
 printf '%s' "$out" | grep -q "^ok    Markdown viewer: " || rp_fail "--doctor viewer line: $out"
+out=$(REX_PANE_LAYOUT=mixed cli --doctor) || rp_fail "--doctor with REX_PANE_LAYOUT failed: $out"
+printf '%s' "$out" | grep -q "^ok    layout: mixed, from REX_PANE_LAYOUT;" || rp_fail "--doctor layout from env: $out"
 out=$(REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=$RP_REPO/tests/fixtures/init_typo.lua "$RP_REPO/bin/rex-pane" --doctor 2>&1)
 printf '%s' "$out" | grep -q "^warn  setup{} options: .*unknown option markdown_veiwer" ||
     rp_fail "--doctor does not show setup warnings: $out"

@@ -232,14 +232,18 @@ case $mode in
             check FAIL "REX_BLOCK names a pane Rex doesn't know: $REX_BLOCK"
         else
             check ok "in Rex pane $REX_BLOCK"
-            if info=$(rex_action rex_pane_info search_path="$PATH" 2>&1); then
+            set -- search_path="$PATH"
+            [ -z "$layout" ] || set -- "$@" layout="$layout"
+            if info=$(rex_action rex_pane_info "$@" 2>&1); then
                 module=$(json_field version "$info")
                 if [ "$module" = "$version" ]; then
                     check ok "module $module loaded in Rex"
                 else
                     check FAIL "module $module loaded in Rex, but this command is $version"
                 fi
-                check ok "layout: $(json_field layout "$info"); first pane $(json_field place "$info") at $(json_number ratio "$info")%"
+                from=''
+                [ -z "$layout" ] || from=", from REX_PANE_LAYOUT"
+                check ok "layout: $(json_field layout "$info")$from; first pane $(json_field place "$info") at $(json_number ratio "$info")%"
                 v=$(json_field viewer "$info")
                 case $v in
                     error:*) check FAIL "Markdown viewer: ${v#error: }" ;;

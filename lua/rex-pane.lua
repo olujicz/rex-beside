@@ -813,9 +813,9 @@ function I.check_config(opts, warn)
 end
 
 -- What --doctor reports: the module's version, settings and chosen viewer.
-function I.info(search_path, ctx)
+function I.info(search_path, ctx, layout)
     local config = M.config or {}
-    local layout = config.layout or "auto"
+    layout = layout or config.layout or "auto"
     if layout == "auto" and ctx and ctx.block_id then
         local cols, rows = caller_size(ctx)
         if cols then
@@ -948,8 +948,8 @@ function M.setup(opts, ctx)
         description = "Reports rex-pane's version, settings and Markdown viewer.",
         category = category,
         keywords = keywords,
-        args = { search_path = "string?" },
-        run = function(actx, args) return I.info(args.search_path, actx) end,
+        args = { search_path = "string?", layout = "string?" },
+        run = function(actx, args) return I.info(args.search_path, actx, args.layout) end,
     })
 
     for name, chord in pairs(M.config.keys) do
