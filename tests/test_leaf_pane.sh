@@ -44,6 +44,25 @@ lp -v '["sh","-c","sleep 30","viewer"]' b.md >/dev/null || rp_fail "second long 
 err=$(lp -v less nodir/x.md 2>&1) && rp_fail "missing directory succeeded"
 printf '%s' "$err" | grep -q "no such directory" || rp_fail "missing directory message: $err"
 
+# The viewer is resolved with the caller's PATH and sent as an absolute path,
+# because the Rex server's PATH may not have it.
+mkdir -p "$RP_TMP/userbin" && printf '#!/bin/sh\n' >"$RP_TMP/userbin/myviewer" && chmod +x "$RP_TMP/userbin/myviewer"
+PATH="$RP_TMP/userbin:$PATH" STUB_OUT=$RP_TMP/stub.json REX_BLOCK=$RP_BLOCK \
+    REX_PANE_SCRIPT=$RP_REPO/tests/stub_show.lua "$RP_REPO/bin/leaf-pane" -v 'myviewer --flag' a.md >/dev/null ||
+    rp_fail "stub run failed"
+[ "$(jq -r .viewer "$RP_TMP/stub.json")" = '["'"$RP_TMP"'/userbin/myviewer","--flag"]' ] ||
+    rp_fail "viewer not resolved by the wrapper: $(jq -r .viewer "$RP_TMP/stub.json")"
+
+# The picker lists untracked and non-ASCII Markdown files, unquoted.
+repo=$RP_TMP/pickrepo
+mkdir -p "$repo/docs" && git -C "$repo" init -q && printf x >"$repo/docs/žćč.md" && printf x >"$repo/README.md" &&
+    git -C "$repo" add -A && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm init && printf x >"$repo/PLAN.md"
+files=$(rex do -e "package.path = '$RP_REPO/lua/?.lua;' .. package.path
+    local root, files = require('rex-pane')._internal.markdown_files('$repo/docs')
+    return { root = root, files = files }") || rp_fail "markdown_files failed"
+[ "$(printf '%s' "$files" | jq -c .files)" = '["PLAN.md","README.md","docs/žćč.md"]' ] ||
+    rp_fail "picker files: $(printf '%s' "$files" | jq -c .files)"
+
 # Module not loaded: the same hint as rex-pane.
 err=$(REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=/nonexistent.lua "$RP_REPO/bin/leaf-pane" a.md 2>&1)
 [ "$err" = 'leaf-pane: add require("rex-pane").setup{} to your Rex init.lua' ] || rp_fail "hint: $err"

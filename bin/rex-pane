@@ -16,24 +16,24 @@ usage() {
     sed -n '6,11s/^# \{0,1\}//p' "$0"
 }
 
-ratio=${REX_PANE_RATIO:-} place= keep=
-while getopts 'r:p:kh' opt; do
-    case $opt in
-        r) ratio=$OPTARG ;;
-        p) place=$OPTARG ;;
-        k) keep=1 ;;
-        h) usage; exit 0 ;;
-        *) usage >&2; exit 2 ;;
+bad_usage() { usage >&2; exit 2; }
+
+# Options may come before or after LABEL; everything after -- is the command.
+ratio=${REX_PANE_RATIO:-} place= keep= label=
+while [ $# -gt 0 ] && [ "$1" != -- ]; do
+    case $1 in
+        -r) [ $# -ge 2 ] || bad_usage; ratio=$2; shift 2 ;;
+        -r?*) ratio=${1#-r}; shift ;;
+        -p) [ $# -ge 2 ] || bad_usage; place=$2; shift 2 ;;
+        -p?*) place=${1#-p}; shift ;;
+        -k) keep=1; shift ;;
+        -h) usage; exit 0 ;;
+        -*) bad_usage ;;
+        *) [ -z "$label" ] || bad_usage; label=$1; shift ;;
     esac
 done
-shift $((OPTIND - 1))
-
-if [ $# -lt 3 ] || [ "$2" != -- ]; then
-    usage >&2
-    exit 2
-fi
-label=$1
-shift 2
+{ [ -n "$label" ] && [ $# -ge 2 ]; } || bad_usage
+shift
 
 if [ -z "${REX_BLOCK:-}" ] || ! command -v rex >/dev/null 2>&1; then
     exec "$@"
@@ -42,7 +42,7 @@ fi
 # One argument as a JSON string. The trailing "." keeps trailing newlines.
 json_string() {
     printf '%s.' "$1" | awk '
-        { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, "\\r")
+        { gsub(/\\/, "&&"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, "\\r")
           out = (NR > 1 ? out "\\n" : "") $0 }
         END { sub(/\.$/, "", out); printf "\"%s\"", out }'
 }

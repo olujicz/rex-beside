@@ -56,5 +56,5 @@ printf '%s' "$err" | grep -q "Run this from a Rex pane" || rp_fail "no-caller me
 # Opened panes are recorded in the state file.
 state=$XDG_STATE_HOME/rex-pane/panes.json
 [ -s "$state" ] || rp_fail "no state file at $state"
-jq -e --arg b "$second" 'index($b) != null' "$state" >/dev/null || rp_fail "state file lacks $second"
+jq -e --arg b "$second" 'map(.block_id) | index($b) != null' "$state" >/dev/null || rp_fail "state file lacks $second"
 exit 0

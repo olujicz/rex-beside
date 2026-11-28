@@ -58,6 +58,32 @@ if [ -z "${REX_BLOCK:-}" ] || ! command -v rex >/dev/null 2>&1; then
     exit 1
 fi
 
+# Same encoder as bin/rex-pane: one argument as a JSON string.
+json_string() {
+    printf '%s.' "$1" | awk '
+        { gsub(/\\/, "&&"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, "\\r")
+          out = (NR > 1 ? out "\\n" : "") $0 }
+        END { sub(/\.$/, "", out); printf "\"%s\"", out }'
+}
+
+# The Rex server's PATH may lack the viewer (~/.cargo/bin, mise shims, …),
+# so resolve a space-separated viewer here and send it as a JSON array with
+# an absolute path. A JSON-array viewer is sent as given.
+case $viewer in
+    "" | \[*) ;;
+    *)
+        set -f
+        # shellcheck disable=SC2086 # split the viewer into words
+        set -- $viewer
+        set +f
+        resolved=$(command -v "$1" 2>/dev/null)
+        case $resolved in /*) shift; set -- "$resolved" "$@" ;; esac
+        encoded=
+        for word do encoded="${encoded:+$encoded,}$(json_string "$word")"; done
+        viewer="[$encoded]"
+        ;;
+esac
+
 set -- path="$file"
 [ -n "$viewer" ] && set -- "$@" viewer="$viewer"
 [ -n "$app" ] && set -- "$@" app="$app"

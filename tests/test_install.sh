@@ -9,6 +9,7 @@ before=$(cksum <"$RP_TMP/config/init.lua")
 inst() { HOME=$RP_TMP/home sh "$RP_REPO/install.sh" --prefix "$RP_TMP/bin" --config-dir "$RP_TMP/config" "$@"; }
 points_into_repo() { [ -L "$1" ] && case $(readlink "$1") in "$RP_REPO"/*) true ;; *) false ;; esac; }
 
+[ -x "$RP_REPO/install.sh" ] || rp_fail "install.sh is not executable"
 out=$(inst) || rp_fail "install failed: $out"
 points_into_repo "$RP_TMP/config/rex-pane.lua" || rp_fail "no Lua link"
 points_into_repo "$RP_TMP/bin/rex-pane" || rp_fail "no rex-pane link"

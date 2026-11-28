@@ -25,6 +25,21 @@ printf '%s\n' "$out" | grep -qx 'block:[0-9a-f-]*' || rp_fail "output is not a b
 cli -p below -r 30 -k below -- true >/dev/null || rp_fail "flags rejected"
 [ "$(rp_count_label below)" = 1 ] || rp_fail "no pane from -p below"
 
+# Options may also follow the label.
+cli after -p below -k -- true >/dev/null || rp_fail "options after the label rejected"
+[ "$(rp_count_label after)" = 1 ] || rp_fail "no pane from options after the label"
+
+# Backslashes survive with gawk too, when it is installed.
+if command -v gawk >/dev/null 2>&1; then
+    mkdir -p "$RP_TMP/gawk" && ln -sf "$(command -v gawk)" "$RP_TMP/gawk/awk"
+    gdump=$RP_TMP/gargv.json
+    PATH="$RP_TMP/gawk:$PATH" cli gdump -- sh "$RP_REPO/tests/argv_dump.sh" "$gdump" 'a\nb' 'c\d' >/dev/null ||
+        rp_fail "gawk run failed"
+    rp_wait "[ -s '$gdump' ]" 10 || rp_fail "gawk command never ran"
+    [ "$(jq -c . "$gdump")" = "$(jq -nc --args '$ARGS.positional' -- 'a\nb' 'c\d')" ] ||
+        rp_fail "gawk changed argv: $(jq -c . "$gdump")"
+fi
+
 # Outside Rex the command runs here.
 [ "$(env -u REX_BLOCK "$RP_REPO/bin/rex-pane" x -- echo hi)" = hi ] || rp_fail "outside Rex did not run the command"
 

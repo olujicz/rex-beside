@@ -1,0 +1,10 @@
+-- Stand-in show_markdown that records the arguments leaf-pane sends.
+rex.action{
+    name = "show_markdown", title = "Stub", args = { path = "string", viewer = "string?", app = "string?" },
+    run = function(_, args)
+        local f = assert(io.open(os.getenv("STUB_OUT"), "w"))
+        f:write(rex.json.encode(args))
+        f:close()
+        return { block_id = "block:stub" }
+    end,
+}

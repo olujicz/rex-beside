@@ -75,9 +75,11 @@ fails(I.resolve_viewer, "markdown viewer not found: mdfoo", "missing viewer",
 eq(I.app_command("Darwin", "Marked 2", "/x/a.md"), { "/usr/bin/open", "-a", "Marked 2", "/x/a.md" }, "mac app")
 eq(I.app_command("Darwin", true, "/x/a.md"), { "/usr/bin/open", "/x/a.md" }, "mac default")
 eq(I.app_command("Linux", true, "/x/a.md"), { "xdg-open", "/x/a.md" }, "linux default")
-eq(I.app_command("Linux", "typora", "/x/a.md"),
-    { "/bin/sh", "-c", '"$0" "$1" >/dev/null 2>&1 &', "typora", "/x/a.md" }, "linux app")
+eq(I.app_command("Linux", "typora", "/x/a.md", function(n) return "/bin/" .. n end),
+    { "/bin/sh", "-c", '"$0" "$1" >/dev/null 2>&1 &', "/bin/typora", "/x/a.md" }, "linux app")
 fails(I.app_command, "desktop app mode supports macOS and Linux", "other os", "FreeBSD", true, "/x/a.md")
+fails(I.app_command, "markdown app not found: typora", "linux missing app", "Linux", "typora", "/x/a.md",
+    function() return nil end)
 
 -- has_local_app_client: is someone watching on the server's machine?
 local function client(kind, transport, state)

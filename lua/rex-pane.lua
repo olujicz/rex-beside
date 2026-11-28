@@ -80,8 +80,10 @@ local function list_blocks(session_id)
     return call("session.list_blocks", { session_id = session_id }).blocks or {}
 end
 
--- State: the block IDs this module opened, kept on disk so close_side_panes
--- still knows them after a config reload or server restart.
+-- State: the panes this module opened, as { session_id, block_id } entries,
+-- kept on disk so close_side_panes still knows them after a config reload or
+-- server restart. Each session's entries are pruned only against that
+-- session's live blocks, so one session never forgets another's panes.
 
 function I.state_path()
     local ctx = M.ctx
@@ -95,38 +97,55 @@ local function read_state()
     if not file then return {} end
     local text = file:read("*a")
     file:close()
-    local ok, ids = pcall(rex.json.decode, text)
-    if not ok or type(ids) ~= "table" then return {} end
-    return ids
+    local ok, decoded = pcall(rex.json.decode, text)
+    if not ok or type(decoded) ~= "table" then return {} end
+    local entries = {}
+    for _, e in ipairs(decoded) do
+        if type(e) == "table" and type(e.session_id) == "string" and type(e.block_id) == "string" then
+            entries[#entries + 1] = e
+        end
+    end
+    return entries
 end
 
-local function write_state(ids)
+local function write_state(entries)
     local path = I.state_path()
     local dir = path:match("^(.*)/[^/]+$")
     if dir then rex.exec({ "/bin/mkdir", "-p", dir }) end
     local file = io.open(path, "w")
     if not file then return end
     -- An empty Lua table encodes as an object; write an empty array.
-    file:write(#ids > 0 and rex.json.encode(ids) or "[]")
+    file:write(#entries > 0 and rex.json.encode(entries) or "[]")
     file:close()
 end
 
-function I.record_pane(block_id)
-    local ids = read_state()
-    ids[#ids + 1] = block_id
-    write_state(ids)
-end
-
--- Recorded IDs that still exist in the session; drops the rest from disk.
-function I.tracked_panes(session_id)
+-- Drops this session's entries whose blocks are gone; keeps other sessions'.
+local function prune(entries, session_id)
     local live = {}
     for _, block in ipairs(list_blocks(session_id)) do live[block.block_id] = true end
-    local kept, ids = {}, read_state()
-    for _, id in ipairs(ids) do
-        if live[id] then kept[#kept + 1] = id end
+    local kept = {}
+    for _, e in ipairs(entries) do
+        if e.session_id ~= session_id or live[e.block_id] then kept[#kept + 1] = e end
     end
-    if #kept ~= #ids then write_state(kept) end
     return kept
+end
+
+function I.record_pane(session_id, block_id)
+    local entries = prune(read_state(), session_id)
+    entries[#entries + 1] = { session_id = session_id, block_id = block_id }
+    write_state(entries)
+end
+
+-- Block IDs this module opened in the session that still exist.
+function I.tracked_panes(session_id)
+    local before = read_state()
+    local entries = prune(before, session_id)
+    if #entries ~= #before then write_state(entries) end
+    local ids = {}
+    for _, e in ipairs(entries) do
+        if e.session_id == session_id then ids[#ids + 1] = e.block_id end
+    end
+    return ids
 end
 
 local function caller_window(ctx, blocks)
@@ -173,7 +192,7 @@ function I.open_beside(ctx, opts)
     })
     local block_id = created.block_ids and created.block_ids[1]
     if not block_id then error("Rex created no pane", 0) end
-    I.record_pane(block_id)
+    I.record_pane(ctx.session_id, block_id)
     return block_id
 end
 
@@ -191,7 +210,8 @@ function I.find_executable(name)
     if ok then return (result.stdout:gsub("\n$", "")) end
     local home = os.getenv("HOME") or ""
     for _, dir in ipairs({ "/opt/homebrew/bin", "/usr/local/bin", home .. "/.local/bin",
-        "/home/linuxbrew/.linuxbrew/bin", "/usr/bin", "/bin" }) do
+        "/home/linuxbrew/.linuxbrew/bin", home .. "/.cargo/bin", home .. "/go/bin",
+        home .. "/.nix-profile/bin", home .. "/.local/share/mise/shims", "/usr/bin", "/bin" }) do
         local path = dir .. "/" .. name
         if exec_ok({ "/bin/test", "-x", path }) then return path end
     end
@@ -248,13 +268,17 @@ end
 
 -- The command that opens file in a desktop app. app == true means the
 -- system's default app for the file.
-function I.app_command(os_name, app, file)
+function I.app_command(os_name, app, file, find)
     if os_name == "Darwin" then
         if app == true then return { "/usr/bin/open", file } end
         return { "/usr/bin/open", "-a", app, file }
     elseif os_name == "Linux" then
         if app == true then return { "xdg-open", file } end
-        return { "/bin/sh", "-c", '"$0" "$1" >/dev/null 2>&1 &', app, file }
+        -- Started in the background, so a missing app would fail silently:
+        -- look it up first.
+        local path = (find or I.find_executable)(app)
+        if not path then error("markdown app not found: " .. app, 0) end
+        return { "/bin/sh", "-c", '"$0" "$1" >/dev/null 2>&1 &', path, file }
     end
     error("desktop app mode supports macOS and Linux", 0)
 end
@@ -331,15 +355,17 @@ function I.close_side_panes(ctx)
 end
 
 -- Markdown files under the caller's Git root (or its directory), for a picker.
-local function markdown_files(cwd)
+function I.markdown_files(cwd)
     local root = cwd
     local repo = rex.exec({ "/usr/bin/git", "-C", cwd, "rev-parse", "--show-toplevel" })
     local files = {}
     if repo and repo.ok then
         root = repo.stdout:gsub("\n$", "")
-        local listed = rex.exec({ "/usr/bin/git", "-C", root, "ls-files", "--", "*.md" })
-        for line in (listed and listed.ok and listed.stdout or ""):gmatch("[^\n]+") do
-            files[#files + 1] = line
+        -- Untracked files too (a plan an agent just wrote), unquoted names.
+        local listed = rex.exec({ "/usr/bin/git", "-C", root, "-c", "core.quotePath=false",
+            "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md" })
+        for name in (listed and listed.ok and listed.stdout or ""):gmatch("[^%z]+") do
+            files[#files + 1] = name
         end
     else
         local found = rex.exec({ "/usr/bin/find", cwd, "-maxdepth", "3", "-name", "*.md", "-type", "f" })
@@ -353,7 +379,7 @@ end
 
 function I.show_markdown_pick(ctx)
     if not (ctx and ctx.block_id) then error("Run this from a Rex pane", 0) end
-    local root, files = markdown_files(caller_cwd(ctx))
+    local root, files = I.markdown_files(caller_cwd(ctx))
     if #files == 0 then error("No Markdown files under " .. root, 0) end
     local items = {}
     for _, rel in ipairs(files) do
