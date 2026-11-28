@@ -309,6 +309,64 @@ function I.show_markdown(ctx, args)
     }
 end
 
+-- Closes the panes rex-pane opened in the caller's window. Returns the count.
+function I.close_side_panes(ctx)
+    if not (ctx and ctx.block_id) then error("Run this from a Rex pane", 0) end
+    local blocks = list_blocks(ctx.session_id)
+    local window = caller_window(ctx, blocks)
+    local in_window = {}
+    for _, block in ipairs(blocks) do
+        if block.window_id == window then in_window[block.block_id] = true end
+    end
+    local closed = 0
+    for _, id in ipairs(I.tracked_panes(ctx.session_id)) do
+        if in_window[id] and id ~= ctx.block_id then
+            if rex.call("block.close", { session_id = ctx.session_id, block_id = id }) then
+                closed = closed + 1
+            end
+        end
+    end
+    I.tracked_panes(ctx.session_id)
+    return closed
+end
+
+-- Markdown files under the caller's Git root (or its directory), for a picker.
+local function markdown_files(cwd)
+    local root = cwd
+    local repo = rex.exec({ "/usr/bin/git", "-C", cwd, "rev-parse", "--show-toplevel" })
+    local files = {}
+    if repo and repo.ok then
+        root = repo.stdout:gsub("\n$", "")
+        local listed = rex.exec({ "/usr/bin/git", "-C", root, "ls-files", "--", "*.md" })
+        for line in (listed and listed.ok and listed.stdout or ""):gmatch("[^\n]+") do
+            files[#files + 1] = line
+        end
+    else
+        local found = rex.exec({ "/usr/bin/find", cwd, "-maxdepth", "3", "-name", "*.md", "-type", "f" })
+        for line in (found and found.ok and found.stdout or ""):gmatch("[^\n]+") do
+            files[#files + 1] = line:sub(#cwd + 2)
+        end
+    end
+    table.sort(files)
+    return root, files
+end
+
+function I.show_markdown_pick(ctx)
+    if not (ctx and ctx.block_id) then error("Run this from a Rex pane", 0) end
+    local root, files = markdown_files(caller_cwd(ctx))
+    if #files == 0 then error("No Markdown files under " .. root, 0) end
+    local items = {}
+    for _, rel in ipairs(files) do
+        items[#items + 1] = { id = root .. "/" .. rel, title = rel, icon = "doc.text" }
+    end
+    local path, reason, detail = rex.ui.pick{ title = "Show Markdown Beside", items = items }
+    if not path then
+        if reason and reason ~= "cancelled" then error(detail or reason, 0) end
+        return nil
+    end
+    return I.show_markdown(ctx, { path = path })
+end
+
 local registered = false
 
 local defaults = { ratio = 45, place = "right", markdown_viewer = nil, keys = {} }
@@ -353,6 +411,24 @@ function M.setup(opts, ctx)
         args = { path = "string", viewer = "string?", app = "string?" },
         run = function(actx, args) return I.show_markdown(actx, args) end,
     }
+
+    rex.action{
+        name = "show_markdown_pick",
+        title = "Show Markdown File Beside…",
+        description = "Picks a Markdown file in this repository and shows it beside the pane.",
+        run = function(actx) return I.show_markdown_pick(actx) end,
+    }
+
+    rex.action{
+        name = "close_side_panes",
+        title = "Close Side Panes",
+        description = "Closes the panes rex-pane opened in this tab.",
+        run = function(actx) return { closed = I.close_side_panes(actx) } end,
+    }
+
+    local keys = config.keys or {}
+    if keys.pick_markdown then rex.bind(keys.pick_markdown, "show_markdown_pick") end
+    if keys.close_side_panes then rex.bind(keys.close_side_panes, "close_side_panes") end
     return M
 end
 
