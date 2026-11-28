@@ -22,7 +22,8 @@ end
 
 -- Opens argv in a new pane beside the caller and returns its block ID.
 -- opts: label, argv (list), ratio?, place?, layout?, keep? (boolean),
--- wrap? (report status), cwd?
+-- wrap? (report status), cwd?, focus? (move focus to it), fields? (merged
+-- into its state entry)
 function I.open_beside(ctx, opts)
     local config = M.config or {}
     if opts.place and not places[opts.place] then
@@ -89,7 +90,7 @@ function I.open_beside(ctx, opts)
         direction = split.direction,
         side = split.side,
         ratio = split.ratio,
-        focus = false,
+        focus = opts.focus == true,
         layout = rex.layout.block({ flavor = shell_flavor, label = opts.label, options = options }),
     })
     local block_id = created.block_ids and created.block_ids[1]
@@ -104,6 +105,9 @@ function I.open_beside(ctx, opts)
         place = place,
         detail = opts.detail,
     }
+    for k, v in pairs(opts.fields or {}) do
+        entry[k] = v
+    end
     st.entries[#st.entries + 1] = entry
     st.tab[block_id] = entry
     I.write_state(st.entries)
@@ -115,6 +119,7 @@ end
 -- process (running, or the exit status of a pane kept open). Returns the
 -- state and a detail line.
 function I.pane_state(ctx, block_id, entry)
+    if entry and entry.editor then return "editing", I.editor_detail(entry) end
     local args = { session_id = ctx.session_id, block_id = block_id, args = {} }
     local status = rex.call(terminal .. ".program_status", args)
     for _, record in ipairs(status and status.records or {}) do
@@ -168,13 +173,27 @@ end
 -- would have passed, with rex.ui.input and rex.ui.pick.
 
 -- Closes the panes rex-beside opened in the caller's window, only those
--- labelled label when it is given, and evens out what is left. Returns the
+-- labelled label when it is given (editors only then, and a Neovim with
+-- unsaved changes not at all), and evens out what is left. Returns the
 -- count.
 function I.close_side_panes(ctx, label)
     local st = I.tab_state(ctx)
     local ids = {}
-    for id in pairs(st.tab) do
-        if label == nil or st.blocks[id].label == label then ids[#ids + 1] = id end
+    for id, entry in pairs(st.tab) do
+        if label == nil and not entry.editor or label ~= nil and st.blocks[id].label == label then
+            if label and entry.editor == "nvim" then
+                local modified = I.nvim_modified(entry.socket, entry.nvim)
+                if modified and modified[1] then
+                    error(
+                        "the editor has unsaved changes in: "
+                            .. table.concat(modified, ", ")
+                            .. "; save or close them first",
+                        0
+                    )
+                end
+            end
+            ids[#ids + 1] = id
+        end
     end
     local closed = I.close_blocks(ctx, st, ids)
     I.write_state(st.entries)

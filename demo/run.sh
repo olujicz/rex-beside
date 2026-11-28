@@ -55,9 +55,13 @@ cp -R "$repo/demo/project/." "$work/" && : >"$work/app.log" || exit 1
 cd "$work" || exit 1
 git init -q && git add -A && git -c user.name=demo -c user.email=demo@example.com commit -qm "Start the demo project"
 
+# An editor pane you already had is yours; the demo never closes it.
+had_editor=$("$rp" --status editor >/dev/null 2>&1 && echo 1)
 cleanup() {
     [ -n "$keep" ] && return
-    for label in tests logs devserver markdown; do "$rp" --close "$label" 2>/dev/null; done
+    for label in tests logs devserver markdown edit:add.sh; do "$rp" --close "$label" 2>/dev/null; done
+    # The shared Neovim pane only if the demo started it, not one you had.
+    [ -n "$had_editor" ] || "$rp" --close editor 2>/dev/null
     cd / && rm -rf "$work"
 }
 trap cleanup EXIT
@@ -142,6 +146,14 @@ printf '%s\n' "$out" | indent
 say "exit status: $status"
 tick "Fix the failures"
 git -c user.name=demo -c user.email=demo@example.com commit -qam "Fix add: sum instead of difference"
+pause
+
+step "Open a file for you to edit"
+say "When you ask an agent to open a file for you, it opens your editor beside you"
+say "at the exact line. Focus moves there; --no-focus keeps this demo running."
+shown "beside --edit --no-focus add.sh:4"
+"$rp" --edit --no-focus add.sh:4 >/dev/null || exit 1
+say "Opened add.sh at line 4 ($("$rp" --status | awk '$2 == "editing" { print $1; exit }'))"
 pause
 
 own=$(rex block inspect "$REX_BLOCK" --json 2>/dev/null | sed -n 's/.*"label": *"\([^"]*\)".*/\1/p' | sed -n 1p)

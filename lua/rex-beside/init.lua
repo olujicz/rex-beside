@@ -3,7 +3,16 @@
 local core = require("rex-beside.core")
 local M, I = core.M, core.I
 local truthy = core.truthy
-for _, part in ipairs({ "state", "layout", "panes", "viewer", "markdown", "palette", "config" }) do
+for _, part in ipairs({
+    "state",
+    "layout",
+    "panes",
+    "viewer",
+    "markdown",
+    "palette",
+    "config",
+    "editor",
+}) do
     require("rex-beside." .. part)
 end
 
@@ -77,6 +86,33 @@ local actions = {
         end,
     },
     {
+        name = "beside_edit",
+        title = "Edit File Beside",
+        description = "Opens files in your editor beside the calling pane, at a line; Neovim is shared, so unsaved changes stay.",
+        keywords = "edit editor neovim file",
+        args = {
+            targets = "string",
+            cwd = "string?",
+            search_path = "string?",
+            focus = "string?",
+            beside_editor = "string?",
+            visual = "string?",
+            editor = "string?",
+        },
+        run = function(actx, args)
+            local result = I.edit(actx, {
+                targets = I.decode_argv(args.targets),
+                cwd = args.cwd,
+                search_path = args.search_path,
+                focus = args.focus ~= "0",
+                beside_editor = args.beside_editor,
+                visual = args.visual,
+                editor = args.editor,
+            })
+            return I.versioned(result)
+        end,
+    },
+    {
         name = "beside_close",
         title = "Close Side Panes",
         description = "Closes the panes rex-beside opened in this tab.",
@@ -112,8 +148,14 @@ local actions = {
         name = "beside_info",
         title = "rex-beside Info",
         description = "Reports rex-beside's version, settings and Markdown viewer.",
-        args = { search_path = "string?", layout = "string?" },
-        run = function(actx, args) return I.info(args.search_path, actx, args.layout) end,
+        args = {
+            search_path = "string?",
+            layout = "string?",
+            beside_editor = "string?",
+            visual = "string?",
+            editor = "string?",
+        },
+        run = function(actx, args) return I.info(args.search_path, actx, args.layout, args) end,
     },
 }
 

@@ -138,4 +138,16 @@ printf '%s' "$out" | grep -q "^warn  setup{} options: .*unknown option markdown_
     rp_fail "--doctor does not show setup warnings: $out"
 out=$(env -u REX_BLOCK "$RP_REPO/bin/beside" --doctor) && rp_fail "--doctor outside Rex passed"
 printf '%s' "$out" | grep -q "^FAIL  not in a Rex pane" || rp_fail "--doctor outside Rex: $out"
+
+# --edit: needs a target, takes no pane options, opens the file in the
+# editor beside us; --doctor says which editor it would use.
+cli --edit 2>/dev/null; [ $? -eq 2 ] || rp_fail "--edit without a target"
+cli --edit -k x 2>/dev/null; [ $? -eq 2 ] || rp_fail "--edit took -k"
+printf 'exec sleep 60\n' >"$RP_TMP/fake-editor"
+printf 'a\nb\n' >"$RP_TMP/a.txt"
+(cd "$RP_TMP" && REX_BESIDE_EDITOR="sh $RP_TMP/fake-editor" cli --edit --no-focus a.txt:2 >/dev/null) || rp_fail "--edit a.txt:2"
+[ "$(rp_count_label edit:a.txt)" = 1 ] || rp_fail "--edit opened no edit:a.txt pane"
+out=$(cd "$RP_TMP" && REX_BESIDE_EDITOR="sh $RP_TMP/fake-editor" cli --edit a.txt:5 2>&1 >/dev/null) || rp_fail "--edit again"
+printf '%s' "$out" | grep -q "line 5 wasn't applied" || rp_fail "--edit again didn't say so: $out"
+cli --doctor | grep -q "^ok    editor: " || rp_fail "--doctor editor line: $(cli --doctor)"
 exit 0

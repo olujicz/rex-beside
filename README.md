@@ -209,6 +209,31 @@ There's one Markdown pane per tab, labelled `markdown`. A second file
 replaces the first. Piped Markdown goes to one temporary file per pane, so
 piping again updates the same pane, and files left for a day are removed.
 
+### Edit files
+
+```sh
+beside --edit src/app.ts:42            # the file at line 42
+beside --edit app.ts:42:7 README.md    # several files; a column too
+beside --edit --no-focus config.toml   # open it, but keep focus here
+```
+
+`FILE:LINE` and `FILE:LINE:COL` work as in compiler output and stack
+traces; a file whose name contains `:` opens as named. Focus moves to the
+editor unless you pass `--no-focus`.
+
+With Neovim there's one editor pane per tab, labelled `editor`. It listens
+on a socket, so later files open in the same Neovim at their line, with
+`:drop`, and files you have open there, with their unsaved changes, stay.
+Any other editor gets one pane per file, labelled `edit:NAME`; opening that
+file again focuses its pane instead of restarting the editor.
+
+The editor is the first of `$REX_BESIDE_EDITOR`, `setup{ editor = {...} }`,
+`$VISUAL`, `$EDITOR`, `nvim` if installed, else `vi`. Outside Rex the editor
+runs in the current terminal.
+
+A bare `beside --close` leaves editor panes alone, and `beside --close
+editor` refuses while Neovim has unsaved changes.
+
 ### Status
 
 Command panes tell Rex what they are doing, with the
@@ -237,7 +262,7 @@ beside --version
 ```
 
 `--doctor` checks that you are in a Rex pane, that the module is loaded and
-matches the command's version, which Markdown viewer it would use, and
+matches the command's version, which Markdown viewer and editor it would use, and
 whether the agent skill is installed.
 
 ### Actions
@@ -270,6 +295,7 @@ require("rex-beside").setup{
   status = true,             -- report command panes' state to Rex
   place = "right",           -- where it goes: right, below, left or above
   markdown_viewer = nil,     -- see below; nil picks one for you
+  editor = nil,              -- e.g. { "nvim" }; nil uses $VISUAL, $EDITOR, nvim, vi
   keys = {                   -- none are bound unless you set them
     pick_markdown = "ctrl+cmd+m",
     close_side_panes = nil,
