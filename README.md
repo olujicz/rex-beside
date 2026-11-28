@@ -1,0 +1,205 @@
+# rex-pane
+
+Side panes for [Rex](https://www.superlogical.com/rex). Run a command or show
+a Markdown file in a pane next to the one you're typing in. Focus stays where
+it was.
+
+```
+┌──────────────────────────┬─────────────────────┐
+│ $ claude                 │ ▲ next dev          │
+│ > start the dev server   │   ready on :3000    │
+│   and keep fixing the    │   compiled /login   │
+│   login bug              │                     │
+│                          │                     │
+│  (you keep typing here)  │  rex-pane devserver │
+└──────────────────────────┴─────────────────────┘
+```
+
+It is built for coding agents. An agent can put a dev server, a test watcher
+or the plan it is writing beside itself. You watch while it keeps working.
+It works just as well by hand.
+
+- **`rex-pane LABEL -- CMD`** runs a command beside you. Running it again
+  with the same label replaces that pane instead of adding another.
+- **`leaf-pane FILE.md`** shows Markdown beside you in your terminal viewer,
+  live-reloading as the file changes.
+- **An agent skill** teaches Claude Code and Codex when to use them.
+
+Other Rex Markdown projects such as rex-md-viewer and mddog render Markdown
+themselves. rex-pane doesn't: it runs any command in a pane, uses the viewer
+you already have, and comes with a skill for agents.
+
+## Requirements
+
+- Rex 0.1.0-preview.25 or later. Rex is a preview, so its API may change.
+- macOS or Linux, POSIX `sh`.
+- A terminal Markdown viewer for `leaf-pane` (see [Markdown viewers](#markdown-viewers)).
+
+## Install
+
+### With Amber
+
+[Amber](https://github.com/rawnly/amber) is a plugin manager for Rex. Add
+rex-pane to your plugin list:
+
+```lua
+amber.setup({
+  plugins = {
+    { "olujicz/rex-pane", opts = {}, build = "./install.sh --bin-only" },
+  },
+})
+```
+
+Then run `amber install`. The build step links `rex-pane` and `leaf-pane`
+into `~/.local/bin`.
+
+### By hand
+
+```sh
+git clone https://github.com/olujicz/rex-pane ~/.local/share/rex-pane
+~/.local/share/rex-pane/install.sh
+```
+
+`install.sh` symlinks `rex-pane.lua` next to your `init.lua` and the two
+commands into `~/.local/bin`. It doesn't edit `init.lua`. Add this line
+yourself, then run `rex config reload`:
+
+```lua
+require("rex-pane").setup{}
+```
+
+`install.sh --uninstall` removes the links. `--prefix DIR` and
+`--config-dir DIR` change where they go.
+
+### The agent skill
+
+Claude Code:
+
+```
+/plugin marketplace add olujicz/rex-pane
+/plugin install rex-pane@rex-pane
+```
+
+Any agent that reads Agent Skills, including Codex:
+
+```sh
+npx skills add olujicz/rex-pane --skill rex-side-panes
+```
+
+Or link it from a clone with `install.sh --skills`.
+
+## Usage
+
+### rex-pane
+
+```sh
+rex-pane devserver -- npm run dev
+rex-pane tests -p below -r 30 -- cargo watch -x test
+rex-pane logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
+rex-pane report -k -- git log --oneline -20
+```
+
+| Option | Meaning |
+| --- | --- |
+| `-p right\|below\|left\|above` | Where the pane goes. Default `right`. |
+| `-r PCT` | How much of the space it gets, in percent. Default 45, or `$REX_PANE_RATIO`. |
+| `-k` | Keep the pane open after the command exits. |
+
+It prints the new pane's block ID. Outside Rex the command runs in the
+current terminal.
+
+### leaf-pane
+
+```sh
+leaf-pane PLAN.md            # created if it doesn't exist yet
+git log -5 | leaf-pane       # piped Markdown
+leaf-pane -v 'glow -p' notes.md
+```
+
+There's one Markdown pane per tab, labelled `markdown`. A second file
+replaces the first.
+
+### Actions
+
+Both commands call actions the module registers, which you can also run from
+the command palette or with `rex do`:
+
+| Action | What it does |
+| --- | --- |
+| `pane_beside` | Runs a command beside the calling pane. |
+| `show_markdown` | Shows a Markdown file beside the calling pane. |
+| `show_markdown_pick` | Picks a Markdown file in the current repository and shows it. |
+| `close_side_panes` | Closes the panes rex-pane opened in this tab. |
+
+## Configuration
+
+```lua
+require("rex-pane").setup{
+  ratio = 45,                -- default size in percent
+  place = "right",           -- right, below, left or above
+  markdown_viewer = nil,     -- see below; nil picks one for you
+  keys = {                   -- none are bound unless you set them
+    pick_markdown = "ctrl+cmd+m",
+    close_side_panes = nil,
+  },
+}
+```
+
+With Amber, put the same table in `opts`.
+
+## Markdown viewers
+
+Without `markdown_viewer`, `leaf-pane` uses the first of these it finds:
+
+1. `leaf -w` (live reload)
+2. `glow -t` (live reload since glow 2.1)
+3. `bat --paging=always -l md`
+4. `less`
+
+On Homebrew, `leaf` is the `leaf-markdown-viewer` package. `brew install
+leaf` installs an unrelated tool.
+
+To use another viewer, give its command. `{file}` marks where the path goes;
+without it the path goes last.
+
+```lua
+markdown_viewer = { "mdcat", "--paginate", "{file}" }
+```
+
+Other terminal viewers that work: `mdfried`, `mdt` (md-tui), `frogmouth`,
+`mdless`.
+
+For one call, use `leaf-pane -v 'COMMAND'`. For every call from a shell, set
+`REX_PANE_MARKDOWN_VIEWER`. A per-call choice beats the environment, which
+beats `setup{}`.
+
+### Use a desktop app instead
+
+```lua
+markdown_viewer = { app = "Marked 2" }   -- app = true uses your default .md app
+```
+
+Or `leaf-pane --app Typora FILE.md`, or `REX_PANE_MARKDOWN_APP`. No pane
+opens; the app does. Whether it reloads on save is up to the app. The app
+opens on the machine running the Rex server, so rex-pane refuses when no Rex
+window is connected on that machine.
+
+## For agents
+
+The `rex-side-panes` skill tells an agent to check that it runs inside Rex
+and to use one label per purpose (`devserver`, `tests`, `logs`). It leaves
+your viewer choice alone and doesn't open panes for output only the agent
+needs to read. Read it in [skills/rex-side-panes/SKILL.md](skills/rex-side-panes/SKILL.md).
+
+## Development
+
+```sh
+sh tests/run.sh
+```
+
+The tests need a running local Rex server and `jq`. They create and remove
+their own sessions.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

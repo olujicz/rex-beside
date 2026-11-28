@@ -1,0 +1,80 @@
+#!/bin/sh
+# Installs rex-pane from this checkout by symlinking its files. It never
+# edits your Rex init.lua; it prints the line to add.
+#
+# Usage: install.sh [--prefix DIR] [--config-dir DIR] [--bin-only] [--skills] [--uninstall]
+#   --prefix DIR      where rex-pane and leaf-pane go (default ~/.local/bin)
+#   --config-dir DIR  where rex-pane.lua goes (default: the folder of your init.lua)
+#   --bin-only        link only the commands (for Amber's build step)
+#   --skills          also link the agent skill into ~/.claude/skills and
+#                     ~/.codex/skills, where those folders exist
+#   --uninstall       remove the links this checkout made
+set -u
+
+repo=$(cd "$(dirname "$0")" && pwd)
+prefix=$HOME/.local/bin
+config_file=${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}
+config_dir=$(dirname "$config_file")
+bin_only= skills= uninstall=
+tab=$(printf '\t')
+
+usage() { sed -n '5,11s/^# \{0,1\}//p' "$0"; }
+while [ $# -gt 0 ]; do
+    case $1 in
+        --prefix) [ $# -ge 2 ] || { usage >&2; exit 2; }; prefix=$2; shift 2 ;;
+        --config-dir) [ $# -ge 2 ] || { usage >&2; exit 2; }; config_dir=$2; config_file=$2/init.lua; shift 2 ;;
+        --bin-only) bin_only=1; shift ;;
+        --skills) skills=1; shift ;;
+        --uninstall) uninstall=1; shift ;;
+        -h | --help) usage; exit 0 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+done
+
+# SOURCE<TAB>TARGET pairs, one per line (paths may contain spaces).
+links() {
+    printf '%s\t%s\n' "$repo/bin/rex-pane" "$prefix/rex-pane"
+    printf '%s\t%s\n' "$repo/bin/leaf-pane" "$prefix/leaf-pane"
+    [ -n "$bin_only" ] || printf '%s\t%s\n' "$repo/lua/rex-pane.lua" "$config_dir/rex-pane.lua"
+    if [ -n "$skills" ]; then
+        for d in "$HOME/.claude/skills" "$HOME/.codex/skills"; do
+            [ -d "$d" ] && printf '%s\t%s\n' "$repo/skills/rex-side-panes" "$d/rex-side-panes"
+        done
+    fi
+    return 0
+}
+
+ours() { [ -L "$1" ] && case $(readlink "$1") in "$repo"/*) true ;; *) false ;; esac; }
+
+if [ -n "$uninstall" ]; then
+    bin_only=
+    links | while IFS="$tab" read -r src dst; do
+        if ours "$dst"; then rm "$dst" && echo "removed $dst"; fi
+    done
+    exit 0
+fi
+
+# Refuse before changing anything.
+blocked=$(links | while IFS="$tab" read -r src dst; do
+    if { [ -e "$dst" ] || [ -L "$dst" ]; } && ! ours "$dst"; then
+        echo "install.sh: $dst already exists and is not a link to this checkout; move it away first"
+    fi
+done)
+if [ -n "$blocked" ]; then
+    printf '%s\n' "$blocked" >&2
+    exit 1
+fi
+
+links | while IFS="$tab" read -r src dst; do
+    mkdir -p "$(dirname "$dst")"
+    ln -sfn "$src" "$dst"
+    echo "linked $dst"
+done
+
+if [ -z "$bin_only" ]; then
+    echo "Add this line to $config_file: require(\"rex-pane\").setup{}"
+fi
+case ":$PATH:" in
+    *":$prefix:"*) ;;
+    *) echo "Note: $prefix is not on your PATH." ;;
+esac
