@@ -282,4 +282,21 @@ eq(I.enclosing_split(tree, { "me", "b" }), "outer", "enclosing caller and a pane
 eq(I.enclosing_split(tree, { "me", "zz" }), nil, "enclosing a missing block")
 eq(I.balance_steps(tree, { "a", "b" }, "horizontal"), {}, "wrong direction finds no split")
 
+-- wrap_command: the status shell around a command, unless status is off.
+local mod = require("rex-beside")
+local wrapped = I.wrap_command("tests", { "npm", "test" })
+eq(
+    { wrapped[1], wrapped[2], wrapped[4], wrapped[5], wrapped[7], wrapped[8] },
+    { "/bin/sh", "-c", "beside", "tests", "npm", "test" },
+    "wrapped command"
+)
+local before = mod.config
+mod.config = { status = false }
+eq(I.wrap_command("tests", { "npm", "test" }), { "npm", "test" }, "status off")
+mod.config = before
+c, w = config_of({ status = false })
+eq({ c.status, w }, { false, {} }, "status option")
+c, w = config_of({ status = "no" })
+eq({ c.status, #w }, { nil, 1 }, "bad status warns")
+
 return "ok"

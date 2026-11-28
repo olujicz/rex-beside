@@ -385,8 +385,62 @@ local function choose_layout(ctx, st, opts)
     return resolve_layout(ctx, layout)
 end
 
+-- Where a command's output is saved when it fails, so it can be read after
+-- its pane has closed.
+function I.runs_dir() return (I.state_path():gsub("/[^/]+$", "")) .. "/runs" end
+
+-- The shell that runs a side pane's command. It reports the command's state
+-- to Rex with the Program Status Protocol (OSC 7501): working while it runs,
+-- then done, error (with the exit status) or idle (stopped by the user). On
+-- failure it saves the pane's text in the runs folder, so it can still be
+-- read after the pane is closed. Arguments: label, runs folder, command...
+I.status_wrapper = [[
+label=$1 runs=$2
+shift 2
+rex=${REX_BIN_DIR:+$REX_BIN_DIR/}rex
+clean() { printf '%s' "$1" | tr -d '\000-\037\177' | cut -c "1-$2"; }
+b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
+report() {
+    printf '\033]7501;state=%s:app=beside:title=%s:msg=%s\033\\' "$1" \
+        "$(b64 "$(clean "$label" 60)")" "$(b64 "$(clean "$2" 200)")"
+}
+trap : INT TERM
+report working "Running $*"
+start=$(date +%s)
+"$@"
+status=$?
+secs=$(($(date +%s) - start))
+case $status in
+    0) report done "Finished in ${secs}s" ;;
+    130 | 143) report idle "Stopped after ${secs}s" ;;
+    *)
+        report error "Exit $status after ${secs}s"
+        name=$(printf '%s' "$label" | tr -c 'A-Za-z0-9._-' '_')
+        if mkdir -p "$runs" 2>/dev/null; then
+            {
+                echo "# $label: exit $status after ${secs}s, $(date '+%Y-%m-%d %H:%M:%S')"
+                "$rex" capture -b "$REX_BLOCK" --trim --unwrap
+            } >"$runs/$name.log" 2>/dev/null
+        fi
+        ;;
+esac
+exit "$status"
+]]
+
+-- argv wrapped in the status shell, or argv itself when status reporting
+-- is off.
+function I.wrap_command(label, argv)
+    if (M.config or {}).status == false then return argv end
+    local wrapped = { "/bin/sh", "-c", I.status_wrapper, "beside", label, I.runs_dir() }
+    for _, arg in ipairs(argv) do
+        wrapped[#wrapped + 1] = arg
+    end
+    return wrapped
+end
+
 -- Opens argv in a new pane beside the caller and returns its block ID.
--- opts: label, argv (list), ratio?, place?, layout?, keep? (boolean), cwd?
+-- opts: label, argv (list), ratio?, place?, layout?, keep? (boolean),
+-- wrap? (report status), cwd?
 function I.open_beside(ctx, opts)
     local config = M.config or {}
     if opts.place and not places[opts.place] then
@@ -443,7 +497,9 @@ function I.open_beside(ctx, opts)
         )
     end
 
-    local options = { command = opts.argv, cwd = opts.cwd or caller_cwd(ctx) }
+    local argv = opts.argv
+    if opts.wrap then argv = I.wrap_command(opts.label, opts.argv) end
+    local options = { command = argv, cwd = opts.cwd or caller_cwd(ctx) }
     if opts.keep then options.exit = { on_completion = false } end
     local created = call("session.new_split", {
         session_id = ctx.session_id,
@@ -741,6 +797,47 @@ function I.arrange(ctx, layout)
     return layout, #ids
 end
 
+-- One pane's state: from the status its wrapper reported, else from its
+-- process (running, or the exit status of a pane kept open). Returns the
+-- state and a detail line.
+local function pane_state(ctx, block_id)
+    local args = { session_id = ctx.session_id, block_id = block_id, args = {} }
+    local status = rex.call(terminal .. ".program_status", args)
+    for _, record in ipairs(status and status.records or {}) do
+        if record.id == nil and record.state then return record.state, record.msg or "" end
+    end
+    local process = rex.call(terminal .. ".process", args)
+    if process and process.child then return "running", "" end
+    if process and process.last_exit ~= nil then
+        local code = type(process.last_exit) == "table" and process.last_exit.code
+            or process.last_exit
+        return "exited", "exit " .. tostring(code)
+    end
+    return "unknown", ""
+end
+
+-- The side panes in the caller's tab, labelled label when it is given, as
+-- lines of "label TAB state TAB detail TAB block ID", in reading order.
+function I.status(ctx, label)
+    local st = tab_state(ctx)
+    local _, rects = window_layout(ctx)
+    local ids = {}
+    for id in pairs(st.tab) do
+        if label == nil or st.blocks[id].label == label then ids[#ids + 1] = id end
+    end
+    table.sort(ids, function(a, b)
+        local ra, rb = rects[a] or { 0, 0 }, rects[b] or { 0, 0 }
+        if ra[2] ~= rb[2] then return ra[2] < rb[2] end
+        return ra[1] < rb[1]
+    end)
+    local lines = {}
+    for _, id in ipairs(ids) do
+        local state, detail = pane_state(ctx, id)
+        lines[#lines + 1] = table.concat({ st.blocks[id].label or "", state, detail, id }, "\t")
+    end
+    return table.concat(lines, "\n")
+end
+
 -- Closes the panes rex-beside opened in the caller's window, only those
 -- labelled label when it is given, and evens out what is left. Returns the
 -- count.
@@ -882,6 +979,12 @@ function I.check_config(opts, warn)
             else
                 warn("layout must be auto, column, row, mixed or split; using " .. defaults.layout)
             end
+        elseif k == "status" then
+            if type(v) == "boolean" then
+                config.status = v
+            else
+                warn("status must be true or false; using true")
+            end
         elseif k == "markdown_viewer" then
             if is_viewer(v) then
                 config.markdown_viewer = v
@@ -1014,6 +1117,7 @@ function M.setup(opts, ctx)
                     place = args.place,
                     layout = args.layout,
                     keep = truthy(args.keep),
+                    wrap = true,
                     cwd = args.cwd,
                 }),
             })
@@ -1069,6 +1173,18 @@ function M.setup(opts, ctx)
         run = function(actx, args)
             local layout, moved = I.arrange(actx, args.layout)
             return versioned({ layout = layout, moved = moved })
+        end,
+    })
+
+    rex.action({
+        name = "beside_status",
+        title = "Side Pane Status",
+        description = "Lists this tab's side panes with what each is doing or how it ended.",
+        category = category,
+        keywords = keywords .. " status running done error",
+        args = { label = "string?" },
+        run = function(actx, args)
+            return versioned({ report = I.status(actx, args.label), runs = I.runs_dir() })
         end,
     })
 

@@ -13,6 +13,7 @@ usage() {
 Usage: beside [-l LAYOUT] [-p DIR] [-r PCT] [-k] [-w] LABEL -- CMD [ARGS...]
        beside [-l LAYOUT] [-p DIR] [-r PCT] [-v VIEWER | --app APP] FILE.md
        CMD | beside [-l LAYOUT] [-p DIR] [-r PCT] [-v VIEWER | --app APP] [-]
+       beside --status [LABEL] | --tail LABEL [-n LINES]
        beside --close [LABEL]
        beside --arrange [LAYOUT] | --layout
        beside --doctor | --version | --help
@@ -21,11 +22,17 @@ Usage: beside [-l LAYOUT] [-p DIR] [-r PCT] [-k] [-w] LABEL -- CMD [ARGS...]
   -p DIR      where the first side pane goes: right, below, left or above
   -r PCT      size of the first side pane in percent (default 45, or
               $REX_BESIDE_RATIO); later panes share its space evenly
-  -k          keep the pane open after CMD exits
+  -k          keep the pane open after CMD exits (Rex already keeps it
+              when CMD fails)
   -w          wait for CMD to exit, print what the pane shows and exit with
               CMD's status; the pane stays open (implies -k)
+  Command panes report running, done or failed to Rex's own UI (tab and
+  session indicators); a failed command's output is saved for --tail.
   -v VIEWER   Markdown viewer, e.g. 'glow -t' or '["mdcat","{file}"]'
   --app APP   open the Markdown in a desktop app ("true" = default app)
+  --status    list this tab's side panes: what each is doing or how it ended
+  --tail      print a side pane's last lines (default 20); for a pane closed
+              after its command failed, the output saved when it failed
   --close     close the pane labelled LABEL, or every pane rex-beside opened
               in this tab
   --arrange   move this tab's side panes into LAYOUT without restarting them;
@@ -48,7 +55,7 @@ bad_usage() { usage >&2; exit 2; }
 
 mode='' ratio=${REX_BESIDE_RATIO:-} place='' layout=${REX_BESIDE_LAYOUT:-} keep='' wait='' pos='' run=''
 viewer=${REX_BESIDE_MARKDOWN_VIEWER:-} app=${REX_BESIDE_MARKDOWN_APP:-}
-viewer_flag='' layout_flag=''
+viewer_flag='' layout_flag='' lines=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
 while [ $# -gt 0 ]; do
@@ -61,9 +68,10 @@ while [ $# -gt 0 ]; do
         -p?*) place=${1#-p}; shift ;;
         -k) keep=1; shift ;;
         -w) wait=1 keep=1; shift ;;
+        -n) [ $# -ge 2 ] || bad_usage; lines=$2; shift 2 ;;
         -v) [ $# -ge 2 ] || bad_usage; viewer=$2 app='' viewer_flag=1; shift 2 ;;
         --app) [ $# -ge 2 ] || bad_usage; app=$2 viewer='' viewer_flag=1; shift 2 ;;
-        --close | --arrange | --layout | --doctor | --version)
+        --close | --arrange | --layout | --status | --tail | --doctor | --version)
             [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
         -h | --help) usage; exit 0 ;;
         -?*) bad_usage ;;
@@ -74,15 +82,21 @@ done
 if [ -n "$mode" ]; then
     # --close takes an optional label; nothing else takes options.
     { [ -z "$run$place$keep$viewer_flag$layout_flag" ] && [ "$pos" != - ]; } || bad_usage
-    case $mode in close | arrange) ;; *) [ -z "$pos" ] || bad_usage ;; esac
+    case $mode in
+        close | arrange | status) ;;
+        tail) [ -n "$pos" ] || bad_usage ;;
+        *) [ -z "$pos" ] || bad_usage ;;
+    esac
+    [ -z "$lines" ] || [ "$mode" = tail ] || bad_usage
+    case ${lines:-20} in *[!0-9]* | 0) bad_usage ;; esac
     label=$pos
 elif [ -n "$run" ]; then
-    { [ -n "$pos" ] && [ "$pos" != - ] && [ $# -ge 1 ] && [ -z "$viewer_flag" ]; } || bad_usage
+    { [ -n "$pos" ] && [ "$pos" != - ] && [ $# -ge 1 ] && [ -z "$viewer_flag$lines" ]; } || bad_usage
     label=$pos
 else
     # Markdown: the positional is the file; no file and a terminal on stdin
     # means the user forgot something.
-    [ -z "$keep" ] || bad_usage
+    [ -z "$keep$wait$lines" ] || bad_usage
     [ -n "$pos" ] || [ ! -t 0 ] || bad_usage
     file=${pos:--}
 fi
@@ -163,9 +177,23 @@ json_number() { # json_number NAME JSON: a number field of flat, one-line JSON
     printf '%s\n' "$2" | sed -n 's/.*"'"$1"'":\([0-9.]*\).*/\1/p'
 }
 json_field() { # json_field NAME JSON: a string field of flat, one-line JSON
-    printf '%s\n' "$2" |
-        sed -nE 's/.*"'"$1"'":"(([^"\\]|\\.)*)".*/\1/p' |
-        sed -e 's/\\"/"/g' -e 's/\\u003c/</g' -e 's/\\u003e/>/g' -e 's/\\u0026/\&/g' -e 's/\\\\/\\/g'
+    printf '%s\n' "$2" | sed -nE 's/.*"'"$1"'":"(([^"\\]|\\.)*)".*/\1/p' | awk '
+        {
+            out = ""; n = length($0)
+            for (i = 1; i <= n; i++) {
+                c = substr($0, i, 1)
+                if (c != "\\") { out = out c; continue }
+                e = substr($0, ++i, 1)
+                if (e == "n") out = out "\n"
+                else if (e == "t") out = out "\t"
+                else if (e == "u") {
+                    h = tolower(substr($0, i + 1, 4)); i += 4; v = 0
+                    for (k = 1; k <= 4; k++) v = v * 16 + index("0123456789abcdef", substr(h, k, 1)) - 1
+                    out = out (v >= 32 && v < 127 ? sprintf("%c", v) : "?")
+                } else out = out e
+            }
+            printf "%s", out
+        }'
 }
 
 # Runs the Rex action $1 with key=value arguments and prints its JSON
@@ -302,6 +330,37 @@ case $mode in
         result=$(rex_action beside_arrange "$@") || exit
         printf 'arranged %s side panes as %s\n' "$(json_number moved "$result")" "$(json_field layout "$result")"
         exit 0
+        ;;
+    status)
+        in_rex || { echo "beside: not in a Rex pane" >&2; exit 1; }
+        set --
+        [ -z "$label" ] || set -- label="$label"
+        result=$(rex_action beside_status "$@") || exit
+        report=$(json_field report "$result")
+        if [ -z "$report" ]; then
+            if [ -n "$label" ]; then echo "beside: no pane labelled $label that rex-beside opened in this tab" >&2; exit 1; fi
+            echo "no side panes in this tab"
+            exit 0
+        fi
+        printf '%s\n' "$report" | awk -F '\t' '{ printf "%-14s %-8s %s\n", $1, $2, $3 }'
+        exit 0
+        ;;
+    tail)
+        in_rex || { echo "beside: not in a Rex pane" >&2; exit 1; }
+        result=$(rex_action beside_status label="$label") || exit
+        block=$(json_field report "$result" | awk -F '\t' 'NR == 1 { print $4 }')
+        if [ -n "$block" ]; then
+            rex capture -b "$block" --trim --unwrap | tail -n "${lines:-20}"
+            exit 0
+        fi
+        saved="$(json_field runs "$result")/$(printf '%s' "$label" | tr -c 'A-Za-z0-9._-' '_').log"
+        if [ -f "$saved" ]; then
+            echo "beside: the $label pane is closed; output saved when it failed:" >&2
+            tail -n "${lines:-20}" "$saved"
+            exit 0
+        fi
+        echo "beside: no pane labelled $label in this tab, and no saved output" >&2
+        exit 1
         ;;
     close)
         in_rex || exit 0

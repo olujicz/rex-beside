@@ -1,0 +1,4 @@
+-- Rex config fixture: rex-beside with status reporting turned off.
+local here = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/") or "."
+package.path = here:gsub("/tests/fixtures$", "") .. "/lua/?.lua;" .. package.path
+require("rex-beside").setup({ status = false })

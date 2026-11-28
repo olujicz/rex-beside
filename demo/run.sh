@@ -124,6 +124,12 @@ say "exit status: $status"
 tick "Run the tests"
 pause
 
+step "Check on everything at once"
+say "Panes report their state to Rex's own UI; --status lists it, --tail reads one."
+shown "beside --status"
+"$rp" --status | indent
+pause
+
 step "Fix the bug and rerun in the same pane"
 say "add.sh subtracted instead of adding. After the fix, the same label replaces the"
 say "pane in its place."

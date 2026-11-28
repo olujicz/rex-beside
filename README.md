@@ -209,6 +209,24 @@ There's one Markdown pane per tab, labelled `markdown`. A second file
 replaces the first. Piped Markdown goes to one temporary file per pane, so
 piping again updates the same pane, and files left for a day are removed.
 
+### Status
+
+Command panes tell Rex what they are doing, with the
+[Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status):
+working while the command runs, then done ("Finished in 12s"), error ("Exit
+2 after 41s") or idle when you stop it. Rex shows it in its tab and session
+indicators, and tools that read program status, such as dashboards, pick it
+up too.
+
+```sh
+beside --status               # each side pane and its state
+beside --tail tests           # a pane's last 20 lines; -n 50 for more
+```
+
+Rex keeps a pane open when its command fails. The output of a failed
+command is also saved, so `beside --tail LABEL` still shows it after you
+close the pane. Turn status reporting off with `setup{ status = false }`.
+
 ### Close, check
 
 ```sh
@@ -234,6 +252,7 @@ Panes" in the command palette, and you can run them with `rex do`:
 | `beside_pick_markdown` | Picks a Markdown file in the current repository and shows it.      |
 | `beside_close`         | Closes the panes rex-beside opened in this tab, or one by `label`. |
 | `beside_arrange`       | Moves this tab's side panes into a `layout`, or re-picks it.       |
+| `beside_status`        | Lists this tab's side panes with their state.                      |
 | `beside_info`          | Reports the version, settings and Markdown viewer.                 |
 
 The Markdown actions run `git` and the viewer lookup where Rex runs, so from
@@ -246,6 +265,7 @@ on that host instead.
 require("rex-beside").setup{
   ratio = 45,                -- size of the first side pane, in percent
   layout = "auto",           -- auto, column, row, mixed or split
+  status = true,             -- report command panes' state to Rex
   place = "right",           -- where it goes: right, below, left or above
   markdown_viewer = nil,     -- see below; nil picks one for you
   keys = {                   -- none are bound unless you set them

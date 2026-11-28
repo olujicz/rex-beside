@@ -101,17 +101,25 @@ some-command | beside    # piped Markdown
   reload: if a capture right after an edit shows the old text, capture once
   more before deciding reload is broken.
 
-## Read, close
+## Check, read, close
 
 ```sh
-rex capture -b LABEL --trim --unwrap  # read a side pane's screen, e.g. a stack trace
+beside --status                       # every side pane: working, done, error or idle, with detail
+beside --tail LABEL                   # a pane's last 20 lines (-n N for more)
+rex capture -b LABEL --trim --unwrap  # a pane's whole screen and scrollback
 beside --close LABEL                # close that pane
 beside --close                      # close every pane rex-beside opened in this tab
 ```
 
+- Command panes report their state to Rex, so the user sees it in Rex's tab
+  and session indicators. Between steps, run `beside --status` instead of
+  reading each pane: it says which commands are still working and which
+  failed, with the exit status. Read a failed one with `beside --tail
+LABEL`; it still works after the pane is closed, from the output saved
+  when the command failed.
 - Without `-w`, rex-beside returns as soon as the pane exists, before CMD has
   printed anything. A capture chained right after it in the same shell call
-  usually comes back empty; capture in a later call, or use `-w`.
+  usually comes back empty; check in a later call, or use `-w`.
 - `--unwrap` joins lines the pane soft-wrapped at its width, which side panes
   do often because they are narrow.
 

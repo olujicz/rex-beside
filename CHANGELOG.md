@@ -20,6 +20,11 @@ First release.
   without restarting them, and `--layout` shows the setting, what `auto`
   picks and the tab's layout. The skill uses them to fit the layout to the
   agent's work, unless the user chose a layout.
+- Command panes report their state to Rex with the Program Status Protocol
+  (working, done, error with the exit status, idle), shown in Rex's tab and
+  session indicators. `beside --status` lists them and `beside --tail LABEL`
+  shows a pane's last lines, or a failed command's saved output after its
+  pane is closed.
 - `-w` waits for the command, prints what the pane shows and exits with the
   command's status.
 - `beside --close [LABEL]`, `--doctor` and `--version`.
