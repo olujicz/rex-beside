@@ -299,4 +299,48 @@ eq({ c.status, w }, { false, {} }, "status option")
 c, w = config_of({ status = "no" })
 eq({ c.status, #w }, { nil, 1 }, "bad status warns")
 
+-- label_for: a short label for a command typed in the palette.
+eq(
+    {
+        I.label_for("npm run dev"),
+        I.label_for("cargo test --release"),
+        I.label_for("python3 -m http.server 8000"),
+        I.label_for("go run ./cmd/api"),
+        I.label_for("/usr/local/bin/redis-server --port 7000"),
+        I.label_for("tail -f log/development.log"),
+        I.label_for("make"),
+        I.label_for("   "),
+    },
+    { "dev", "test", "http.server", "api", "redis-server", "tail", "make", "cmd" },
+    "labels from commands"
+)
+
+-- pane_items: label, detail and state; Markdown gets the document icon.
+eq(
+    I.pane_items({
+        { label = "tests", state = "error", detail = "Exit 1 after 3s", id = "b1" },
+        { label = "markdown", state = "running", detail = "", id = "b2" },
+    }),
+    {
+        {
+            detail = "error",
+            icon = "terminal",
+            id = "b1",
+            subtitle = "Exit 1 after 3s",
+            title = "tests",
+        },
+        { detail = "running", icon = "document", id = "b2", title = "markdown" },
+    },
+    "pane items"
+)
+
+-- layout_items: the current layout is marked, and auto says what it picks.
+local layouts = I.layout_items("row", "column")
+eq(
+    { layouts[2].id, layouts[2].detail, layouts[1].detail },
+    { "row", "current", nil },
+    "current layout"
+)
+eq(layouts[4].subtitle, "Pick for this pane's size (now column)", "auto's pick")
+
 return "ok"

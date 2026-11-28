@@ -25,6 +25,9 @@ First release.
   session indicators. `beside --status` lists them and `beside --tail LABEL`
   shows a pane's last lines, or a failed command's saved output after its
   pane is closed.
+- In the command palette, Run Command Beside… asks for a command, Side
+  Panes… lists the side panes with their state to focus, zoom or close one,
+  and Arrange Side Panes… offers the layouts.
 - `-w` waits for the command, prints what the pane shows and exits with the
   command's status.
 - `beside --close [LABEL]`, `--doctor` and `--version`.

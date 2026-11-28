@@ -73,6 +73,10 @@ function rex.log(level, message) end
 ---@param action string
 function rex.bind(keys, action) end
 
+---A `rex do` script's KEY=VALUE arguments.
+---@type table<string, any>
+rex.args = {}
+
 rex.json = {}
 
 ---@param value any
@@ -91,6 +95,14 @@ rex.layout = {}
 function rex.layout.block(spec) end
 
 rex.ui = {}
+
+---Asks for a line of text in the command palette. Returns the text, or nil,
+---a reason ("cancelled", ...) and detail.
+---@param spec { title: string, placeholder: string?, value: string?, confirm: string?, timeout: number? }
+---@return string? text
+---@return string? reason
+---@return string? detail
+function rex.ui.input(spec) end
 
 ---Shows a picker. Returns the chosen item's id, or nil, a reason and detail.
 ---@param spec { title: string, items: RexPickItem[] }

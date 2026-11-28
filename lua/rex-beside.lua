@@ -816,9 +816,9 @@ local function pane_state(ctx, block_id)
     return "unknown", ""
 end
 
--- The side panes in the caller's tab, labelled label when it is given, as
--- lines of "label TAB state TAB detail TAB block ID", in reading order.
-function I.status(ctx, label)
+-- The side panes in the caller's tab, labelled label when it is given, in
+-- reading order, as { label, state, detail, id } tables.
+function I.pane_list(ctx, label)
     local st = tab_state(ctx)
     local _, rects = window_layout(ctx)
     local ids = {}
@@ -830,12 +830,181 @@ function I.status(ctx, label)
         if ra[2] ~= rb[2] then return ra[2] < rb[2] end
         return ra[1] < rb[1]
     end)
-    local lines = {}
+    local panes = {}
     for _, id in ipairs(ids) do
         local state, detail = pane_state(ctx, id)
-        lines[#lines + 1] = table.concat({ st.blocks[id].label or "", state, detail, id }, "\t")
+        panes[#panes + 1] =
+            { label = st.blocks[id].label or "", state = state, detail = detail, id = id }
+    end
+    return panes
+end
+
+-- The same as lines of "label TAB state TAB detail TAB block ID".
+function I.status(ctx, label)
+    local lines = {}
+    for _, p in ipairs(I.pane_list(ctx, label)) do
+        lines[#lines + 1] = table.concat({ p.label, p.state, p.detail, p.id }, "\t")
     end
     return table.concat(lines, "\n")
+end
+
+-- ---- In the command palette ---------------------------------------------
+--
+-- Run from the palette or a key, the actions ask for what the command line
+-- would have passed, with rex.ui.input and rex.ui.pick.
+
+local function interactive(ctx) return ctx and (ctx.origin == "palette" or ctx.origin == "key") end
+
+-- Commands that take a subcommand or target, so the label comes from that
+-- instead ("npm run dev" is "dev", "cargo test" is "test").
+local runners = {
+    npm = true,
+    pnpm = true,
+    yarn = true,
+    bun = true,
+    npx = true,
+    make = true,
+    just = true,
+    cargo = true,
+    go = true,
+    python = true,
+    python3 = true,
+    uv = true,
+    mise = true,
+    docker = true,
+    poetry = true,
+    bundle = true,
+    rails = true,
+    mix = true,
+}
+
+-- A short label for a command typed in the palette.
+function I.label_for(command)
+    local words = {}
+    for word in command:gmatch("%S+") do
+        words[#words + 1] = word
+    end
+    local function base(word) return word:match("([^/]+)/*$") or word end
+    local pick = base(words[1] or "cmd")
+    if runners[pick] then
+        for i = 2, #words do
+            if not words[i]:match("^%-") and words[i] ~= "run" and words[i] ~= "exec" then
+                pick = base(words[i])
+                break
+            end
+        end
+    end
+    pick = pick:gsub("[^%w._-]", "")
+    if pick == "" then pick = "cmd" end
+    return pick:sub(1, 24)
+end
+
+-- Picker items for side panes: label, what it's doing, and its state.
+function I.pane_items(panes)
+    local items = {}
+    for _, p in ipairs(panes) do
+        items[#items + 1] = {
+            id = p.id,
+            title = p.label,
+            subtitle = p.detail ~= "" and p.detail or nil,
+            detail = p.state,
+            icon = p.label == "markdown" and "document" or "terminal",
+        }
+    end
+    return items
+end
+
+local layout_notes = {
+    { "column", "A column beside your pane, even heights" },
+    { "row", "A row below your pane, even widths" },
+    { "mixed", "Markdown on the right, commands in a row below" },
+    { "auto", "Pick for this pane's size" },
+}
+
+-- Picker items for the layouts, marking the tab's current one and what
+-- auto would pick.
+function I.layout_items(current, auto_pick)
+    local items = {}
+    for _, note in ipairs(layout_notes) do
+        local name, text = note[1], note[2]
+        if name == "auto" and auto_pick then text = text .. " (now " .. auto_pick .. ")" end
+        items[#items + 1] = {
+            id = name,
+            title = name,
+            subtitle = text,
+            detail = name == current and "current" or nil,
+            icon = "gear",
+        }
+    end
+    return items
+end
+
+local function picked(value, reason, detail)
+    if value then return value end
+    if reason and reason ~= "cancelled" then error(detail or reason, 0) end
+end
+
+-- Asks for a command and runs it beside the caller.
+function I.run_prompt(ctx)
+    require_pane(ctx)
+    local command = picked(rex.ui.input({
+        title = "Run beside",
+        placeholder = "npm run dev",
+        confirm = "Run beside",
+    }))
+    if not command or not command:match("%S") then return nil end
+    return I.open_beside(ctx, {
+        label = I.label_for(command),
+        argv = { "/bin/sh", "-c", command },
+        wrap = true,
+    })
+end
+
+-- Lists the tab's side panes with their state; the chosen one can be
+-- focused, zoomed or closed.
+function I.panes_menu(ctx)
+    local panes = I.pane_list(ctx)
+    if #panes == 0 then error("No side panes in this tab", 0) end
+    local id = picked(rex.ui.pick({ title = "Side panes", items = I.pane_items(panes) }))
+    if not id then return nil end
+    local label
+    for _, p in ipairs(panes) do
+        if p.id == id then label = p.label end
+    end
+    local what = picked(rex.ui.pick({
+        title = label,
+        items = {
+            { id = "focus", title = "Focus", subtitle = "Move to the pane" },
+            {
+                id = "zoom",
+                title = "Zoom",
+                subtitle = "Fill the tab with it; zoom again to restore",
+            },
+            { id = "close", title = "Close", subtitle = "Stop its command and close it" },
+        },
+    }))
+    if what == "focus" then
+        call("session.focus_block", { session_id = ctx.session_id, block_id = id })
+    elseif what == "zoom" then
+        call("session.zoom_block", { session_id = ctx.session_id, block_id = id })
+    elseif what == "close" then
+        I.close_side_panes(ctx, label)
+    end
+    return what
+end
+
+-- Asks which layout to arrange the tab's side panes into.
+function I.arrange_menu(ctx)
+    local current
+    for _, p in ipairs(I.pane_list(ctx)) do
+        current = current or (tab_state(ctx).tab[p.id] or {}).layout
+    end
+    local layout = picked(rex.ui.pick({
+        title = "Arrange side panes",
+        items = I.layout_items(current, I.auto_layout(caller_size(ctx))),
+    }))
+    if not layout then return nil end
+    return I.arrange(ctx, layout)
 end
 
 -- Closes the panes rex-beside opened in the caller's window, only those
@@ -1095,13 +1264,13 @@ function M.setup(opts, ctx)
 
     rex.action({
         name = "beside_run",
-        title = "Run Command Beside",
+        title = "Run Command Beside…",
         description = "Runs a command in a pane beside the calling pane without taking focus.",
         category = category,
         keywords = keywords,
         args = {
-            label = "string",
-            argv = "string",
+            label = "string?",
+            argv = "string?",
             ratio = "number?",
             place = "string?",
             layout = "string?",
@@ -1109,6 +1278,10 @@ function M.setup(opts, ctx)
             cwd = "string?",
         },
         run = function(actx, args)
+            if not args.argv then
+                if interactive(actx) then return I.run_prompt(actx) end
+                error("label and argv are required", 0)
+            end
             return versioned({
                 block_id = I.open_beside(actx, {
                     label = args.label,
@@ -1131,7 +1304,7 @@ function M.setup(opts, ctx)
         category = category,
         keywords = keywords,
         args = {
-            path = "string",
+            path = "string?",
             viewer = "string?",
             app = "string?",
             ratio = "number?",
@@ -1139,7 +1312,13 @@ function M.setup(opts, ctx)
             layout = "string?",
             search_path = "string?",
         },
-        run = function(actx, args) return versioned(I.show_markdown(actx, args)) end,
+        run = function(actx, args)
+            if not args.path then
+                if interactive(actx) then return I.show_markdown_pick(actx) end
+                error("path is required", 0)
+            end
+            return versioned(I.show_markdown(actx, args))
+        end,
     })
 
     rex.action({
@@ -1165,12 +1344,13 @@ function M.setup(opts, ctx)
 
     rex.action({
         name = "beside_arrange",
-        title = "Arrange Side Panes",
+        title = "Arrange Side Panes…",
         description = "Moves this tab's side panes into a layout; without one, re-picks it for the pane's size.",
         category = category,
         keywords = keywords .. " layout arrange column row mixed",
         args = { layout = "string?" },
         run = function(actx, args)
+            if not args.layout and interactive(actx) then return I.arrange_menu(actx) end
             local layout, moved = I.arrange(actx, args.layout)
             return versioned({ layout = layout, moved = moved })
         end,
@@ -1178,12 +1358,13 @@ function M.setup(opts, ctx)
 
     rex.action({
         name = "beside_status",
-        title = "Side Pane Status",
+        title = "Side Panes…",
         description = "Lists this tab's side panes with what each is doing or how it ended.",
         category = category,
         keywords = keywords .. " status running done error",
         args = { label = "string?" },
         run = function(actx, args)
+            if interactive(actx) then return I.panes_menu(actx) end
             return versioned({ report = I.status(actx, args.label), runs = I.runs_dir() })
         end,
     })
