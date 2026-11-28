@@ -105,35 +105,24 @@ rex_action() {
 
 if [ -n "$run" ]; then
     in_rex || exec "$@"
+    set -- label="$label" argv="$(json_argv "$@")" cwd="$PWD"
+    [ -n "$keep" ] && set -- "$@" keep=1
     if [ -z "$wait" ]; then
-        set -- label="$label" argv="$(json_argv "$@")" cwd="$PWD"
-        [ -n "$keep" ] && set -- "$@" keep=1
         rex_action pane_beside "$@"
         exit
     fi
 
-    # -w: a small shell in the pane runs CMD and writes its status to a file
-    # we poll. The pane stays open so the user can still read it.
-    tmp=$(mktemp -d "${TMPDIR:-/tmp}/rex-pane.XXXXXX") || exit 1
-    trap 'rm -rf "$tmp"' EXIT
-    trap 'exit 130' INT TERM HUP
-    status_file=$tmp/status
-    # shellcheck disable=SC2016 # expanded by the pane's shell, not here
-    wrap='f=$1; shift; "$@"; s=$?; echo "$s" >"$f.part" && mv "$f.part" "$f"; exit "$s"'
-    set -- label="$label" cwd="$PWD" keep=1 \
-        argv="$(json_argv /bin/sh -c "$wrap" rex-pane "$status_file" "$@")"
+    # -w: rex wait returns the command's exit status. The pane stays open
+    # (-w implies -k) so the user can still read it.
     block=$(rex_action pane_beside "$@") || exit
     [ -n "$block" ] || { echo "rex-pane: Rex returned no pane" >&2; exit 1; }
-    i=0
-    while [ ! -f "$status_file" ]; do
-        sleep 0.2
-        i=$((i + 1))
-        # Every two seconds, stop if the user closed the pane.
-        if [ $((i % 10)) -eq 0 ] && ! rex block inspect "$block" >/dev/null 2>&1; then
-            echo "rex-pane: the $label pane was closed before the command finished" >&2
-            exit 1
-        fi
-    done
+    rex wait "$block" >/dev/null 2>&1
+    status=$?
+    # rex wait also returns 1 when the pane closes first; tell the two apart.
+    if ! rex block inspect "$block" >/dev/null 2>&1; then
+        echo "rex-pane: the $label pane was closed before the command finished" >&2
+        exit 1
+    fi
     # The terminal may still be drawing the last output: capture until two
     # captures agree, for at most about a second.
     prev=$(rex capture -b "$block" --trim --unwrap 2>/dev/null)
@@ -146,7 +135,7 @@ if [ -n "$run" ]; then
         i=$((i + 1))
     done
     [ -z "$prev" ] || printf '%s\n' "$prev"
-    exit "$(cat "$status_file")"
+    exit "$status"
 fi
 
 # ---- Show Markdown ----------------------------------------------------------

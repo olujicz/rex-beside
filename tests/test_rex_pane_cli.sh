@@ -53,6 +53,11 @@ status=$?
 out=$(cli -w waited -p below -- sh -c 'printf "%s\n" a b | wc -l | tr -d " "') || rp_fail "-w with status 0 failed"
 [ "$out" = 2 ] || rp_fail "-w pipeline output: $out"
 
+# A command that exits at once still reports its status.
+cli -w quick -- sh -c 'exit 5' >/dev/null
+status=$?
+[ $status -eq 5 ] || rp_fail "-w quick exit status $status, want 5"
+
 # Closing the pane while waiting ends the wait with an error.
 errf=$RP_TMP/closed.err
 cli -w closing -- sleep 60 >/dev/null 2>"$errf" &

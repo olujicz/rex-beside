@@ -10,6 +10,9 @@ actions in `lua/rex-pane.lua` (Lua 5.1, run inside the Rex server).
   Lua. The shell script only does what needs the caller's shell: stdin,
   `$PWD` and `PATH`, running outside Rex, blocking for `-w`, exit codes.
 - Scripts are POSIX `sh`, not bash. They must work with macOS and GNU tools.
+- Use what Rex already provides (`rex wait`, `rex capture`, `rex block
+inspect`, Lua API calls) before building your own. `rex <cmd> --help` and
+  `rex skill show` describe them.
 - When you use a new `rex.*` function in Lua, add its type to `types/rex.lua`.
 - Keep the version in `.claude-plugin/plugin.json` and
   `.codex-plugin/plugin.json` the same.
