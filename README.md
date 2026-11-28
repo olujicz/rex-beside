@@ -21,9 +21,9 @@ It works just as well by hand.
 
 - **`rex-pane LABEL -- CMD`** runs a command beside you. Running it again
   with the same label replaces that pane instead of adding another.
-- **`leaf-pane FILE.md`** shows Markdown beside you in your terminal viewer,
+- **`rex-pane FILE.md`** shows Markdown beside you in your terminal viewer,
   live-reloading as the file changes.
-- **An agent skill** teaches Claude Code and Codex when to use them.
+- **An agent skill** teaches Claude Code and Codex when to use it.
 
 Other Rex Markdown projects such as rex-md-viewer and mddog render Markdown
 themselves. rex-pane doesn't: it runs any command in a pane, uses the viewer
@@ -33,7 +33,7 @@ you already have, and comes with a skill for agents.
 
 - Rex 0.1.0-preview.25 or later. Rex is a preview, so its API may change.
 - macOS or Linux, POSIX `sh`.
-- A terminal Markdown viewer for `leaf-pane` (see [Markdown viewers](#markdown-viewers)).
+- A terminal Markdown viewer for showing Markdown (see [Markdown viewers](#markdown-viewers)).
 
 ## Install
 
@@ -50,8 +50,8 @@ amber.setup({
 })
 ```
 
-Then run `amber install`. The build step links `rex-pane` and `leaf-pane`
-into `~/.local/bin`.
+Then run `amber install`. The build step links `rex-pane` into
+`~/.local/bin`.
 
 ### By hand
 
@@ -60,8 +60,8 @@ git clone https://github.com/olujicz/rex-pane ~/.local/share/rex-pane
 ~/.local/share/rex-pane/install.sh
 ```
 
-`install.sh` symlinks `rex-pane.lua` next to your `init.lua` and the two
-commands into `~/.local/bin`. It doesn't edit `init.lua`. Add this line
+`install.sh` symlinks `rex-pane.lua` next to your `init.lua` and the
+`rex-pane` command into `~/.local/bin`. It doesn't edit `init.lua`. Add this line
 yourself, then run `rex config reload`:
 
 ```lua
@@ -124,13 +124,16 @@ Any other agent that reads Agent Skills can use
 
 ## Usage
 
-### rex-pane
+With `--`, rex-pane runs a command. Without it, rex-pane shows Markdown.
+
+### Run a command
 
 ```sh
 rex-pane devserver -- npm run dev
 rex-pane tests -p below -r 30 -- cargo watch -x test
 rex-pane logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
 rex-pane report -k -- git log --oneline -20
+rex-pane tests -w -- npm test
 ```
 
 | Option | Meaning |
@@ -138,24 +141,29 @@ rex-pane report -k -- git log --oneline -20
 | `-p right\|below\|left\|above` | Where the pane goes. Default `right`. |
 | `-r PCT` | How much of the space it gets, in percent. Default 45, or `$REX_PANE_RATIO`. |
 | `-k` | Keep the pane open after the command exits. |
+| `-w` | Wait for the command to exit, print what the pane shows and exit with the command's status. The pane stays open. |
 
-It prints the new pane's block ID. Outside Rex the command runs in the
+Without `-w` it prints the new pane's block ID and returns straight away.
+`-w` suits one-shot commands, such as a test run, where you want to watch
+the run and the caller needs the result. Outside Rex the command runs in the
 current terminal.
 
-### leaf-pane
+### Show Markdown
 
 ```sh
-leaf-pane PLAN.md            # created if it doesn't exist yet
-git log -5 | leaf-pane       # piped Markdown
-leaf-pane -v 'glow -p' notes.md
+rex-pane PLAN.md              # created if it doesn't exist yet
+git log -5 | rex-pane         # piped Markdown
+rex-pane -p below -r 30 PLAN.md
+rex-pane -v 'glow -p' notes.md
 ```
 
 There's one Markdown pane per tab, labelled `markdown`. A second file
-replaces the first.
+replaces the first. Piped Markdown goes to one temporary file per pane, so
+piping again updates the same pane, and files left for a day are removed.
 
 ### Actions
 
-Both commands call actions the module registers, which you can also run from
+rex-pane calls actions the module registers, which you can also run from
 the command palette or with `rex do`:
 
 | Action | What it does |
@@ -183,7 +191,7 @@ With Amber, put the same table in `opts`.
 
 ## Markdown viewers
 
-Without `markdown_viewer`, `leaf-pane` uses the first of these it finds:
+Without `markdown_viewer`, rex-pane uses the first of these it finds:
 
 1. `leaf -w` (live reload)
 2. `glow -t` (live reload since glow 2.1)
@@ -203,7 +211,7 @@ markdown_viewer = { "mdcat", "--paginate", "{file}" }
 Other terminal viewers that work: `mdfried`, `mdt` (md-tui), `frogmouth`,
 `mdless`.
 
-For one call, use `leaf-pane -v 'COMMAND'`. For every call from a shell, set
+For one call, use `rex-pane -v 'COMMAND' FILE.md`. For every call from a shell, set
 `REX_PANE_MARKDOWN_VIEWER`. A per-call choice beats the environment, which
 beats `setup{}`.
 
@@ -213,7 +221,7 @@ beats `setup{}`.
 markdown_viewer = { app = "Marked 2" }   -- app = true uses your default .md app
 ```
 
-Or `leaf-pane --app Typora FILE.md`, or `REX_PANE_MARKDOWN_APP`. No pane
+Or `rex-pane --app Typora FILE.md`, or `REX_PANE_MARKDOWN_APP`. No pane
 opens; the app does. Whether it reloads on save is up to the app. The app
 opens on the machine running the Rex server, so rex-pane refuses when no Rex
 window is connected on that machine.

@@ -3,7 +3,7 @@
 # edits your Rex init.lua; it prints the line to add.
 #
 # Usage: install.sh [--prefix DIR] [--config-dir DIR] [--bin-only] [--skills] [--uninstall]
-#   --prefix DIR      where rex-pane and leaf-pane go (default ~/.local/bin)
+#   --prefix DIR      where the rex-pane command goes (default ~/.local/bin)
 #   --config-dir DIR  where rex-pane.lua goes (default: the folder of your init.lua)
 #   --bin-only        link only the commands (for Amber's build step)
 #   --skills          also link the agent skills for Claude Code and Codex
@@ -34,12 +34,15 @@ done
 # SOURCE<TAB>TARGET pairs, one per line (paths may contain spaces).
 links() {
     printf '%s\t%s\n' "$repo/bin/rex-pane" "$prefix/rex-pane"
-    printf '%s\t%s\n' "$repo/bin/leaf-pane" "$prefix/leaf-pane"
     [ -n "$bin_only" ] || printf '%s\t%s\n' "$repo/lua/rex-pane.lua" "$config_dir/rex-pane.lua"
     return 0
 }
 
 ours() { [ -L "$1" ] && case $(readlink "$1") in "$repo"/*) true ;; *) false ;; esac; }
+
+# leaf-pane was merged into rex-pane; remove the link older versions made.
+legacy=$prefix/leaf-pane
+if ours "$legacy"; then rm "$legacy" && echo "removed $legacy"; fi
 
 if [ -n "$uninstall" ]; then
     bin_only=

@@ -7,7 +7,7 @@
     {
       "name": "rex-pane",
       "source": "./",
-      "description": "Rex side panes for coding agents: rex-pane and leaf-pane."
+      "description": "Rex side panes for coding agents: commands and Markdown beside you."
     }
   ],
   "metadata": {

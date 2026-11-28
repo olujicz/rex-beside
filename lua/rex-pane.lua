@@ -296,7 +296,7 @@ function I.has_local_app_client(list)
 end
 
 -- Opens a Markdown file beside the caller (terminal viewer) or in a
--- desktop app. args: path (absolute), viewer?, app?
+-- desktop app. args: path (absolute), viewer?, app?, ratio?, place?
 function I.show_markdown(ctx, args)
     local path = args.path
     if not path:match("^/") then error("path must be absolute: " .. path, 0) end
@@ -329,6 +329,8 @@ function I.show_markdown(ctx, args)
             label = "markdown",
             argv = I.viewer_argv(viewer.argv, path),
             cwd = dir,
+            ratio = args.ratio,
+            place = args.place,
         }),
     }
 end
@@ -434,7 +436,10 @@ function M.setup(opts, ctx)
         name = "show_markdown",
         title = "Show Markdown Beside",
         description = "Shows a Markdown file beside the calling pane, or in a desktop app.",
-        args = { path = "string", viewer = "string?", app = "string?" },
+        args = {
+            path = "string", viewer = "string?", app = "string?",
+            ratio = "number?", place = "string?",
+        },
         run = function(actx, args) return I.show_markdown(actx, args) end,
     }
 

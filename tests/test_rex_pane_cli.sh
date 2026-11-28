@@ -40,8 +40,34 @@ if command -v gawk >/dev/null 2>&1; then
         rp_fail "gawk changed argv: $(jq -c . "$gdump")"
 fi
 
-# Outside Rex the command runs here.
+# -w waits, prints what the pane shows and exits with the command's status.
+out=$(TMPDIR=$RP_TMP cli -w waited -- sh -c 'echo first; sleep 1; echo "last line"; exit 3')
+status=$?
+[ $status -eq 3 ] || rp_fail "-w exit status $status, want 3"
+[ "$out" = "$(printf 'first\nlast line')" ] || rp_fail "-w output: $out"
+[ "$(rp_count_label waited)" = 1 ] || rp_fail "-w did not keep the pane open"
+[ -z "$(find "$RP_TMP" -maxdepth 1 -name 'rex-pane.*')" ] || rp_fail "-w left its temp folder"
+
+# Shell syntax and status 0.
+out=$(cli -w waited -p below -- sh -c 'printf "%s\n" a b | wc -l | tr -d " "') || rp_fail "-w with status 0 failed"
+[ "$out" = 2 ] || rp_fail "-w pipeline output: $out"
+
+# Closing the pane while waiting ends the wait with an error.
+errf=$RP_TMP/closed.err
+cli -w closing -- sleep 60 >/dev/null 2>"$errf" &
+waiter=$!
+rp_wait "[ \"\$(rp_count_label closing)\" = 1 ]" 10 || rp_fail "no pane to close"
+id=$(rp_blocks | jq -r --arg w "$RP_WINDOW" '.blocks[] | select(.window_id == $w and .label == "closing") | .block_id')
+REX_BLOCK=$RP_BLOCK rex block close "$id" >/dev/null || rp_fail "cannot close $id"
+wait $waiter
+status=$?
+[ $status -eq 1 ] || rp_fail "closed pane: exit $status, want 1"
+grep -q "closed before the command finished" "$errf" || rp_fail "closed pane message: $(cat "$errf")"
+
+# Outside Rex the command runs here; -w keeps its status.
 [ "$(env -u REX_BLOCK "$RP_REPO/bin/rex-pane" x -- echo hi)" = hi ] || rp_fail "outside Rex did not run the command"
+env -u REX_BLOCK "$RP_REPO/bin/rex-pane" -w x -- sh -c 'exit 4'
+[ $? -eq 4 ] || rp_fail "outside Rex -w lost the status"
 
 # Bad usage exits 2 with the usage text.
 err=$("$RP_REPO/bin/rex-pane" x echo 2>&1)

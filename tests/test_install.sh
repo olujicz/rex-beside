@@ -13,7 +13,6 @@ points_into_repo() { [ -L "$1" ] && case $(readlink "$1") in "$RP_REPO"/*) true 
 out=$(inst) || rp_fail "install failed: $out"
 points_into_repo "$RP_TMP/config/rex-pane.lua" || rp_fail "no Lua link"
 points_into_repo "$RP_TMP/bin/rex-pane" || rp_fail "no rex-pane link"
-points_into_repo "$RP_TMP/bin/leaf-pane" || rp_fail "no leaf-pane link"
 printf '%s' "$out" | grep -qF "Add this line to $RP_TMP/config/init.lua: require(\"rex-pane\").setup{}" ||
     rp_fail "no require hint: $out"
 
@@ -25,7 +24,7 @@ inst >/dev/null || rp_fail "second install failed"
 
 # Uninstall removes only our links.
 inst --uninstall >/dev/null || rp_fail "uninstall failed"
-for f in config/rex-pane.lua bin/rex-pane bin/leaf-pane; do
+for f in config/rex-pane.lua bin/rex-pane; do
     [ -e "$RP_TMP/$f" ] || [ -L "$RP_TMP/$f" ] && rp_fail "$f left after uninstall"
 done
 [ -f "$RP_TMP/config/init.lua" ] || rp_fail "uninstall removed init.lua"
@@ -55,8 +54,17 @@ inst --uninstall --skills >/dev/null
 spaced="$RP_TMP/my bin"
 HOME=$RP_TMP/home sh "$RP_REPO/install.sh" --bin-only --prefix "$spaced" >/dev/null || rp_fail "spaced prefix failed"
 points_into_repo "$spaced/rex-pane" || rp_fail "no link in a spaced prefix"
-printf 'mine\n' >"$spaced/leaf-pane.tmp" && rm "$spaced/leaf-pane" && mv "$spaced/leaf-pane.tmp" "$spaced/leaf-pane"
+printf 'mine\n' >"$spaced/rex-pane.tmp" && rm "$spaced/rex-pane" && mv "$spaced/rex-pane.tmp" "$spaced/rex-pane"
 err=$(HOME=$RP_TMP/home sh "$RP_REPO/install.sh" --bin-only --prefix "$spaced" 2>&1) &&
     rp_fail "overwrote a file in a spaced prefix"
-printf '%s' "$err" | grep -qF "$spaced/leaf-pane" || rp_fail "spaced refusal: $err"
+printf '%s' "$err" | grep -qF "$spaced/rex-pane" || rp_fail "spaced refusal: $err"
+rm "$spaced/rex-pane"
+
+# The leaf-pane link older versions made is removed; someone else's is kept.
+ln -s "$RP_REPO/bin/leaf-pane" "$RP_TMP/bin/leaf-pane"
+inst --bin-only >/dev/null || rp_fail "install with a legacy link failed"
+[ -L "$RP_TMP/bin/leaf-pane" ] && rp_fail "legacy leaf-pane link left"
+printf 'mine\n' >"$RP_TMP/bin/leaf-pane"
+inst --bin-only >/dev/null || rp_fail "install with a foreign leaf-pane failed"
+[ "$(cat "$RP_TMP/bin/leaf-pane")" = mine ] || rp_fail "foreign leaf-pane changed"
 exit 0

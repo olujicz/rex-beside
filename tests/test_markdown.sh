@@ -1,30 +1,53 @@
 #!/bin/sh
-# Tests for show_markdown and the bin/leaf-pane wrapper. A viewer that dumps
+# Tests for show_markdown and rex-pane's Markdown mode. A viewer that dumps
 # its arguments stands in for a real one, so the tests see the exact path.
 set -u
 . "$(dirname "$0")/lib.sh"
 trap rp_session_stop EXIT
 rp_session_start
 
-lp() { REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=$RP_HARNESS "$RP_REPO/bin/leaf-pane" "$@"; }
+lp() { REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=$RP_HARNESS TMPDIR=$RP_TMP/t "$RP_REPO/bin/rex-pane" "$@"; }
+mkdir -p "$RP_TMP/t"
 dumper="sh $RP_REPO/tests/argv_dump.sh"
 mkdir -p "$RP_TMP/sub"
 cd "$RP_TMP/sub" || rp_fail "cd"
 
 # A relative path with a space that doesn't exist yet: created, passed absolute.
-lp -v "$dumper $RP_TMP/d1.json" "my notes.md" >/dev/null || rp_fail "leaf-pane failed"
+lp -v "$dumper $RP_TMP/d1.json" "my notes.md" >/dev/null || rp_fail "rex-pane FILE failed"
 [ -f "$RP_TMP/sub/my notes.md" ] || rp_fail "file was not created"
 rp_wait "[ -s '$RP_TMP/d1.json' ]" 10 || rp_fail "viewer never ran"
 [ "$(jq -r '.[0]' "$RP_TMP/d1.json")" = "$RP_TMP/sub/my notes.md" ] ||
     rp_fail "viewer got $(jq -c . "$RP_TMP/d1.json")"
 [ "$(rp_count_label markdown)" -le 1 ] || rp_fail "more than one markdown pane"
 
-# Piped Markdown goes to a temp stdin.md.
-printf '# hi\n' | lp -v "$dumper $RP_TMP/d2.json" >/dev/null || rp_fail "piped leaf-pane failed"
+# Piped Markdown goes to a stdin file for the calling pane.
+printf '# hi\n' | lp -v "$dumper $RP_TMP/d2.json" >/dev/null || rp_fail "piped rex-pane failed"
 rp_wait "[ -s '$RP_TMP/d2.json' ]" 10 || rp_fail "viewer never ran for stdin"
 piped=$(jq -r '.[0]' "$RP_TMP/d2.json")
-case $piped in */stdin.md) ;; *) rp_fail "stdin path: $piped" ;; esac
+case $piped in "$RP_TMP"/t/*/stdin-*.md) ;; *) rp_fail "stdin path: $piped" ;; esac
 [ "$(cat "$piped")" = "# hi" ] || rp_fail "stdin content: $(cat "$piped")"
+
+# Piping again reuses that file instead of leaving another behind; "-" works too.
+printf '# again\n' | lp -v "$dumper $RP_TMP/d2b.json" - >/dev/null || rp_fail "second pipe failed"
+rp_wait "[ -s '$RP_TMP/d2b.json' ]" 10 || rp_fail "viewer never ran for the second pipe"
+[ "$(jq -r '.[0]' "$RP_TMP/d2b.json")" = "$piped" ] || rp_fail "second pipe used a new file"
+[ "$(cat "$piped")" = "# again" ] || rp_fail "second pipe content: $(cat "$piped")"
+[ "$(find "$RP_TMP/t" -name 'stdin-*' | wc -l | tr -d ' ')" = 1 ] || rp_fail "stdin files piled up"
+
+# Stale stdin files are cleaned up.
+stale=$(dirname "$piped")/stdin-old.md
+: >"$stale" && touch -t 202001010000 "$stale"
+printf x | lp -v "$dumper $RP_TMP/d2c.json" >/dev/null || rp_fail "third pipe failed"
+[ -e "$stale" ] && rp_fail "stale stdin file left"
+
+# -p and -r reach the Markdown pane; -k and -w are for commands only.
+PATH="$RP_TMP/userbin:$PATH" STUB_OUT=$RP_TMP/stubpr.json REX_BLOCK=$RP_BLOCK \
+    REX_PANE_SCRIPT=$RP_REPO/tests/stub_show.lua "$RP_REPO/bin/rex-pane" -p below -r 30 a.md >/dev/null ||
+    rp_fail "stub -p -r run failed"
+[ "$(jq -c '[.place, .ratio]' "$RP_TMP/stubpr.json")" = '["below",30]' ] ||
+    rp_fail "-p/-r not sent: $(jq -c . "$RP_TMP/stubpr.json")"
+lp -k a.md >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "-k with Markdown was accepted"
+lp -w a.md >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "-w with Markdown was accepted"
 
 # The environment variable picks the viewer.
 REX_PANE_MARKDOWN_VIEWER="$dumper $RP_TMP/d3.json" lp a.md >/dev/null || rp_fail "env viewer failed"
@@ -48,7 +71,7 @@ printf '%s' "$err" | grep -q "no such directory" || rp_fail "missing directory m
 # because the Rex server's PATH may not have it.
 mkdir -p "$RP_TMP/userbin" && printf '#!/bin/sh\n' >"$RP_TMP/userbin/myviewer" && chmod +x "$RP_TMP/userbin/myviewer"
 PATH="$RP_TMP/userbin:$PATH" STUB_OUT=$RP_TMP/stub.json REX_BLOCK=$RP_BLOCK \
-    REX_PANE_SCRIPT=$RP_REPO/tests/stub_show.lua "$RP_REPO/bin/leaf-pane" -v 'myviewer --flag' a.md >/dev/null ||
+    REX_PANE_SCRIPT=$RP_REPO/tests/stub_show.lua "$RP_REPO/bin/rex-pane" -v 'myviewer --flag' a.md >/dev/null ||
     rp_fail "stub run failed"
 [ "$(jq -r .viewer "$RP_TMP/stub.json")" = '["'"$RP_TMP"'/userbin/myviewer","--flag"]' ] ||
     rp_fail "viewer not resolved by the wrapper: $(jq -r .viewer "$RP_TMP/stub.json")"
@@ -64,6 +87,6 @@ files=$(rex do -e "package.path = '$RP_REPO/lua/?.lua;' .. package.path
     rp_fail "picker files: $(printf '%s' "$files" | jq -c .files)"
 
 # Module not loaded: the same hint as rex-pane.
-err=$(REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=/nonexistent.lua "$RP_REPO/bin/leaf-pane" a.md 2>&1)
-[ "$err" = 'leaf-pane: add require("rex-pane").setup{} to your Rex init.lua' ] || rp_fail "hint: $err"
+err=$(REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=/nonexistent.lua "$RP_REPO/bin/rex-pane" a.md 2>&1)
+[ "$err" = 'rex-pane: add require("rex-pane").setup{} to your Rex init.lua' ] || rp_fail "hint: $err"
 exit 0

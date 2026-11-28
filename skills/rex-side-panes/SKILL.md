@@ -5,16 +5,15 @@ description: Show long-running output or a Markdown document in a Rex pane besid
 
 # Rex side panes
 
-`rex-pane` and `leaf-pane` open a pane next to the pane you run in. Focus
-stays with the user, and one label maps to one pane per tab: running again
+`rex-pane` opens a pane next to the pane you run in, either running a
+command or showing Markdown. Focus stays with the user, and one label maps to one pane per tab: running again
 with the same label replaces that pane instead of adding another.
 
 ## Before you start
 
 1. Run `echo "$REX_BLOCK"`. Empty means you are not in Rex: run the command
    normally and skip this skill.
-2. `command -v rex-pane leaf-pane` must find both. If either is missing, or a
-   command prints `add require("rex-pane").setup{} to your Rex init.lua`,
+2. `command -v rex-pane` must find it. If it is missing, or it prints `add require("rex-pane").setup{} to your Rex init.lua`,
    tell the user rex-pane isn't set up and run the command normally.
 
 ## Run a command beside you
@@ -25,10 +24,15 @@ rex-pane devserver -- npm run dev
 rex-pane tests -p below -r 30 -- cargo watch -x test
 rex-pane logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
 rex-pane report -k -- git log --oneline -20     # -k: keep the pane after it exits
+rex-pane tests -w -p below -- npm test          # -w: wait, print its output, pass on its exit status
 ```
 
 - `-p right|below|left|above` (default right), `-r PCT` size (default 45).
-- It prints the new pane's block ID.
+- Without `-w` it prints the new pane's block ID and returns at once.
+- Use `-w` for a one-shot command the user should watch and whose result you
+  need: a test run or a build. It waits for the command to exit, prints what
+  the pane shows, exits with the command's status and leaves the pane open.
+  Don't use it for commands that never exit, such as a dev server.
 - Pipes and shell syntax need `sh -c '…'`.
 - Pick one short label per purpose (`devserver`, `tests`, `logs`) and reuse
   it, so re-running replaces the pane.
@@ -39,15 +43,21 @@ rex-pane report -k -- git log --oneline -20     # -k: keep the pane after it exi
 ## Show Markdown beside you
 
 ```sh
-leaf-pane PLAN.md          # created if missing; write to it after opening
-some-command | leaf-pane   # piped Markdown
+rex-pane PLAN.md           # created if missing; write to it after opening
+some-command | rex-pane    # piped Markdown
+rex-pane -p below PLAN.md  # -p and -r work here too
 ```
+
+- Without `--`, rex-pane shows Markdown. The pane is always labelled
+  `markdown`, so a second file replaces the first.
 
 - The viewer belongs to the user (their config or environment). Don't pass
   `-v` or `--app` unless the user asks for a specific viewer.
 - With a live-reloading viewer (the default `leaf -w` or `glow -t`), keep
   editing the file and the pane updates. Tell the user the plan is open
-  beside them instead of pasting it into chat.
+  beside them instead of pasting it into chat. A viewer can take a moment to
+  reload: if a capture right after an edit shows the old text, capture once
+  more before deciding reload is broken.
 
 ## Read, close
 
@@ -57,9 +67,9 @@ rex block close BLOCK_ID              # close one pane by the ID rex-pane printe
 rex do close_side_panes               # close every pane rex-pane opened in this tab
 ```
 
-- rex-pane returns as soon as the pane exists, before CMD has printed
-  anything. A capture chained right after it in the same shell call usually
-  comes back empty; capture in a later call instead.
+- Without `-w`, rex-pane returns as soon as the pane exists, before CMD has
+  printed anything. A capture chained right after it in the same shell call
+  usually comes back empty; capture in a later call, or use `-w`.
 - `--unwrap` joins lines the pane soft-wrapped at its width, which side panes
   do often because they are narrow.
 

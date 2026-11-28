@@ -1,6 +1,6 @@
--- Stand-in show_markdown that records the arguments leaf-pane sends.
+-- Stand-in show_markdown that records the arguments rex-pane sends.
 rex.action{
-    name = "show_markdown", title = "Stub", args = { path = "string", viewer = "string?", app = "string?" },
+    name = "show_markdown", title = "Stub", args = { path = "string", viewer = "string?", app = "string?", ratio = "number?", place = "string?" },
     run = function(_, args)
         local f = assert(io.open(os.getenv("STUB_OUT"), "w"))
         f:write(rex.json.encode(args))

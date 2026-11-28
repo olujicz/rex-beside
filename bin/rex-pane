@@ -1,43 +1,64 @@
 #!/bin/sh
-# rex-pane: run a command in a Rex pane beside the caller's pane.
-# One pane per LABEL per tab: an existing pane with the same label is replaced.
-# Focus stays in the caller's pane.
+# rex-pane: run a command, or show Markdown, in a Rex pane beside the
+# caller's pane. Focus stays in the caller's pane. One pane per LABEL per tab:
+# an existing pane with the same label is replaced. Markdown always uses the
+# label "markdown".
 #
-# Usage: rex-pane [-r PCT] [-p right|below|left|above] [-k] LABEL -- CMD [ARGS...]
-#   -r PCT   size of the new pane in percent (default 45)
-#   -p DIR   where to place it (default right)
-#   -k       keep the pane open after CMD exits (for one-shot output)
-#   For pipes or shell syntax: rex-pane logs -- sh -c 'stern app | tspin'
-# Outside Rex, CMD runs in the current terminal.
+# Usage: rex-pane [-p DIR] [-r PCT] [-k] [-w] LABEL -- CMD [ARGS...]
+#        rex-pane [-p DIR] [-r PCT] [-v VIEWER | --app APP] FILE.md
+#        CMD | rex-pane [-p DIR] [-r PCT] [-v VIEWER | --app APP] [-]
+#   -p DIR      where the pane goes: right (default), below, left or above
+#   -r PCT      size of the pane in percent (default 45, or $REX_PANE_RATIO)
+#   -k          keep the pane open after CMD exits
+#   -w          wait for CMD to exit, print what the pane shows and exit with
+#               CMD's status; the pane stays open (implies -k)
+#   -v VIEWER   Markdown viewer, e.g. 'glow -t' or '["mdcat","{file}"]'
+#   --app APP   open the Markdown in a desktop app ("true" = default app)
+#   With -- it runs CMD; without, it shows FILE.md (created if missing) or
+#   Markdown piped on stdin. For pipes or shell syntax in CMD use sh -c '...'.
+#   REX_PANE_MARKDOWN_VIEWER / REX_PANE_MARKDOWN_APP set -v / --app.
+# Outside Rex it runs CMD, or opens the Markdown, in the current terminal.
 #
 # Needs require("rex-pane").setup{} in the Rex init.lua.
 
-usage() {
-    sed -n '6,11s/^# \{0,1\}//p' "$0"
-}
-
+usage() { sed -n '7,20s/^# \{0,1\}//p' "$0"; }
 bad_usage() { usage >&2; exit 2; }
 
-# Options may come before or after LABEL; everything after -- is the command.
-ratio=${REX_PANE_RATIO:-} place= keep= label=
-while [ $# -gt 0 ] && [ "$1" != -- ]; do
+ratio=${REX_PANE_RATIO:-} place='' keep='' wait='' label='' run=''
+viewer=${REX_PANE_MARKDOWN_VIEWER:-} app=${REX_PANE_MARKDOWN_APP:-}
+viewer_flag='' file=''
+# Options may come before or after the label or file; everything after --
+# is the command.
+while [ $# -gt 0 ]; do
     case $1 in
+        --) run=1; shift; break ;;
         -r) [ $# -ge 2 ] || bad_usage; ratio=$2; shift 2 ;;
         -r?*) ratio=${1#-r}; shift ;;
         -p) [ $# -ge 2 ] || bad_usage; place=$2; shift 2 ;;
         -p?*) place=${1#-p}; shift ;;
         -k) keep=1; shift ;;
-        -h) usage; exit 0 ;;
+        -w) wait=1 keep=1; shift ;;
+        -v) [ $# -ge 2 ] || bad_usage; viewer=$2 app='' viewer_flag=1; shift 2 ;;
+        --app) [ $# -ge 2 ] || bad_usage; app=$2 viewer='' viewer_flag=1; shift 2 ;;
+        -h | --help) usage; exit 0 ;;
+        -) [ -z "$label" ] || bad_usage; label=-; shift ;;
         -*) bad_usage ;;
         *) [ -z "$label" ] || bad_usage; label=$1; shift ;;
     esac
 done
-{ [ -n "$label" ] && [ $# -ge 2 ]; } || bad_usage
-shift
 
-if [ -z "${REX_BLOCK:-}" ] || ! command -v rex >/dev/null 2>&1; then
-    exec "$@"
+if [ -n "$run" ]; then
+    { [ -n "$label" ] && [ "$label" != - ] && [ $# -ge 1 ] && [ -z "$viewer_flag" ]; } || bad_usage
+else
+    # Markdown: the positional is the file; no file and a terminal on stdin
+    # means the user forgot something.
+    [ -z "$keep" ] || bad_usage
+    [ -n "$label" ] || [ ! -t 0 ] || bad_usage
+    file=${label:--}
+    label=''
 fi
+
+in_rex() { [ -n "${REX_BLOCK:-}" ] && command -v rex >/dev/null 2>&1; }
 
 # One argument as a JSON string. The trailing "." keeps trailing newlines.
 json_string() {
@@ -46,35 +67,143 @@ json_string() {
           out = (NR > 1 ? out "\\n" : "") $0 }
         END { sub(/\.$/, "", out); printf "\"%s\"", out }'
 }
+json_argv() { # the arguments as a JSON array of strings
+    a=''
+    for arg do a="${a:+$a,}$(json_string "$arg")"; done
+    printf '[%s]' "$a"
+}
 
-argv=
-for arg do
-    argv="${argv:+$argv,}$(json_string "$arg")"
-done
-
-set -- label="$label" argv="[$argv]" cwd="$PWD"
-[ -n "$ratio" ] && set -- "$@" ratio="$ratio"
-[ -n "$place" ] && set -- "$@" place="$place"
-[ -n "$keep" ] && set -- "$@" keep=1
-
-if [ -n "${REX_PANE_SCRIPT:-}" ]; then
-    set -- "$REX_PANE_SCRIPT" --action pane_beside "$@"
-else
-    set -- pane_beside "$@"
-fi
-
-err=$(mktemp "${TMPDIR:-/tmp}/rex-pane.XXXXXX") || exit 1
-out=$(rex do "$@" 2>"$err")
-status=$?
-if [ $status -ne 0 ]; then
-    if grep -q -e 'no action named "pane_beside"' -e 'reading script' "$err"; then
-        echo 'rex-pane: add require("rex-pane").setup{} to your Rex init.lua' >&2
-        status=1
+# Runs the Rex action $1 with key=value arguments; prints the new block ID.
+rex_action() {
+    action=$1
+    shift
+    if [ -n "${REX_PANE_SCRIPT:-}" ]; then
+        set -- "$REX_PANE_SCRIPT" --action "$action" "$@"
     else
-        sed "s/^Error: /rex-pane: /" "$err" >&2
+        set -- "$action" "$@"
+    fi
+    [ -n "$ratio" ] && set -- "$@" ratio="$ratio"
+    [ -n "$place" ] && set -- "$@" place="$place"
+    err=$(mktemp "${TMPDIR:-/tmp}/rex-pane.XXXXXX") || exit 1
+    out=$(rex do "$@" 2>"$err")
+    status=$?
+    if [ $status -ne 0 ]; then
+        if grep -q -e "no action named \"$action\"" -e 'reading script' "$err"; then
+            echo 'rex-pane: add require("rex-pane").setup{} to your Rex init.lua' >&2
+            status=1
+        else
+            sed "s/^Error: /rex-pane: /" "$err" >&2
+        fi
+        rm -f "$err"
+        exit $status
     fi
     rm -f "$err"
-    exit $status
+    printf '%s\n' "$out" | sed -n 's/.*"block_id":"\([^"]*\)".*/\1/p'
+}
+
+# ---- Run a command ----------------------------------------------------------
+
+if [ -n "$run" ]; then
+    in_rex || exec "$@"
+    if [ -z "$wait" ]; then
+        set -- label="$label" argv="$(json_argv "$@")" cwd="$PWD"
+        [ -n "$keep" ] && set -- "$@" keep=1
+        rex_action pane_beside "$@"
+        exit
+    fi
+
+    # -w: a small shell in the pane runs CMD and writes its status to a file
+    # we poll. The pane stays open so the user can still read it.
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/rex-pane.XXXXXX") || exit 1
+    trap 'rm -rf "$tmp"' EXIT
+    trap 'exit 130' INT TERM HUP
+    status_file=$tmp/status
+    wrap='f=$1; shift; "$@"; s=$?; echo "$s" >"$f.part" && mv "$f.part" "$f"; exit "$s"'
+    set -- label="$label" cwd="$PWD" keep=1 \
+        argv="$(json_argv /bin/sh -c "$wrap" rex-pane "$status_file" "$@")"
+    block=$(rex_action pane_beside "$@") || exit
+    [ -n "$block" ] || { echo "rex-pane: Rex returned no pane" >&2; exit 1; }
+    i=0
+    while [ ! -f "$status_file" ]; do
+        sleep 0.2
+        i=$((i + 1))
+        # Every two seconds, stop if the user closed the pane.
+        if [ $((i % 10)) -eq 0 ] && ! rex block inspect "$block" >/dev/null 2>&1; then
+            echo "rex-pane: the $label pane was closed before the command finished" >&2
+            exit 1
+        fi
+    done
+    # The terminal may still be drawing the last output: capture until two
+    # captures agree, for at most about a second.
+    prev=$(rex capture -b "$block" --trim --unwrap 2>/dev/null)
+    i=0
+    while [ $i -lt 5 ]; do
+        sleep 0.2
+        cur=$(rex capture -b "$block" --trim --unwrap 2>/dev/null)
+        [ "$cur" = "$prev" ] && break
+        prev=$cur
+        i=$((i + 1))
+    done
+    [ -z "$prev" ] || printf '%s\n' "$prev"
+    exit "$(cat "$status_file")"
 fi
-rm -f "$err"
-printf '%s\n' "$out" | sed -n 's/.*"block_id":"\([^"]*\)".*/\1/p'
+
+# ---- Show Markdown ----------------------------------------------------------
+
+if [ "$file" = - ]; then
+    # One stdin file per calling pane, so piping again reuses it (and a live
+    # viewer reloads) instead of leaving a new temp file behind each time.
+    # Ones untouched for a day are removed.
+    dir=${TMPDIR:-/tmp}/rex-pane-$(id -u)
+    mkdir -p -m 700 "$dir" || exit 1
+    find "$dir" -name 'stdin-*.md' -mtime +0 -exec rm -f {} + 2>/dev/null
+    name=$(printf '%s' "${REX_BLOCK:-$$}" | tr -c 'A-Za-z0-9-' '_')
+    file=$dir/stdin-$name.md
+    cat >"$file.part" && mv "$file.part" "$file" || exit 1
+else
+    dir=$(dirname -- "$file")
+    [ -d "$dir" ] || { echo "rex-pane: no such directory: $dir" >&2; exit 1; }
+    file=$(cd -- "$dir" && pwd)/$(basename -- "$file")
+fi
+
+if ! in_rex; then
+    [ -e "$file" ] || : >"$file"
+    if [ -n "$app" ]; then
+        if [ "$(uname -s)" = Darwin ]; then
+            if [ "$app" = true ]; then exec open "$file"; else exec open -a "$app" "$file"; fi
+        fi
+        exec xdg-open "$file"
+    fi
+    if [ -n "$viewer" ]; then
+        # shellcheck disable=SC2086 # the viewer is words, as with -v
+        exec $viewer "$file"
+    fi
+    for v in "leaf -w" "glow -t" "bat --paging=always -l md" less; do
+        command -v "${v%% *}" >/dev/null 2>&1 || continue
+        # shellcheck disable=SC2086
+        exec $v "$file"
+    done
+    echo "rex-pane: no Markdown viewer found" >&2
+    exit 1
+fi
+
+# The Rex server's PATH may lack the viewer (~/.cargo/bin, mise shims, ...),
+# so resolve a space-separated viewer here and send it as a JSON array with
+# an absolute path. A JSON-array viewer is sent as given.
+case $viewer in
+    "" | \[*) ;;
+    *)
+        set -f
+        # shellcheck disable=SC2086 # split the viewer into words
+        set -- $viewer
+        set +f
+        resolved=$(command -v "$1" 2>/dev/null)
+        case $resolved in /*) shift; set -- "$resolved" "$@" ;; esac
+        viewer=$(json_argv "$@")
+        ;;
+esac
+
+set -- path="$file"
+[ -n "$viewer" ] && set -- "$@" viewer="$viewer"
+[ -n "$app" ] && set -- "$@" app="$app"
+rex_action show_markdown "$@"
