@@ -369,4 +369,77 @@ eq(
     "explicit leaf untouched"
 )
 
+-- Editing: targets, which editor, and the commands that open files.
+local no = function() return false end
+eq(I.parse_target("src/app.ts:42", "/p", no), { line = 42, path = "/p/src/app.ts" }, "file:line")
+eq(
+    I.parse_target("app.ts:42:7", "/p", no),
+    { col = 7, line = 42, path = "/p/app.ts" },
+    "file:line:col"
+)
+eq(I.parse_target("/abs/x.md", "/p", no), { path = "/abs/x.md" }, "absolute, no line")
+eq(
+    I.parse_target("a:12", "/p", function(p) return p == "/p/a:12" end),
+    { path = "/p/a:12" },
+    "existing name with a colon"
+)
+eq(
+    I.parse_target("notes.md:", "/p", no),
+    { path = "/p/notes.md:" },
+    "trailing colon is part of the name"
+)
+local nvim_find = finder({ "nvim", "vi", "hx" })
+eq(
+    I.resolve_editor({ env = "hx", config = { "vi" }, visual = "nvim" }, nvim_find),
+    { argv = { "/bin/hx" }, nvim = false },
+    "env wins"
+)
+eq(
+    I.resolve_editor({ config = { "nvim", "-u", "NONE" }, visual = "vi" }, nvim_find),
+    { argv = { "/bin/nvim", "-u", "NONE" }, nvim = true },
+    "config next"
+)
+eq(
+    I.resolve_editor({ visual = "nvim", editor = "vi" }, nvim_find).nvim,
+    true,
+    "VISUAL before EDITOR"
+)
+eq(
+    I.resolve_editor({}, nvim_find),
+    { argv = { "/bin/nvim" }, nvim = true },
+    "nvim when nothing is set"
+)
+eq(
+    I.resolve_editor({}, finder({ "vi" })),
+    { argv = { "/bin/vi" }, nvim = false },
+    "vi without nvim"
+)
+eq(
+    I.nvim_start_argv({ "/bin/nvim" }, "/s/sock", { { path = "/p/a b.md", line = 3 } }),
+    { "/bin/nvim", "--listen", "/s/sock", "+3", "/p/a b.md" },
+    "start at a line"
+)
+eq(
+    I.plain_editor_argv({ "/bin/hx" }, { path = "/p/x", line = 9 }),
+    { "/bin/hx", "+9", "/p/x" },
+    "plain +line"
+)
+eq(I.plain_editor_argv({ "/bin/hx" }, { path = "/p/x" }), { "/bin/hx", "/p/x" }, "plain, no line")
+local expr = I.nvim_open_expr({ path = "/p/my notes #1.md", line = 4, col = 2 })
+eq(
+    expr:find("fnameescape", 1, true) ~= nil and expr:find("drop", 1, true) ~= nil,
+    true,
+    "drop with fnameescape"
+)
+eq(I.edit_label("/p/a/app.ts", {}), "edit:app.ts", "label")
+eq(
+    I.edit_label("/p/b/app.ts", { ["edit:app.ts"] = true }),
+    "edit:app.ts~b",
+    "label with the parent folder when taken"
+)
+c, w = config_of({ editor = { "nvim" } })
+eq({ c.editor, w }, { { "nvim" }, {} }, "editor option")
+c, w = config_of({ editor = "nvim" })
+eq({ c.editor == nil, #w }, { true, 1 }, "editor must be a list")
+
 return "ok"

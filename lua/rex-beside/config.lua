@@ -61,6 +61,12 @@ function I.check_config(opts, warn)
             else
                 warn("markdown_viewer must be a list of strings or { app = ... }; ignoring it")
             end
+        elseif k == "editor" then
+            if I.is_string_list(v) then
+                config.editor = v
+            else
+                warn("editor must be a list of strings; ignoring it")
+            end
         elseif k == "keys" then
             if type(v) ~= "table" then
                 warn("keys must be a table; ignoring it")

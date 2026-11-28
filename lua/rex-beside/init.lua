@@ -3,7 +3,16 @@
 local core = require("rex-beside.core")
 local M, I = core.M, core.I
 local truthy = core.truthy
-for _, part in ipairs({ "state", "layout", "panes", "viewer", "markdown", "palette", "config" }) do
+for _, part in ipairs({
+    "state",
+    "layout",
+    "panes",
+    "viewer",
+    "markdown",
+    "palette",
+    "config",
+    "editor",
+}) do
     require("rex-beside." .. part)
 end
 
