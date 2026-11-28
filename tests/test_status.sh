@@ -35,6 +35,11 @@ printf '%s\n' "$out" | grep -q '^failing  *error  *Exit 3 after 0s$' || rp_fail 
 [ "$(cli --status failing | wc -l | tr -d ' ')" = 1 ] || rp_fail "--status LABEL: $(cli --status failing)"
 err=$(cli --status nope 2>&1) && rp_fail "--status of a missing label succeeded"
 
+# A Markdown pane says which file it shows.
+printf '# notes\n' >"$RP_TMP/notes.md"
+REX_BESIDE_MARKDOWN_VIEWER='["sh","-c","sleep 60","viewer"]' cli "$RP_TMP/notes.md" >/dev/null || rp_fail "open markdown"
+cli --status markdown | grep -q "^markdown  *running  *Showing .*notes.md$" || rp_fail "markdown status: $(cli --status markdown)"
+
 # --tail reads a live pane, then the saved output once the pane is closed.
 rp_wait "cli --tail server | grep -q listening" 5 || rp_fail "--tail server: $(cli --tail server)"
 cli --close failing || rp_fail "close failing"

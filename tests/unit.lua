@@ -343,4 +343,15 @@ eq(
 )
 eq(layouts[4].subtitle, "Pick for this pane's size (now column)", "auto's pick")
 
+-- markdown_detail: the file a Markdown pane shows, for --status.
+eq(
+    {
+        I.markdown_detail("/home/z/proj/PLAN.md", "/home/z"),
+        I.markdown_detail("/srv/docs/a.md", "/home/z"),
+        I.markdown_detail("/tmp/rex-beside-501/stdin-block_1.md", "/home/z"),
+    },
+    { "Showing ~/proj/PLAN.md", "Showing /srv/docs/a.md", "Showing piped Markdown" },
+    "markdown detail"
+)
+
 return "ok"

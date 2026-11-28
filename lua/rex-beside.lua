@@ -520,6 +520,7 @@ function I.open_beside(ctx, opts)
         layout = layout,
         group = group,
         place = place,
+        detail = opts.detail,
     }
     st.entries[#st.entries + 1] = entry
     st.tab[block_id] = entry
@@ -657,6 +658,17 @@ local function require_local(ctx)
     end
 end
 
+-- What a Markdown pane shows, for --status: the file, with ~ for the home
+-- folder, or "piped Markdown" for text piped to the command.
+function I.markdown_detail(path, home)
+    home = home or os.getenv("HOME")
+    if path:match("/stdin%-[^/]*%.md$") then return "Showing piped Markdown" end
+    if home and home ~= "" and path:sub(1, #home + 1) == home .. "/" then
+        path = "~" .. path:sub(#home + 1)
+    end
+    return "Showing " .. path
+end
+
 -- Opens a Markdown file beside the caller (terminal viewer) or in a
 -- desktop app. args: path (absolute), viewer?, app?, ratio?, place?,
 -- search_path? (the caller's PATH, for finding the viewer)
@@ -701,6 +713,7 @@ function I.show_markdown(ctx, args)
     return {
         block_id = I.open_beside(ctx, {
             label = "markdown",
+            detail = I.markdown_detail(path),
             argv = I.viewer_argv(viewer.argv, path),
             cwd = dir,
             ratio = args.ratio,
@@ -800,14 +813,14 @@ end
 -- One pane's state: from the status its wrapper reported, else from its
 -- process (running, or the exit status of a pane kept open). Returns the
 -- state and a detail line.
-local function pane_state(ctx, block_id)
+local function pane_state(ctx, block_id, entry)
     local args = { session_id = ctx.session_id, block_id = block_id, args = {} }
     local status = rex.call(terminal .. ".program_status", args)
     for _, record in ipairs(status and status.records or {}) do
         if record.id == nil and record.state then return record.state, record.msg or "" end
     end
     local process = rex.call(terminal .. ".process", args)
-    if process and process.child then return "running", "" end
+    if process and process.child then return "running", entry and entry.detail or "" end
     if process and process.last_exit ~= nil then
         local code = type(process.last_exit) == "table" and process.last_exit.code
             or process.last_exit
@@ -832,7 +845,7 @@ function I.pane_list(ctx, label)
     end)
     local panes = {}
     for _, id in ipairs(ids) do
-        local state, detail = pane_state(ctx, id)
+        local state, detail = pane_state(ctx, id, st.tab[id])
         panes[#panes + 1] =
             { label = st.blocks[id].label or "", state = state, detail = detail, id = id }
     end

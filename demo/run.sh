@@ -25,10 +25,10 @@ done
 
 if [ -t 1 ]; then bold=$(printf '\033[1m') dim=$(printf '\033[2m') off=$(printf '\033[0m'); else bold='' dim='' off=''; fi
 n=0
-step() { n=$((n + 1)); printf '\n%s%d. %s%s\n' "$bold" "$n" "$1" "$off"; }
-say() { printf '   %s\n' "$*"; }
-shown() { printf '   %s$ %s%s\n' "$dim" "$*" "$off"; }
-indent() { sed 's/^/     | /'; }
+step() { n=$((n + 1)); printf '\n%s%2d. %s%s\n' "$bold" "$n" "$1" "$off"; }
+say() { printf '    %s\n' "$*"; }
+shown() { printf '    %s$ %s%s\n' "$dim" "$*" "$off"; }
+indent() { sed 's/^/      | /'; }
 pause() {
     case $pace in
         fast) ;;
