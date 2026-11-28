@@ -29,6 +29,21 @@ Other Rex Markdown projects such as rex-md-viewer and mddog render Markdown
 themselves. rex-pane doesn't: it runs any command in a pane, uses the viewer
 you already have, and comes with a skill for agents.
 
+## Demo
+
+From a Rex pane in a clone of this repository:
+
+```sh
+demo/run.sh           # pauses a few seconds between steps
+demo/run.sh --step    # waits for Enter before each step
+```
+
+It works like a coding agent on a small project, in panes beside you: a
+live plan, a dev server and a log tail, a test run that fails, a fix and a
+passing rerun in the same pane, a pane refused because rex-pane didn't open
+it, and a summary piped into the Markdown pane. It runs on a copy of
+`demo/project` and closes its panes when it ends; `--keep` leaves them open.
+
 ## Requirements
 
 - Rex 0.1.0-preview.25 or later. Rex is a preview, so its API may change.

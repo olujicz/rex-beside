@@ -19,5 +19,6 @@ First release.
   `rex_pane_close` and `rex_pane_info`, grouped as "Side Panes" in the
   command palette.
 - `setup{}` warns about unknown or invalid options and uses the defaults.
+- `demo/run.sh`, a guided tour of the features on a sample project.
 - The `rex-side-panes` agent skill, a Claude Code and a Codex plugin, and
   `install-skills.sh` for installing it without a marketplace.

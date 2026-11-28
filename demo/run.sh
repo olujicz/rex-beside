@@ -1,0 +1,173 @@
+#!/bin/sh
+# A guided tour of rex-pane in the panes beside you. It works the way a
+# coding agent would on a small project: a plan, a dev server, a log tail,
+# a failing test run, a fix, and a summary. It runs a copy of demo/project
+# in a temporary folder, so nothing in the repository changes.
+#
+# Usage: demo/run.sh [--step | --fast] [--keep]
+#   --step   wait for Enter before each step
+#   --fast   don't pause between steps (the tests use this)
+#   --keep   leave the demo's panes and project open at the end
+# Run it from a Rex pane. Needs python3 and curl for the dev server step.
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+rp=$repo/bin/rex-pane
+pace=auto keep=''
+for arg do
+    case $arg in
+        --step) pace=step ;;
+        --fast) pace=fast ;;
+        --keep) keep=1 ;;
+        -h | --help) sed -n '7,11s/^# \{0,1\}//p' "$0"; exit 0 ;;
+        *) sed -n '7,11s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+    esac
+done
+
+if [ -t 1 ]; then bold=$(printf '\033[1m') dim=$(printf '\033[2m') off=$(printf '\033[0m'); else bold='' dim='' off=''; fi
+n=0
+step() { n=$((n + 1)); printf '\n%s%d. %s%s\n' "$bold" "$n" "$1" "$off"; }
+say() { printf '   %s\n' "$*"; }
+shown() { printf '   %s$ %s%s\n' "$dim" "$*" "$off"; }
+indent() { sed 's/^/     | /'; }
+pause() {
+    case $pace in
+        fast) ;;
+        step) printf '   %s[Enter]%s ' "$dim" "$off"; read -r _ </dev/tty ;;
+        *) sleep "${REX_PANE_DEMO_DELAY:-3}" ;;
+    esac
+}
+tick() { # tick TEXT: check off the plan item that starts with TEXT
+    sed "s/^- \[ \] $1/- [x] $1/" PLAN.md >PLAN.md.part && mv PLAN.md.part PLAN.md
+}
+
+if [ -z "${REX_BLOCK:-}" ]; then
+    echo "demo: run this from a Rex pane" >&2
+    exit 1
+fi
+if ! "$rp" --doctor >/dev/null 2>&1 && [ -z "${REX_PANE_SCRIPT:-}" ]; then
+    echo "demo: rex-pane isn't set up; run $rp --doctor to see why" >&2
+    exit 1
+fi
+
+tmp=${TMPDIR:-/tmp}
+work=$(mktemp -d "${tmp%/}/rex-pane-demo.XXXXXX") || exit 1
+cp -R "$repo/demo/project/." "$work/" && : >"$work/app.log" || exit 1
+cd "$work" || exit 1
+git init -q && git add -A && git -c user.name=demo -c user.email=demo@example.com commit -qm "Start the demo project"
+
+cleanup() {
+    [ -n "$keep" ] && return
+    for label in tests logs devserver markdown; do "$rp" --close "$label" 2>/dev/null; done
+    cd / && rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+printf '%srex-pane demo%s: watch the panes open beside this one. Focus stays here.\n' "$bold" "$off"
+say "Project copy: $work"
+
+step "A plan beside you"
+say "Agents keep a plan open where you can see it. Edits show up live."
+shown "rex-pane -r 40 PLAN.md"
+"$rp" -r 40 PLAN.md >/dev/null || exit 1
+pause
+
+step "A dev server below"
+if command -v python3 >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
+    port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+    shown "rex-pane devserver -p below -r 35 -- python3 -m http.server $port --directory public"
+    "$rp" devserver -p below -r 35 -- python3 -m http.server "$port" --bind 127.0.0.1 --directory public >/dev/null || exit 1
+    i=0
+    until curl -fs "http://127.0.0.1:$port/" >/dev/null 2>&1; do
+        i=$((i + 1))
+        [ $i -le 50 ] || { say "the server didn't start"; exit 1; }
+        sleep 0.1
+    done
+    say "It runs in its own pane, labelled devserver; running it again would replace it."
+    tick "Start the dev server"
+else
+    say "Skipped: needs python3 and curl."
+    port=''
+fi
+pause
+
+step "Watch the app log"
+shown "rex-pane logs -p below -- tail -f app.log"
+"$rp" logs -p below -- tail -f app.log >/dev/null || exit 1
+sleep 0.5
+for path in / /about /missing; do
+    [ -z "$port" ] || curl -s -o /dev/null "http://127.0.0.1:$port$path"
+    echo "$(date +%H:%M:%S) INFO  GET $path" >>app.log
+    sleep 0.3
+done
+echo "$(date +%H:%M:%S) ERROR add() returned the wrong total" >>app.log
+tick "Watch the app log"
+say "Requests reach the server, and the log tail shows an error."
+pause
+
+step "Read a pane"
+say "An agent reads a pane's text instead of asking you to copy it:"
+shown "rex capture -b logs --trim --unwrap | grep ERROR"
+sleep 0.5
+rex capture -b logs --trim --unwrap 2>/dev/null | grep ERROR | indent
+pause
+
+step "Run the tests and wait for the result"
+say "-w waits for the command, hands back what the pane shows and its exit status."
+shown "rex-pane tests -w -p below -r 40 -- sh test.sh"
+out=$("$rp" tests -w -p below -r 40 -- sh test.sh)
+status=$?
+printf '%s\n' "$out" | indent
+say "exit status: $status"
+tick "Run the tests"
+pause
+
+step "Fix the bug and rerun in the same pane"
+say "add.sh subtracted instead of adding. After the fix, the same label replaces the pane."
+# shellcheck disable=SC2016 # editing the literal text $1 - $2
+sed 's/\$1 - \$2/$1 + $2/' add.sh >add.sh.part && mv add.sh.part add.sh
+shown "rex-pane tests -w -p below -r 40 -- sh test.sh"
+out=$("$rp" tests -w -p below -r 40 -- sh test.sh)
+status=$?
+printf '%s\n' "$out" | indent
+say "exit status: $status"
+tick "Fix the failures"
+git -c user.name=demo -c user.email=demo@example.com commit -qam "Fix add: sum instead of difference"
+pause
+
+own=$(rex block inspect "$REX_BLOCK" --json 2>/dev/null | sed -n 's/.*"label": *"\([^"]*\)".*/\1/p' | sed -n 1p)
+if [ -n "$own" ]; then
+    step "Your panes are safe"
+    say "rex-pane only replaces panes it opened. This pane is labelled \"$own\":"
+    shown "rex-pane $own -- true"
+    "$rp" "$own" -- true 2>&1 | indent
+    pause
+fi
+
+step "Pipe a summary into the Markdown pane"
+say "Piped Markdown replaces the plan in the same pane."
+shown "git log --format='- %s' | rex-pane"
+{
+    echo "# Session summary"
+    echo
+    git log --reverse --format='- %s'
+    echo
+    echo "Tests: all passing."
+} | "$rp" >/dev/null || exit 1
+pause
+
+step "Close panes by label"
+shown "rex-pane --close tests"
+"$rp" --close tests
+shown "rex-pane --close logs"
+"$rp" --close logs
+say "The dev server and the summary stay open."
+pause
+
+echo
+if [ -n "$keep" ]; then
+    say "Left open. Close them with: rex-pane --close"
+    say "Project copy: $work"
+else
+    say "Done. Closing the demo's panes."
+fi

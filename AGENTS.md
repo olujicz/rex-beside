@@ -35,5 +35,5 @@ cause of a shellcheck warning; disable one only with a comment saying why.
 New behaviour needs a test in `tests/`. Tests create their own Rex sessions
 and temp folders and must clean them up.
 
-When the CLI's behaviour changes, update `README.md` and the skill in the
-same commit.
+When the CLI's behaviour changes, update `README.md`, the skill and
+`demo/run.sh` in the same commit; `tests/test_demo.sh` runs the demo.
