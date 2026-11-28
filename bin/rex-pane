@@ -177,23 +177,8 @@ if ! in_rex; then
     exit 1
 fi
 
-# The Rex server's PATH may lack the viewer (~/.cargo/bin, mise shims, ...),
-# so resolve a space-separated viewer here and send it as a JSON array with
-# an absolute path. A JSON-array viewer is sent as given.
-case $viewer in
-    "" | \[*) ;;
-    *)
-        set -f
-        # shellcheck disable=SC2086 # split the viewer into words
-        set -- $viewer
-        set +f
-        resolved=$(command -v "$1" 2>/dev/null)
-        case $resolved in /*) shift; set -- "$resolved" "$@" ;; esac
-        viewer=$(json_argv "$@")
-        ;;
-esac
-
-set -- path="$file"
+# Lua finds the viewer on the caller's PATH, which the server may lack.
+set -- path="$file" search_path="$PATH"
 [ -n "$viewer" ] && set -- "$@" viewer="$viewer"
 [ -n "$app" ] && set -- "$@" app="$app"
 rex_action show_markdown "$@"

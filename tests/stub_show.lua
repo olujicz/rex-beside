@@ -8,6 +8,7 @@ rex.action({
         app = "string?",
         ratio = "number?",
         place = "string?",
+        search_path = "string?",
     },
     run = function(_, args)
         local f = assert(io.open(assert(os.getenv("STUB_OUT")), "w"))

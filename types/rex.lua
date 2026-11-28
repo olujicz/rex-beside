@@ -5,8 +5,18 @@
 
 ---@class RexExecResult
 ---@field ok boolean
+---@field code integer?
+---@field signal integer?
 ---@field stdout string
 ---@field stderr string
+---@field timed_out boolean?
+
+---@class RexExecOptions
+---@field cwd string?
+---@field env table<string, string|false>?
+---@field clear_env boolean?
+---@field stdin string?
+---@field timeout number?
 
 ---@class RexActionContext
 ---@field session_id string
@@ -35,10 +45,13 @@ rex = {}
 ---@return string? err
 function rex.call(method, params) end
 
----Runs a program (no shell) and waits for it.
+---Runs a program (no shell) and waits for it. Returns nil and an error only
+---when the program never ran.
 ---@param argv string[]
+---@param opts RexExecOptions?
 ---@return RexExecResult?
-function rex.exec(argv) end
+---@return string? err
+function rex.exec(argv, opts) end
 
 ---Registers an action for the palette, keys and `rex do`.
 ---@param spec RexActionSpec

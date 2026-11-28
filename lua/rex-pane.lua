@@ -211,15 +211,17 @@ end
 
 local function truthy(v) return v == true or v == "1" or v == "true" end
 
-local function exec_ok(argv)
-    local result = rex.exec(argv)
+local function exec_ok(argv, opts)
+    local result = rex.exec(argv, opts)
     return result and result.ok, result
 end
 
--- Absolute path of an installed program. The server's PATH is often short,
--- so common install directories are checked too.
-function I.find_executable(name)
-    local ok, result = exec_ok({ "/usr/bin/which", name })
+-- Absolute path of an installed program, looked up on search_path (the
+-- caller's PATH) when given. The server's own PATH is often short, so common
+-- install directories are checked too.
+function I.find_executable(name, search_path)
+    local opts = search_path and { env = { PATH = search_path } } or nil
+    local ok, result = exec_ok({ "/usr/bin/which", name }, opts)
     if ok then return (result.stdout:gsub("\n$", "")) end
     local home = os.getenv("HOME") or ""
     for _, dir in ipairs({
@@ -325,7 +327,8 @@ function I.has_local_app_client(list)
 end
 
 -- Opens a Markdown file beside the caller (terminal viewer) or in a
--- desktop app. args: path (absolute), viewer?, app?, ratio?, place?
+-- desktop app. args: path (absolute), viewer?, app?, ratio?, place?,
+-- search_path? (the caller's PATH, for finding the viewer)
 function I.show_markdown(ctx, args)
     local path = args.path
     if not path:match("^/") then error("path must be absolute: " .. path, 0) end
@@ -336,14 +339,15 @@ function I.show_markdown(ctx, args)
         if not exec_ok({ "/usr/bin/touch", path }) then error("cannot create " .. path, 0) end
     end
 
+    local function find(name) return I.find_executable(name, args.search_path) end
     local viewer = I.resolve_viewer({
         call = { viewer = args.viewer, app = args.app },
         config = (M.config or {}).markdown_viewer,
-    }, I.find_executable)
+    }, find)
     if viewer.kind == "app" then
         local uname = rex.exec({ "/usr/bin/uname", "-s" })
         local os_name = uname and uname.ok and uname.stdout:gsub("%s+$", "") or "unknown"
-        local argv = I.app_command(os_name, viewer.app, path)
+        local argv = I.app_command(os_name, viewer.app, path, find)
         if not I.has_local_app_client(call("client.list", {})) then
             error("desktop app mode needs a Rex window on this machine; use a terminal viewer", 0)
         end
@@ -498,6 +502,7 @@ function M.setup(opts, ctx)
             app = "string?",
             ratio = "number?",
             place = "string?",
+            search_path = "string?",
         },
         run = function(actx, args) return I.show_markdown(actx, args) end,
     })
