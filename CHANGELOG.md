@@ -31,9 +31,9 @@ First release.
 - `-w` waits for the command, prints what the pane shows and exits with the
   command's status.
 - `beside --close [LABEL]`, `--doctor` and `--version`.
-- Actions `beside_run`, `beside_markdown`, `beside_pick_markdown`,
-  `beside_close` and `beside_info`, grouped as "Beside" in the
-  command palette.
+- Actions `beside_run`, `beside_markdown`, `beside_status`,
+  `beside_arrange`, `beside_close` and `beside_info`, grouped as "Beside"
+  in the command palette.
 - `setup{}` warns about unknown or invalid options and uses the defaults.
 - `demo/run.sh`, a guided tour of the features on a sample project.
 - The `rex-beside` agent skill, a Claude Code and a Codex plugin, and

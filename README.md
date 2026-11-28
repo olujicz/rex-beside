@@ -245,15 +245,14 @@ whether the agent skill is installed.
 rex-beside's actions are grouped under "Beside" in the command palette. Run
 from the palette or a key, they ask for what they need:
 
-| Action                 | In the palette                                                                |
-| ---------------------- | ----------------------------------------------------------------------------- |
-| `beside_run`           | Run Command Beside…: asks for a command and runs it beside you.               |
-| `beside_markdown`      | Show Markdown Beside…: picks a Markdown file in this repository.              |
-| `beside_pick_markdown` | The same picker, for binding to a key.                                        |
-| `beside_status`        | Side Panes…: lists the side panes with their state; focus, zoom or close one. |
-| `beside_arrange`       | Arrange Side Panes…: picks a layout, marking the current one.                 |
-| `beside_close`         | Close Side Panes: closes every side pane in this tab.                         |
-| `beside_info`          | Reports the version, settings and Markdown viewer.                            |
+| Action            | In the palette                                                                |
+| ----------------- | ----------------------------------------------------------------------------- |
+| `beside_run`      | Run Command Beside…: asks for a command and runs it beside you.               |
+| `beside_markdown` | Show Markdown Beside…: picks a Markdown file in this repository.              |
+| `beside_status`   | Side Panes…: lists the side panes with their state; focus, zoom or close one. |
+| `beside_arrange`  | Arrange Side Panes…: picks a layout, marking the current one.                 |
+| `beside_close`    | Close Side Panes: closes every side pane in this tab.                         |
+| `beside_info`     | Reports the version, settings and Markdown viewer.                            |
 
 The `beside` command calls the same actions with arguments, as do
 `rex do beside_run label=tests argv='["npm","test"]'` and scripts.

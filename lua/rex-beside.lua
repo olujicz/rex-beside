@@ -1107,7 +1107,7 @@ local registered = false
 local defaults = { ratio = 45, place = "right", layout = "auto" }
 -- setup's keys option: binding name -> the action it binds.
 local key_actions = {
-    pick_markdown = "beside_pick_markdown",
+    pick_markdown = "beside_markdown",
     close_side_panes = "beside_close",
     arrange = "beside_arrange",
 }
@@ -1299,8 +1299,8 @@ function M.setup(opts, ctx)
 
     rex.action({
         name = "beside_markdown",
-        title = "Show Markdown Beside",
-        description = "Shows a Markdown file beside the calling pane, or in a desktop app.",
+        title = "Show Markdown Beside…",
+        description = "Shows a Markdown file beside the calling pane; from the palette, picks one in this repository.",
         category = category,
         keywords = keywords,
         args = {
@@ -1319,15 +1319,6 @@ function M.setup(opts, ctx)
             end
             return versioned(I.show_markdown(actx, args))
         end,
-    })
-
-    rex.action({
-        name = "beside_pick_markdown",
-        title = "Show Markdown File Beside…",
-        description = "Picks a Markdown file in this repository and shows it beside the pane.",
-        category = category,
-        keywords = keywords,
-        run = function(actx) return I.show_markdown_pick(actx) end,
     })
 
     rex.action({
