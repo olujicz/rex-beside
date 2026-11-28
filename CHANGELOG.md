@@ -16,6 +16,10 @@ First release.
   keeps its size, or `mixed` puts Markdown on the right and commands below;
   `auto` picks one from the pane's size. Panes share the space evenly,
   replacing one keeps its place, and closing one evens out the rest.
+- `rex-pane --arrange [LAYOUT]` moves open side panes into another layout
+  without restarting them, and `--layout` shows the setting, what `auto`
+  picks and the tab's layout. The skill uses them to fit the layout to the
+  agent's work, unless the user chose a layout.
 - `-w` waits for the command, prints what the pane shows and exits with the
   command's status.
 - `rex-pane --close [LABEL]`, `--doctor` and `--version`.

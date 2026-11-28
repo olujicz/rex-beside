@@ -182,8 +182,19 @@ rex-pane arranges its panes so yours keeps its size:
 A tab keeps the layout of its first side pane, so `-l`, `-p` and `-r` only
 matter for that pane: `-p left` or `-p below` gives a column or row on that
 side, and `-r` sets its size. Replacing a pane keeps it in its place, and
-closing one evens out the rest. `rex-pane --doctor` shows what `auto` picks
-for your pane.
+closing one evens out the rest.
+
+```sh
+rex-pane --layout            # the setting, what auto picks here, this tab's layout
+rex-pane --arrange mixed     # move this tab's panes into another layout
+rex-pane --arrange           # pick the layout again, e.g. after resizing the window
+```
+
+`--arrange` moves the open panes without restarting what runs in them. The
+agent skill reads `--layout`: when the setting is `auto`, an agent picks a
+layout to suit its work (`mixed` for a plan beside commands, `row` for long
+log lines) and re-arranges once when the work changes. A layout you set in
+`setup{}` or `REX_PANE_LAYOUT` is never overridden.
 
 ### Show Markdown
 
@@ -222,6 +233,7 @@ Panes" in the command palette, and you can run them with `rex do`:
 | `rex_pane_markdown`      | Shows a Markdown file beside the calling pane.                   |
 | `rex_pane_pick_markdown` | Picks a Markdown file in the current repository and shows it.    |
 | `rex_pane_close`         | Closes the panes rex-pane opened in this tab, or one by `label`. |
+| `rex_pane_arrange`       | Moves this tab's side panes into a `layout`, or re-picks it.     |
 | `rex_pane_info`          | Reports the version, settings and Markdown viewer.               |
 
 The Markdown actions run `git` and the viewer lookup where Rex runs, so from
@@ -239,6 +251,7 @@ require("rex-pane").setup{
   keys = {                   -- none are bound unless you set them
     pick_markdown = "ctrl+cmd+m",
     close_side_panes = nil,
+    arrange = nil,           -- re-pick the layout, e.g. after a resize
   },
 }
 ```

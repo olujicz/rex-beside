@@ -114,6 +114,19 @@ cli --close || rp_fail "--close all failed"
 [ "$(rp_count_label two)" = 0 ] || rp_fail "--close left two"
 cli --close -p below 2>/dev/null; [ $? -eq 2 ] || rp_fail "--close took pane options"
 
+# --layout reports the setting, its source, auto's pick and the tab's
+# layout; --arrange moves the tab's panes.
+out=$(cli --layout) || rp_fail "--layout failed: $out"
+printf '%s' "$out" | grep -q "^setting:    auto (the default)" || rp_fail "--layout setting: $out"
+printf '%s' "$out" | grep -q "^auto picks: [a-z]* for this [0-9]*x[0-9]* pane" || rp_fail "--layout auto: $out"
+printf '%s' "$out" | grep -q "^this tab:   no side panes yet" || rp_fail "--layout tab: $out"
+REX_PANE_LAYOUT=row cli --layout | grep -q "^setting:    row (from REX_PANE_LAYOUT)" || rp_fail "--layout env"
+cli -l column one -- sleep 60 >/dev/null || rp_fail "open for --arrange"
+[ "$(cli --arrange row)" = "arranged 1 side panes as row" ] || rp_fail "--arrange row"
+cli --layout | grep -q "^this tab:   row, 1 side panes" || rp_fail "--layout after arrange: $(cli --layout)"
+cli --close
+cli --arrange -p below 2>/dev/null; [ $? -eq 2 ] || rp_fail "--arrange took pane options"
+
 # --doctor reports the module and the viewer, and fails outside Rex.
 out=$(cli --doctor) || rp_fail "--doctor failed: $out"
 printf '%s' "$out" | grep -q "^ok    module .* loaded in Rex" || rp_fail "--doctor module line: $out"

@@ -14,6 +14,7 @@ Usage: rex-pane [-l LAYOUT] [-p DIR] [-r PCT] [-k] [-w] LABEL -- CMD [ARGS...]
        rex-pane [-l LAYOUT] [-p DIR] [-r PCT] [-v VIEWER | --app APP] FILE.md
        CMD | rex-pane [-l LAYOUT] [-p DIR] [-r PCT] [-v VIEWER | --app APP] [-]
        rex-pane --close [LABEL]
+       rex-pane --arrange [LAYOUT] | --layout
        rex-pane --doctor | --version | --help
   -l LAYOUT   how side panes are arranged: auto (default, or $REX_PANE_LAYOUT),
               column, row, mixed (Markdown right, commands below) or split
@@ -27,6 +28,11 @@ Usage: rex-pane [-l LAYOUT] [-p DIR] [-r PCT] [-k] [-w] LABEL -- CMD [ARGS...]
   --app APP   open the Markdown in a desktop app ("true" = default app)
   --close     close the pane labelled LABEL, or every pane rex-pane opened
               in this tab
+  --arrange   move this tab's side panes into LAYOUT without restarting them;
+              without LAYOUT, pick the configured one again for the pane's
+              current size
+  --layout    show the layout setting, what auto picks here, and what this
+              tab uses
   --doctor    check that rex-pane is set up and show what it would use
   With -- it runs CMD; without, it shows FILE.md (created if missing) or
   Markdown piped on stdin. For pipes or shell syntax in CMD use sh -c '...'.
@@ -57,7 +63,8 @@ while [ $# -gt 0 ]; do
         -w) wait=1 keep=1; shift ;;
         -v) [ $# -ge 2 ] || bad_usage; viewer=$2 app='' viewer_flag=1; shift 2 ;;
         --app) [ $# -ge 2 ] || bad_usage; app=$2 viewer='' viewer_flag=1; shift 2 ;;
-        --close | --doctor | --version) [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
+        --close | --arrange | --layout | --doctor | --version)
+            [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
         -h | --help) usage; exit 0 ;;
         -?*) bad_usage ;;
         *) [ -z "$pos" ] || bad_usage; pos=$1; shift ;;
@@ -67,7 +74,7 @@ done
 if [ -n "$mode" ]; then
     # --close takes an optional label; nothing else takes options.
     { [ -z "$run$place$keep$viewer_flag$layout_flag" ] && [ "$pos" != - ]; } || bad_usage
-    [ "$mode" = close ] || [ -z "$pos" ] || bad_usage
+    case $mode in close | arrange) ;; *) [ -z "$pos" ] || bad_usage ;; esac
     label=$pos
 elif [ -n "$run" ]; then
     { [ -n "$pos" ] && [ "$pos" != - ] && [ $# -ge 1 ] && [ -z "$viewer_flag" ]; } || bad_usage
@@ -267,6 +274,34 @@ case $mode in
         fi
         [ $problems -eq 0 ]
         exit
+        ;;
+    layout)
+        in_rex || { echo "rex-pane: not in a Rex pane" >&2; exit 1; }
+        set -- search_path="$PATH"
+        [ -z "$layout" ] || set -- "$@" layout="$layout"
+        info=$(rex_action rex_pane_info "$@") || exit
+        case $(json_field setting_source "$info") in
+            env) source="from REX_PANE_LAYOUT" ;;
+            setup) source="set in setup{}" ;;
+            *) source="the default" ;;
+        esac
+        printf 'setting:    %s (%s)\n' "$(json_field setting "$info")" "$source"
+        printf 'auto picks: %s for this %s pane\n' "$(json_field auto_pick "$info")" "$(json_field size "$info")"
+        tab=$(json_field tab_layout "$info")
+        if [ "$tab" = none ]; then
+            echo "this tab:   no side panes yet; the next one sets the layout"
+        else
+            printf 'this tab:   %s, %s side panes\n' "$tab" "$(json_number tab_panes "$info")"
+        fi
+        exit 0
+        ;;
+    arrange)
+        in_rex || exit 0
+        set --
+        [ -z "$label" ] || set -- layout="$label"
+        result=$(rex_action rex_pane_arrange "$@") || exit
+        printf 'arranged %s side panes as %s\n' "$(json_number moved "$result")" "$(json_field layout "$result")"
+        exit 0
         ;;
     close)
         in_rex || exit 0

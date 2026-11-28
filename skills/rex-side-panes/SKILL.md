@@ -35,10 +35,9 @@ rex-pane report -k -- git log --oneline -20     # -k: keep the pane after it exi
 rex-pane tests -w -- npm test                   # -w: wait, print its output, pass on its exit status
 ```
 
-- rex-pane arranges the side panes itself: by default a column beside the
-  user's pane or a row below it, picked from the pane's size, with the
-  panes sharing that space evenly. Don't pass `-p`, `-r` or `-l`; the user
-  sets the layout in their config. They only affect a tab's first pane.
+- rex-pane arranges the side panes itself, with your pane keeping its size
+  and the side panes sharing their space evenly. Choose the layout as
+  described in "Choose the layout" below; don't pass `-p` or `-r`.
 - Without `-w` it prints the new pane's block ID and returns at once.
 - Use `-w` for a one-shot command the user should watch and whose result you
   need: a test run or a build. It waits for the command to exit, prints what
@@ -50,6 +49,40 @@ rex-pane tests -w -- npm test                   # -w: wait, print its output, pa
 - rex-pane only replaces panes it opened. If it says a pane with that label
   exists that it didn't open (often your own pane, labelled `claude` or
   `codex`), pick another label; don't close the user's pane.
+
+## Choose the layout
+
+The first side pane in a tab sets its layout; later panes join it. Before
+opening that first pane, run `rex-pane --layout` and read its `setting:`
+line.
+
+- If the setting is not `auto` (the user set it in `setup{}` or with
+  `REX_PANE_LAYOUT`), use it: don't pass `-l` and don't run `--arrange`
+  unless the user asks.
+- If it is `auto`, pick from the work you're about to show, and pass `-l`
+  on the first pane only:
+
+  | Work beside you                                                   | Layout                 |
+  | ----------------------------------------------------------------- | ---------------------- |
+  | A plan or document you'll keep editing, plus commands to watch    | `-l mixed`             |
+  | Commands whose output has long lines (logs, stack traces, tables) | `-l row`               |
+  | Anything else: servers, watchers, a plan or document on its own   | no `-l` (auto decides) |
+
+  A plan beside long-line logs is `mixed`: the plan matters most. Use
+  `mixed` and `row` only when `auto picks:` says `column` or `mixed`; on a
+  narrow pane (`auto picks: row`), don't pass `-l`.
+
+  ```sh
+  rex-pane -l mixed PLAN.md                          # first pane: a plan
+  rex-pane -l row logs -- kubectl logs -f deploy/api # first pane: long lines
+  ```
+
+When the work changes kind after panes are open, for example you start a
+plan beside running commands, or a log with long lines appears, and the
+setting is `auto`, run `rex-pane --arrange LAYOUT` once with the layout the
+table gives, after opening the new pane. It moves the open panes without
+restarting them. Don't arrange again for the same work. `rex-pane --arrange` alone re-picks the layout for
+the pane's current size, which helps after the user resizes the window.
 
 ## Show Markdown beside you
 

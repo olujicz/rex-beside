@@ -11,7 +11,7 @@ out=$(REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=$RP_HARNESS TMPDIR=$RP_TMP \
     REX_PANE_MARKDOWN_VIEWER='["sh","-c","sleep 60","viewer"]' "$RP_REPO/demo/run.sh" --fast 2>&1) ||
     rp_fail "demo failed: $out"
 for want in "1. A plan beside you" "ERROR add() returned the wrong total" "tests failed" \
-    "exit status: 1" "all tests passed" "exit status: 0" "Done. Closing the demo's panes."; do
+    "exit status: 1" "all tests passed" "exit status: 0" "as mixed" "Done. Closing the demo's panes."; do
     printf '%s' "$out" | grep -qF "$want" || rp_fail "demo output lacks '$want': $out"
 done
 

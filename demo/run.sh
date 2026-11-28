@@ -159,6 +159,13 @@ shown "git log --format='- %s' | rex-pane"
 } | "$rp" >/dev/null || exit 1
 pause
 
+step "Re-arrange for the work at hand"
+say "The work is now the summary beside a running server: Markdown full height,"
+say "commands below. Panes move without restarting."
+shown "rex-pane --arrange mixed"
+"$rp" --arrange mixed | indent
+pause
+
 step "Close panes by label"
 shown "rex-pane --close tests"
 "$rp" --close tests

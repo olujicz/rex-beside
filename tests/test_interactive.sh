@@ -37,5 +37,5 @@ out=$(REX_BLOCK=$other_block rex do "$RP_HARNESS" --action rex_pane_close | jq .
 check() { rex config check "$RP_REPO/tests/fixtures/$1" 2>&1; }
 check init_keys.lua | grep -qx 'bindings: 2' || rp_fail "keys: $(check init_keys.lua | head -5)"
 check init_nokeys.lua | grep -qx 'bindings: 0' || rp_fail "no keys: $(check init_nokeys.lua | head -5)"
-check init_nokeys.lua | grep -qx 'actions: 5' || rp_fail "actions: $(check init_nokeys.lua | head -7)"
+check init_nokeys.lua | grep -qx 'actions: 6' || rp_fail "actions: $(check init_nokeys.lua | head -7)"
 exit 0

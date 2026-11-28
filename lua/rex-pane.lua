@@ -364,6 +364,15 @@ local function caller_size(ctx)
     if size then return size.columns, size.rows end
 end
 
+-- The layout an arrange (or a tab's first pane) resolves to: layout, else
+-- the configured one, with auto decided from the caller's size.
+local function resolve_layout(ctx, layout)
+    layout = layout or (M.config or {}).layout or "auto"
+    if not I.layouts[layout] then error("layout must be auto, column, row, mixed or split", 0) end
+    if layout == "auto" then layout = I.auto_layout(caller_size(ctx)) end
+    return layout
+end
+
 -- The layout for a new pane: the tab's, if it has side panes already;
 -- otherwise what was asked for (an explicit -p picks column or row), else
 -- the configured one, with auto decided from the caller's size.
@@ -373,10 +382,7 @@ local function choose_layout(ctx, st, opts)
     end
     local layout = opts.layout
     if not layout and opts.place then layout = beside[opts.place] and "column" or "row" end
-    layout = layout or (M.config or {}).layout or "auto"
-    if not I.layouts[layout] then error("layout must be auto, column, row, mixed or split", 0) end
-    if layout == "auto" then layout = I.auto_layout(caller_size(ctx)) end
-    return layout
+    return resolve_layout(ctx, layout)
 end
 
 -- Opens argv in a new pane beside the caller and returns its block ID.
@@ -648,6 +654,93 @@ function I.show_markdown(ctx, args)
     }
 end
 
+-- Moves the tab's side panes into layout (nil: the configured one, so auto
+-- is decided afresh for the caller's current size). Programs keep running:
+-- the panes are detached and placed again, spanning groups first, each
+-- group in its current order. Returns the layout and how many panes moved.
+function I.arrange(ctx, layout)
+    local config = M.config or {}
+    local st = tab_state(ctx)
+    layout = resolve_layout(ctx, layout)
+    if layout == "split" then error("arrange into column, row, mixed or auto", 0) end
+    local _, rects = window_layout(ctx)
+    local ids = {}
+    for id in pairs(st.tab) do
+        if rects[id] then ids[#ids + 1] = id end
+    end
+    if #ids == 0 then return layout, 0 end
+    table.sort(ids, function(a, b)
+        local ra, rb = rects[a], rects[b]
+        if ra[2] ~= rb[2] then return ra[2] < rb[2] end
+        return ra[1] < rb[1]
+    end)
+
+    -- Groups in placing order: ones that span the others first.
+    local groups, order = {}, {}
+    for _, id in ipairs(ids) do
+        local group, place, span = I.group_for(layout, st.blocks[id].label)
+        if not groups[group] then
+            groups[group] = { place = place, span = span, ids = {} }
+            order[#order + 1] = group
+        end
+        table.insert(groups[group].ids, id)
+        local e = st.tab[id]
+        e.layout, e.group, e.place = layout, group, place
+    end
+    table.sort(
+        order,
+        function(a, b) return (groups[a].span and 1 or 0) > (groups[b].span and 1 or 0) end
+    )
+
+    for _, id in ipairs(ids) do
+        call("session.detach_block", { session_id = ctx.session_id, block_id = id })
+    end
+    local placed = {}
+    local ok, err = pcall(function()
+        for _, name in ipairs(order) do
+            local g = groups[name]
+            for i, id in ipairs(g.ids) do
+                local params
+                if i == 1 then
+                    local split = I.split_params(g.place, config.ratio or 45)
+                    params = {
+                        anchor_block_id = ctx.block_id,
+                        direction = split.direction,
+                        side = split.side,
+                        ratio = split.ratio,
+                    }
+                else
+                    params = {
+                        anchor_block_id = g.ids[i - 1],
+                        direction = stack_direction(g.place),
+                        side = "after",
+                        ratio = 0.5,
+                    }
+                end
+                params.session_id, params.block_id = ctx.session_id, id
+                call("session.move_block", params)
+                placed[id] = true
+            end
+        end
+    end)
+    if not ok then
+        -- Never leave a pane running out of sight.
+        for _, id in ipairs(ids) do
+            if not placed[id] then
+                rex.call("session.move_block", {
+                    session_id = ctx.session_id,
+                    block_id = id,
+                    anchor_block_id = ctx.block_id,
+                })
+            end
+        end
+        error(err, 0)
+    end
+    write_state(st.entries)
+    balance(ctx, st)
+    return layout, #ids
+end
+
 -- Closes the panes rex-pane opened in the caller's window, only those
 -- labelled label when it is given, and evens out what is left. Returns the
 -- count.
@@ -747,8 +840,11 @@ local registered = false
 
 local defaults = { ratio = 45, place = "right", layout = "auto" }
 -- setup's keys option: binding name -> the action it binds.
-local key_actions =
-    { pick_markdown = "rex_pane_pick_markdown", close_side_panes = "rex_pane_close" }
+local key_actions = {
+    pick_markdown = "rex_pane_pick_markdown",
+    close_side_panes = "rex_pane_close",
+    arrange = "rex_pane_arrange",
+}
 
 local function is_viewer(v)
     if type(v) ~= "table" then return false end
@@ -782,6 +878,7 @@ function I.check_config(opts, warn)
         elseif k == "layout" then
             if I.layouts[v] then
                 config.layout = v
+                config.layout_set = true
             else
                 warn("layout must be auto, column, row, mixed or split; using " .. defaults.layout)
             end
@@ -813,9 +910,9 @@ function I.check_config(opts, warn)
 end
 
 -- What --doctor reports: the module's version, settings and chosen viewer.
-function I.info(search_path, ctx, layout)
+function I.info(search_path, ctx, args_layout)
     local config = M.config or {}
-    layout = layout or config.layout or "auto"
+    local layout = args_layout or config.layout or "auto"
     if layout == "auto" and ctx and ctx.block_id then
         local cols, rows = caller_size(ctx)
         if cols then
@@ -835,11 +932,31 @@ function I.info(search_path, ctx, layout)
     else
         viewer_text = table.concat(viewer.argv, " ")
     end
+    -- What --layout reports: the setting and who set it, what auto picks
+    -- here, and the layout this tab's side panes already use.
+    local setting = args_layout or config.layout or "auto"
+    local cols, rows, auto_pick, tab_layout, tab_panes
+    if ctx and ctx.block_id then
+        cols, rows = caller_size(ctx)
+        auto_pick = I.auto_layout(cols, rows)
+        local ok_tab, st = pcall(tab_state, ctx)
+        tab_panes = 0
+        for _, e in pairs(ok_tab and st.tab or {}) do
+            tab_panes = tab_panes + 1
+            tab_layout = tab_layout or e.layout
+        end
+    end
     return {
         version = M.version,
         place = config.place,
         ratio = config.ratio,
         layout = layout,
+        setting = setting,
+        setting_source = args_layout and "env" or (config.layout_set and "setup" or "default"),
+        auto_pick = auto_pick,
+        size = cols and (cols .. "x" .. rows) or nil,
+        tab_layout = tab_layout or "none",
+        tab_panes = tab_panes,
         viewer = viewer_text,
         state = I.state_path(),
         warnings = table.concat(M.warnings or {}, "; "),
@@ -939,6 +1056,19 @@ function M.setup(opts, ctx)
         args = { label = "string?" },
         run = function(actx, args)
             return versioned({ closed = I.close_side_panes(actx, args.label) })
+        end,
+    })
+
+    rex.action({
+        name = "rex_pane_arrange",
+        title = "Arrange Side Panes",
+        description = "Moves this tab's side panes into a layout; without one, re-picks it for the pane's size.",
+        category = category,
+        keywords = keywords .. " layout arrange column row mixed",
+        args = { layout = "string?" },
+        run = function(actx, args)
+            local layout, moved = I.arrange(actx, args.layout)
+            return versioned({ layout = layout, moved = moved })
         end,
     })
 

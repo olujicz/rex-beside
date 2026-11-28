@@ -77,6 +77,31 @@ expect a "55 0 45 100" "split"
 expect b "0 55 55 45" "split"
 reset
 
+# arrange moves open panes into another layout without restarting them,
+# and later panes join the new layout.
+open a layout=column
+open b
+ids_before=$(rp_blocks | jq -c '[.blocks[] | select(.label == "a" or .label == "b") | .block_id] | sort')
+rp_do rex_pane_run label=markdown argv='["sleep","60"]' >/dev/null || rp_fail "open markdown"
+out=$(rp_do rex_pane_arrange layout=mixed) || rp_fail "arrange mixed: $out"
+[ "$(printf '%s' "$out" | jq -c '[.layout, .moved]')" = '["mixed",3]' ] || rp_fail "arrange result: $out"
+expect markdown "55 0 45 100" "arrange mixed"
+expect a "0 55 28 45" "arrange mixed"
+expect b "28 55 28 45" "arrange mixed"
+[ "$(rp_blocks | jq -c '[.blocks[] | select(.label == "a" or .label == "b") | .block_id] | sort')" = "$ids_before" ] ||
+    rp_fail "arrange restarted panes"
+open c
+expect c "37 55 18 45" "a pane after arrange joins the new layout"
+rp_do rex_pane_arrange layout=row >/dev/null || rp_fail "arrange row"
+expect caller "0 0 100 55" "arrange row"
+# Panes keep their reading order (top to bottom, then left to right).
+expect markdown "0 55 25 45" "arrange row"
+expect a "25 55 25 45" "arrange row"
+err=$(rp_do rex_pane_arrange layout=split 2>&1) && rp_fail "arrange split succeeded"
+printf '%s' "$err" | grep -q "arrange into column, row, mixed or auto" || rp_fail "arrange split message: $err"
+reset
+[ "$(rp_do rex_pane_arrange | jq .moved)" = 0 ] || rp_fail "arrange with no panes"
+
 # A bad layout is an error.
 err=$(rp_do rex_pane_run label=x argv='["true"]' layout=grid 2>&1) && rp_fail "layout=grid succeeded"
 printf '%s' "$err" | grep -q "layout must be auto, column, row, mixed or split" || rp_fail "bad layout message: $err"
