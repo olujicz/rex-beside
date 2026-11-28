@@ -1,0 +1,11 @@
+{
+  "name": "rex-pane",
+  "owner": { "name": "olujicz" },
+  "plugins": [
+    {
+      "name": "rex-pane",
+      "source": "./",
+      "description": "Rex side panes for coding agents: rex-pane and leaf-pane."
+    }
+  ]
+}

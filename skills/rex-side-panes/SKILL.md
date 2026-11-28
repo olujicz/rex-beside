@@ -1,0 +1,69 @@
+---
+name: rex-side-panes
+description: Show long-running output or a Markdown document in a Rex pane beside your own, without taking the user's focus. Use when $REX_BLOCK is set and the user should be able to watch something while you keep working - a dev server, test watcher, log tail, build, or a plan/report you are writing - or when the user asks to show, open or preview something "beside", "next to" or "in a pane". Not for short commands whose output you read yourself.
+---
+
+# Rex side panes
+
+`rex-pane` and `leaf-pane` open a pane next to the pane you run in. Focus
+stays with the user, and one label maps to one pane per tab: running again
+with the same label replaces that pane instead of adding another.
+
+## Before you start
+
+1. Run `echo "$REX_BLOCK"`. Empty means you are not in Rex: run the command
+   normally and skip this skill.
+2. `command -v rex-pane leaf-pane` must find both. If either is missing, or a
+   command prints `add require("rex-pane").setup{} to your Rex init.lua`,
+   tell the user rex-pane isn't set up and run the command normally.
+
+## Run a command beside you
+
+```sh
+rex-pane LABEL -- CMD [ARGS...]
+rex-pane devserver -- npm run dev
+rex-pane tests -p below -r 30 -- cargo watch -x test
+rex-pane logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
+rex-pane report -k -- git log --oneline -20     # -k: keep the pane after it exits
+```
+
+- `-p right|below|left|above` (default right), `-r PCT` size (default 45).
+- It prints the new pane's block ID.
+- Pipes and shell syntax need `sh -c '…'`.
+- Pick one short label per purpose (`devserver`, `tests`, `logs`) and reuse
+  it, so re-running replaces the pane.
+- Never use a label equal to your own pane's label (for example `claude`
+  or `codex`). rex-pane won't close your pane, but you would end up with two
+  panes of that name.
+
+## Show Markdown beside you
+
+```sh
+leaf-pane PLAN.md          # created if missing; write to it after opening
+some-command | leaf-pane   # piped Markdown
+```
+
+- The viewer belongs to the user (their config or environment). Don't pass
+  `-v` or `--app` unless the user asks for a specific viewer.
+- With a live-reloading viewer (the default `leaf -w` or `glow -t`), keep
+  editing the file and the pane updates. Tell the user the plan is open
+  beside them instead of pasting it into chat.
+
+## Read, close
+
+```sh
+rex capture -b LABEL --trim    # read a side pane's screen, e.g. a stack trace
+rex block close BLOCK_ID       # close one pane by the ID rex-pane printed
+rex do close_side_panes        # close every pane rex-pane opened in this tab
+```
+
+Close panes you opened when they're no longer useful (a finished one-off
+build). Leave panes the user is likely to keep watching, such as a dev
+server, and mention them in your summary.
+
+## Don't
+
+- Don't open a pane for a command whose output only you need. Run it
+  directly and read the result.
+- Don't open several panes for the same purpose. Reuse the label.
+- Don't move focus or send keys to the user's panes.
