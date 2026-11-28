@@ -1,6 +1,6 @@
--- Stand-in show_markdown that records the arguments rex-pane sends.
+-- Stand-in rex_pane_markdown that records the arguments rex-pane sends.
 rex.action({
-    name = "show_markdown",
+    name = "rex_pane_markdown",
     title = "Stub",
     args = {
         path = "string",

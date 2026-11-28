@@ -6,15 +6,23 @@ description: Show long-running output or a Markdown document in a Rex pane besid
 # Rex side panes
 
 `rex-pane` opens a pane next to the pane you run in, either running a
-command or showing Markdown. Focus stays with the user, and one label maps to one pane per tab: running again
-with the same label replaces that pane instead of adding another.
+command or showing Markdown. Focus stays with the user, and one label maps
+to one pane per tab: running again with the same label replaces that pane
+instead of adding another.
+
+Rex's own `rex` skill and CLI cover tabs, sessions, layouts and other hosts.
+Use rex-pane when the goal is a pane beside you: it replaces by label
+instead of piling up panes, shows Markdown in the user's viewer, and with
+`-w` hands you the output and exit status in one call.
 
 ## Before you start
 
 1. Run `echo "$REX_BLOCK"`. Empty means you are not in Rex: run the command
    normally and skip this skill.
-2. `command -v rex-pane` must find it. If it is missing, or it prints `add require("rex-pane").setup{} to your Rex init.lua`,
-   tell the user rex-pane isn't set up and run the command normally.
+2. `command -v rex-pane` must find it. If it is missing, or a call fails
+   with a message about `setup{}` or the module's version, tell the user
+   rex-pane isn't set up (`rex-pane --doctor` shows what is wrong) and run
+   the command normally.
 
 ## Run a command beside you
 
@@ -36,9 +44,9 @@ rex-pane tests -w -p below -- npm test          # -w: wait, print its output, pa
 - Pipes and shell syntax need `sh -c '…'`.
 - Pick one short label per purpose (`devserver`, `tests`, `logs`) and reuse
   it, so re-running replaces the pane.
-- Never use a label equal to your own pane's label (for example `claude`
-  or `codex`). rex-pane won't close your pane, but you would end up with two
-  panes of that name.
+- rex-pane only replaces panes it opened. If it says a pane with that label
+  exists that it didn't open (often your own pane, labelled `claude` or
+  `codex`), pick another label; don't close the user's pane.
 
 ## Show Markdown beside you
 
@@ -50,7 +58,6 @@ rex-pane -p below PLAN.md  # -p and -r work here too
 
 - Without `--`, rex-pane shows Markdown. The pane is always labelled
   `markdown`, so a second file replaces the first.
-
 - The viewer belongs to the user (their config or environment). Don't pass
   `-v` or `--app` unless the user asks for a specific viewer.
 - With a live-reloading viewer (the default `leaf -w` or `glow -t`), keep
@@ -63,8 +70,8 @@ rex-pane -p below PLAN.md  # -p and -r work here too
 
 ```sh
 rex capture -b LABEL --trim --unwrap  # read a side pane's screen, e.g. a stack trace
-rex block close BLOCK_ID              # close one pane by the ID rex-pane printed
-rex do close_side_panes               # close every pane rex-pane opened in this tab
+rex-pane --close LABEL                # close that pane
+rex-pane --close                      # close every pane rex-pane opened in this tab
 ```
 
 - Without `-w`, rex-pane returns as soon as the pane exists, before CMD has

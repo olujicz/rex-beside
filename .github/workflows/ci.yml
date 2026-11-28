@@ -18,8 +18,9 @@ jobs:
       - name: Lint
         run: make lint
 
-  # The pane tests need a running Rex server, so CI runs only the installer
-  # tests. Run `make test` locally before merging.
+  # The pane tests need a running Rex server, so CI runs what doesn't: the
+  # installer and version tests, and the unit tests under LuaJIT. Run
+  # `make test` locally before merging.
   test:
     strategy:
       matrix:
@@ -27,5 +28,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - name: Installer tests
+      - name: Install LuaJIT
+        run: |
+          if command -v brew >/dev/null; then brew install luajit; else sudo apt-get install -y luajit; fi
+      - name: Offline tests
         run: make test-offline

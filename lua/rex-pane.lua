@@ -6,6 +6,9 @@ local M = {}
 local I = {}
 M._internal = I
 
+-- Keep in step with bin/rex-pane, the plugin manifests and CHANGELOG.md.
+M.version = "0.1.0"
+
 local places = {
     right = { direction = "horizontal", side = "after" },
     left = { direction = "horizontal", side = "before" },
@@ -180,16 +183,29 @@ function I.open_beside(ctx, opts)
     local split =
         I.split_params(opts.place or config.place or "right", opts.ratio or config.ratio or 45)
 
+    -- Replace only panes rex-pane opened; never close one the user labelled.
     local blocks = list_blocks(ctx.session_id)
     local window = caller_window(ctx, blocks)
+    local ours = {}
+    for _, id in ipairs(I.tracked_panes(ctx.session_id)) do
+        ours[id] = true
+    end
+    local replace = {}
     for _, block in ipairs(blocks) do
-        if
-            block.window_id == window
-            and block.label == opts.label
-            and block.block_id ~= ctx.block_id
-        then
-            rex.call("block.close", { session_id = ctx.session_id, block_id = block.block_id })
+        if block.window_id == window and block.label == opts.label then
+            if not ours[block.block_id] then
+                error(
+                    ("a pane labelled %q that rex-pane didn't open is already in this tab;"):format(
+                        opts.label
+                    ) .. " use another label",
+                    0
+                )
+            end
+            replace[#replace + 1] = block.block_id
         end
+    end
+    for _, id in ipairs(replace) do
+        rex.call("block.close", { session_id = ctx.session_id, block_id = id })
     end
 
     local options = { command = opts.argv, cwd = opts.cwd or caller_cwd(ctx) }
@@ -326,10 +342,24 @@ function I.has_local_app_client(list)
     return false
 end
 
+-- Markdown actions run programs (git, which, test) where Rex runs, so they
+-- can't serve a pane that belongs to a remote host.
+local function require_local(ctx)
+    if ctx and ctx.server then
+        error(
+            "Markdown panes aren't supported for panes on a remote host ("
+                .. tostring(ctx.server)
+                .. ") yet; run rex-pane there instead",
+            0
+        )
+    end
+end
+
 -- Opens a Markdown file beside the caller (terminal viewer) or in a
 -- desktop app. args: path (absolute), viewer?, app?, ratio?, place?,
 -- search_path? (the caller's PATH, for finding the viewer)
 function I.show_markdown(ctx, args)
+    require_local(ctx)
     local path = args.path
     if not path:match("^/") then error("path must be absolute: " .. path, 0) end
     local dir = path:match("^(.*)/[^/]*$")
@@ -374,14 +404,17 @@ function I.show_markdown(ctx, args)
     }
 end
 
--- Closes the panes rex-pane opened in the caller's window. Returns the count.
-function I.close_side_panes(ctx)
+-- Closes the panes rex-pane opened in the caller's window, only those
+-- labelled label when it is given. Returns the count.
+function I.close_side_panes(ctx, label)
     if not (ctx and ctx.block_id) then error("Run this from a Rex pane", 0) end
     local blocks = list_blocks(ctx.session_id)
     local window = caller_window(ctx, blocks)
     local in_window = {}
     for _, block in ipairs(blocks) do
-        if block.window_id == window then in_window[block.block_id] = true end
+        if block.window_id == window and (label == nil or block.label == label) then
+            in_window[block.block_id] = true
+        end
     end
     local closed = 0
     for _, id in ipairs(I.tracked_panes(ctx.session_id)) do
@@ -395,30 +428,42 @@ function I.close_side_panes(ctx)
     return closed
 end
 
--- Markdown files under the caller's Git root (or its directory), for a picker.
+local function git_md_files(root, which)
+    local listed = rex.exec({
+        "/usr/bin/git",
+        "-C",
+        root,
+        "-c",
+        "core.quotePath=false",
+        "ls-files",
+        "-z",
+        which,
+        "--exclude-standard",
+        "--",
+        "*.md",
+    })
+    local names = {}
+    for name in (listed and listed.ok and listed.stdout or ""):gmatch("[^%z]+") do
+        names[#names + 1] = name
+    end
+    return names
+end
+
+-- Markdown files under the caller's Git root (or its directory), for a
+-- picker. Returns the root, the paths relative to it, and a set of the ones
+-- Git doesn't track yet (a plan an agent just wrote).
 function I.markdown_files(cwd)
     local root = cwd
     local repo = rex.exec({ "/usr/bin/git", "-C", cwd, "rev-parse", "--show-toplevel" })
-    local files = {}
+    local files, untracked = {}, {}
     if repo and repo.ok then
         root = repo.stdout:gsub("\n$", "")
-        -- Untracked files too (a plan an agent just wrote), unquoted names.
-        local listed = rex.exec({
-            "/usr/bin/git",
-            "-C",
-            root,
-            "-c",
-            "core.quotePath=false",
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "--",
-            "*.md",
-        })
-        for name in (listed and listed.ok and listed.stdout or ""):gmatch("[^%z]+") do
+        for _, name in ipairs(git_md_files(root, "--cached")) do
             files[#files + 1] = name
+        end
+        for _, name in ipairs(git_md_files(root, "--others")) do
+            files[#files + 1] = name
+            untracked[name] = true
         end
     else
         local found =
@@ -428,18 +473,42 @@ function I.markdown_files(cwd)
         end
     end
     table.sort(files)
-    return root, files
+    return root, files, untracked
+end
+
+-- rex.ui.pick shows at most this many items.
+I.pick_limit = 2000
+
+-- Picker items for Markdown files: the name as title, its folder as
+-- subtitle, "??" for untracked files. Returns the items and a title that
+-- says when the list was cut to the picker's limit.
+function I.pick_items(root, files, untracked)
+    local items = {}
+    for i, rel in ipairs(files) do
+        if i > I.pick_limit then break end
+        local dir, name = rel:match("^(.*)/([^/]+)$")
+        items[#items + 1] = {
+            id = root .. "/" .. rel,
+            title = name or rel,
+            subtitle = dir,
+            icon = "document",
+            detail = untracked[rel] and "??" or nil,
+        }
+    end
+    local title = "Show Markdown Beside"
+    if #files > I.pick_limit then
+        title = ("%s (first %d of %d)"):format(title, I.pick_limit, #files)
+    end
+    return items, title
 end
 
 function I.show_markdown_pick(ctx)
     if not (ctx and ctx.block_id) then error("Run this from a Rex pane", 0) end
-    local root, files = I.markdown_files(caller_cwd(ctx))
+    require_local(ctx)
+    local root, files, untracked = I.markdown_files(caller_cwd(ctx))
     if #files == 0 then error("No Markdown files under " .. root, 0) end
-    local items = {}
-    for _, rel in ipairs(files) do
-        items[#items + 1] = { id = root .. "/" .. rel, title = rel, icon = "doc.text" }
-    end
-    local path, reason, detail = rex.ui.pick({ title = "Show Markdown Beside", items = items })
+    local items, title = I.pick_items(root, files, untracked)
+    local path, reason, detail = rex.ui.pick({ title = title, items = items })
     if not path then
         if reason and reason ~= "cancelled" then error(detail or reason, 0) end
         return nil
@@ -450,26 +519,123 @@ end
 local registered = false
 
 local defaults = { ratio = 45, place = "right", markdown_viewer = nil, keys = {} }
+local known_keys = { pick_markdown = true, close_side_panes = true }
+
+local function is_viewer(v)
+    if type(v) ~= "table" then return false end
+    if v.app ~= nil then return v.app == true or type(v.app) == "string" end
+    return is_string_list(v)
+end
+
+-- The configuration from setup's options. A bad or unknown option is
+-- reported through warn(message) and left at its default, so a typo never
+-- stops the rest of init.lua from loading.
+function I.check_config(opts, warn)
+    local config = { ratio = defaults.ratio, place = defaults.place, keys = {} }
+    if type(opts) ~= "table" then
+        if opts ~= nil then warn("setup takes a table of options") end
+        return config
+    end
+    for k, v in pairs(opts) do
+        if k == "ratio" then
+            if type(v) == "number" and v > 0 and v < 100 then
+                config.ratio = v
+            else
+                warn("ratio must be a number between 0 and 100; using " .. defaults.ratio)
+            end
+        elseif k == "place" then
+            if places[v] then
+                config.place = v
+            else
+                warn("place must be right, below, left or above; using " .. defaults.place)
+            end
+        elseif k == "markdown_viewer" then
+            if is_viewer(v) then
+                config.markdown_viewer = v
+            else
+                warn("markdown_viewer must be a list of strings or { app = ... }; ignoring it")
+            end
+        elseif k == "keys" then
+            if type(v) ~= "table" then
+                warn("keys must be a table; ignoring it")
+            else
+                for name, chord in pairs(v) do
+                    if not known_keys[name] then
+                        warn("unknown key binding " .. tostring(name))
+                    elseif type(chord) ~= "string" then
+                        warn("keys." .. name .. ' must be a string such as "ctrl+cmd+m"')
+                    else
+                        config.keys[name] = chord
+                    end
+                end
+            end
+        else
+            warn("unknown option " .. tostring(k))
+        end
+    end
+    return config
+end
+
+-- What --doctor reports: the module's version, settings and chosen viewer.
+function I.info(search_path)
+    local config = M.config or {}
+    local ok, viewer = pcall(
+        I.resolve_viewer,
+        { config = config.markdown_viewer },
+        function(name) return I.find_executable(name, search_path) end
+    )
+    local viewer_text
+    if not ok then
+        viewer_text = "error: " .. tostring(viewer)
+    elseif viewer.kind == "app" then
+        viewer_text = "app " .. (viewer.app == true and "(default)" or tostring(viewer.app))
+    else
+        viewer_text = table.concat(viewer.argv, " ")
+    end
+    return {
+        version = M.version,
+        place = config.place,
+        ratio = config.ratio,
+        viewer = viewer_text,
+        state = I.state_path(),
+        warnings = table.concat(M.warnings or {}, "; "),
+    }
+end
+
+local category = "Side Panes"
+local keywords = "rex-pane pane split side beside markdown"
+
+-- Adds the module's version to an action's result, so bin/rex-pane can tell
+-- when it talks to an older or newer module.
+local function versioned(result)
+    result = result or {}
+    result.version = M.version
+    return result
+end
+
+---@class RexPaneSetupContext
+---@field data_dir string? where to keep state (Amber and Rex pass it)
 
 -- Registers rex-pane's actions. Rex runs this on every config load and
 -- check, so it only registers: no file writes, no processes.
+---@param opts table?
+---@param ctx RexPaneSetupContext?
 function M.setup(opts, ctx)
-    opts = opts or {}
-    local config = {}
-    for k, v in pairs(defaults) do
-        config[k] = v
-    end
-    for k, v in pairs(opts) do
-        config[k] = v
-    end
-    M.config, M.ctx = config, ctx
+    M.warnings = {}
+    M.config = I.check_config(opts, function(message)
+        M.warnings[#M.warnings + 1] = message
+        rex.log("warn", "rex-pane: " .. message)
+    end)
+    M.ctx = ctx
     if registered then return M end
     registered = true
 
     rex.action({
-        name = "pane_beside",
+        name = "rex_pane_run",
         title = "Run Command Beside",
         description = "Runs a command in a pane beside the calling pane without taking focus.",
+        category = category,
+        keywords = keywords,
         args = {
             label = "string",
             argv = "string",
@@ -479,7 +645,7 @@ function M.setup(opts, ctx)
             cwd = "string?",
         },
         run = function(actx, args)
-            return {
+            return versioned({
                 block_id = I.open_beside(actx, {
                     label = args.label,
                     argv = I.decode_argv(args.argv),
@@ -488,14 +654,16 @@ function M.setup(opts, ctx)
                     keep = truthy(args.keep),
                     cwd = args.cwd,
                 }),
-            }
+            })
         end,
     })
 
     rex.action({
-        name = "show_markdown",
+        name = "rex_pane_markdown",
         title = "Show Markdown Beside",
         description = "Shows a Markdown file beside the calling pane, or in a desktop app.",
+        category = category,
+        keywords = keywords,
         args = {
             path = "string",
             viewer = "string?",
@@ -504,26 +672,43 @@ function M.setup(opts, ctx)
             place = "string?",
             search_path = "string?",
         },
-        run = function(actx, args) return I.show_markdown(actx, args) end,
+        run = function(actx, args) return versioned(I.show_markdown(actx, args)) end,
     })
 
     rex.action({
-        name = "show_markdown_pick",
+        name = "rex_pane_pick_markdown",
         title = "Show Markdown File Beside…",
         description = "Picks a Markdown file in this repository and shows it beside the pane.",
+        category = category,
+        keywords = keywords,
         run = function(actx) return I.show_markdown_pick(actx) end,
     })
 
     rex.action({
-        name = "close_side_panes",
+        name = "rex_pane_close",
         title = "Close Side Panes",
         description = "Closes the panes rex-pane opened in this tab.",
-        run = function(actx) return { closed = I.close_side_panes(actx) } end,
+        category = category,
+        keywords = keywords,
+        args = { label = "string?" },
+        run = function(actx, args)
+            return versioned({ closed = I.close_side_panes(actx, args.label) })
+        end,
     })
 
-    local keys = config.keys or {}
-    if keys.pick_markdown then rex.bind(keys.pick_markdown, "show_markdown_pick") end
-    if keys.close_side_panes then rex.bind(keys.close_side_panes, "close_side_panes") end
+    rex.action({
+        name = "rex_pane_info",
+        title = "rex-pane Info",
+        description = "Reports rex-pane's version, settings and Markdown viewer.",
+        category = category,
+        keywords = keywords,
+        args = { search_path = "string?" },
+        run = function(_, args) return I.info(args.search_path) end,
+    })
+
+    local keys = M.config.keys
+    if keys.pick_markdown then rex.bind(keys.pick_markdown, "rex_pane_pick_markdown") end
+    if keys.close_side_panes then rex.bind(keys.close_side_panes, "rex_pane_close") end
     return M
 end
 

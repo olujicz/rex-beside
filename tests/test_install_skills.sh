@@ -14,8 +14,6 @@ skill=rex-side-panes
 for f in .claude-plugin/plugin.json .claude-plugin/marketplace.json .codex-plugin/plugin.json .agents/plugins/marketplace.json; do
     jq -e . "$RP_REPO/$f" >/dev/null || rp_fail "$f is not valid JSON"
 done
-[ "$(jq -r .version "$RP_REPO/.claude-plugin/plugin.json")" = "$(jq -r .version "$RP_REPO/.codex-plugin/plugin.json")" ] ||
-    rp_fail "plugin versions differ"
 
 # No agent folders: refuses and says what to pass.
 err=$(inst 2>&1) && rp_fail "installed with no agent folders"

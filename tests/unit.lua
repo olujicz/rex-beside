@@ -175,4 +175,51 @@ eq(
 )
 eq(I.has_local_app_client({ clients = { { connection_state = "connected" } } }), false, "no info")
 
+-- check_config: bad or unknown options warn and keep their defaults.
+local function config_of(opts)
+    local warnings = {}
+    local config = I.check_config(opts, function(m) warnings[#warnings + 1] = m end)
+    return config, warnings
+end
+local c, w = config_of(nil)
+eq({ c, w }, { { keys = {}, place = "right", ratio = 45 }, {} }, "no options")
+c, w = config_of({ ratio = 30, place = "below", keys = { pick_markdown = "ctrl+m" } })
+eq(
+    { c, w },
+    { { keys = { pick_markdown = "ctrl+m" }, place = "below", ratio = 30 }, {} },
+    "good options"
+)
+c, w = config_of({ markdown_veiwer = { "glow" } })
+eq(w, { "unknown option markdown_veiwer" }, "typo warns")
+c, w = config_of({ place = "rigth", ratio = 150 })
+eq({ c.place, c.ratio, #w }, { "right", 45, 2 }, "bad place and ratio fall back")
+c, w = config_of({ markdown_viewer = "glow" })
+eq({ c.markdown_viewer == nil, #w }, { true, 1 }, "viewer must be a list")
+c, w = config_of({ markdown_viewer = { app = "Marked 2" } })
+eq({ c.markdown_viewer, w }, { { app = "Marked 2" }, {} }, "viewer app")
+c, w = config_of({ keys = { close_side_panes = 1, nope = "x" } })
+eq({ c.keys, #w }, { {}, 2 }, "bad keys warn")
+c, w = config_of("x")
+eq(w, { "setup takes a table of options" }, "not a table")
+
+-- pick_items: name, folder, untracked marker, and the picker's limit.
+local items, title = I.pick_items("/r", { "README.md", "docs/a/b.md" }, { ["docs/a/b.md"] = true })
+eq(title, "Show Markdown Beside", "pick title")
+eq(items, {
+    { icon = "document", id = "/r/README.md", title = "README.md" },
+    {
+        detail = "??",
+        icon = "document",
+        id = "/r/docs/a/b.md",
+        subtitle = "docs/a",
+        title = "b.md",
+    },
+}, "pick items")
+local many = {}
+for i = 1, I.pick_limit + 5 do
+    many[i] = ("f%d.md"):format(i)
+end
+items, title = I.pick_items("/r", many, {})
+eq({ #items, title }, { I.pick_limit, "Show Markdown Beside (first 2000 of 2005)" }, "pick limit")
+
 return "ok"

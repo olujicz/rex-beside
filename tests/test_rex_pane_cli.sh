@@ -81,8 +81,46 @@ err=$("$RP_REPO/bin/rex-pane" x echo 2>&1)
 printf '%s' "$err" | grep -q '^Usage: rex-pane' || rp_fail "no usage text: $err"
 
 # Module not loaded: one clear line, exit 1.
-hint='rex-pane: add require("rex-pane").setup{} to your Rex init.lua'
+hint='rex-pane: add require("rex-pane").setup{} to your Rex init.lua, or run rex config reload'
 err=$(REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=/nonexistent.lua "$RP_REPO/bin/rex-pane" x -- true 2>&1)
 [ $? -eq 1 ] || rp_fail "missing module did not exit 1"
 [ "$err" = "$hint" ] || rp_fail "missing module message: $err"
+
+# A module that lacks an argument this command sends: one clear line.
+err=$(REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=$RP_REPO/tests/stub_old.lua "$RP_REPO/bin/rex-pane" x -- true 2>&1)
+[ $? -eq 1 ] || rp_fail "old module did not exit 1"
+printf '%s' "$err" | grep -q "module loaded in Rex is older than this command" || rp_fail "old module message: $err"
+
+# A module of another version that still works: a warning, and the result.
+stub_new=$RP_TMP/stub_new.lua
+sed -e 's/keep = "string?" }/keep = "string?", cwd = "string?" }/' "$RP_REPO/tests/stub_old.lua" >"$stub_new"
+out=$(REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=$stub_new "$RP_REPO/bin/rex-pane" x -- true 2>"$RP_TMP/warn")
+[ "$out" = block:old ] || rp_fail "mismatched module result: $out"
+grep -q "warning: this command is .* but the module loaded in Rex is 0.0.1" "$RP_TMP/warn" ||
+    rp_fail "no version warning: $(cat "$RP_TMP/warn")"
+
+# --version matches the module and the manifests.
+[ "$("$RP_REPO/bin/rex-pane" --version)" = "rex-pane $(jq -r .version "$RP_REPO/.claude-plugin/plugin.json")" ] ||
+    rp_fail "--version: $("$RP_REPO/bin/rex-pane" --version)"
+
+# --close LABEL closes one pane; a label it didn't open is an error.
+cli one -- sleep 60 >/dev/null || rp_fail "open one for --close"
+cli two -- sleep 60 >/dev/null || rp_fail "open two for --close"
+cli --close one || rp_fail "--close one failed"
+[ "$(rp_count_label one)" = 0 ] && [ "$(rp_count_label two)" = 1 ] || rp_fail "--close one hit the wrong pane"
+err=$(cli --close one 2>&1) && rp_fail "--close of a closed pane succeeded"
+printf '%s' "$err" | grep -q "no pane labelled one" || rp_fail "--close message: $err"
+cli --close || rp_fail "--close all failed"
+[ "$(rp_count_label two)" = 0 ] || rp_fail "--close left two"
+cli --close -p below 2>/dev/null; [ $? -eq 2 ] || rp_fail "--close took pane options"
+
+# --doctor reports the module and the viewer, and fails outside Rex.
+out=$(cli --doctor) || rp_fail "--doctor failed: $out"
+printf '%s' "$out" | grep -q "^ok    module .* loaded in Rex" || rp_fail "--doctor module line: $out"
+printf '%s' "$out" | grep -q "^ok    Markdown viewer: " || rp_fail "--doctor viewer line: $out"
+out=$(REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=$RP_REPO/tests/fixtures/init_typo.lua "$RP_REPO/bin/rex-pane" --doctor 2>&1)
+printf '%s' "$out" | grep -q "^warn  setup{} options: .*unknown option markdown_veiwer" ||
+    rp_fail "--doctor does not show setup warnings: $out"
+out=$(env -u REX_BLOCK "$RP_REPO/bin/rex-pane" --doctor) && rp_fail "--doctor outside Rex passed"
+printf '%s' "$out" | grep -q "^FAIL  not in a Rex pane" || rp_fail "--doctor outside Rex: $out"
 exit 0

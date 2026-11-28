@@ -21,19 +21,25 @@
 ---@class RexActionContext
 ---@field session_id string
 ---@field block_id string?
----@field data_dir string?
+---@field client_id string?
+---@field origin string? key, palette, cli, api or script
+---@field server string? set when the pane belongs to a remote host
 
 ---@class RexActionSpec
 ---@field name string
 ---@field title string
 ---@field description string?
+---@field category string? palette group, default "Actions"
+---@field keywords string? extra words for palette search
 ---@field args table<string, string>?
 ---@field run fun(ctx: RexActionContext, args: table): any
 
 ---@class RexPickItem
 ---@field id string
 ---@field title string
----@field icon string?
+---@field subtitle string?
+---@field detail string?
+---@field icon string? one of Rex's icon names, such as "document"
 
 ---@class rex
 rex = {}
@@ -56,6 +62,11 @@ function rex.exec(argv, opts) end
 ---Registers an action for the palette, keys and `rex do`.
 ---@param spec RexActionSpec
 function rex.action(spec) end
+
+---Writes a log message. level is debug, info, warn or error (default info).
+---@param level string
+---@param message string?
+function rex.log(level, message) end
 
 ---Binds a key chord to an action.
 ---@param keys string

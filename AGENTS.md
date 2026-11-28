@@ -14,8 +14,13 @@ actions in `lua/rex-pane.lua` (Lua 5.1, run inside the Rex server).
 inspect`, Lua API calls) before building your own. `rex <cmd> --help` and
   `rex skill show` describe them.
 - When you use a new `rex.*` function in Lua, add its type to `types/rex.lua`.
-- Keep the version in `.claude-plugin/plugin.json` and
-  `.codex-plugin/plugin.json` the same.
+- The version lives in `bin/rex-pane`, `lua/rex-pane.lua` (`M.version`),
+  both plugin manifests and `CHANGELOG.md`; `tests/test_versions.sh` checks
+  they agree. Record user-visible changes in `CHANGELOG.md`.
+- Actions are named `rex_pane_*` and grouped in the "Side Panes" palette
+  category. `setup` must only register actions and warn about bad options;
+  it must never raise, write files or start processes.
+- Only touch panes rex-pane opened (they're recorded in the state file).
 
 ## Before you commit
 

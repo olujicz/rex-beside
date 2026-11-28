@@ -1,12 +1,22 @@
 #!/bin/sh
 # Runs rex-pane's tests: Lua unit tests, then every tests/test_*.sh.
 # Needs a running local Rex server, rex and jq.
-# --offline runs only the installer tests, which need no Rex (as in CI).
+# --offline runs what needs no Rex, as CI does: the installer and version
+# tests, and the unit tests under luajit or lua5.1 with a stand-in for rex.
 cd "$(dirname "$0")/.." || exit 1
 status=0
 
 if [ "${1:-}" = --offline ]; then
-    set -- tests/test_install.sh tests/test_install_skills.sh
+    set -- tests/test_install.sh tests/test_install_skills.sh tests/test_versions.sh
+    lua=$(command -v luajit || command -v lua5.1 || command -v lua)
+    if [ -z "$lua" ]; then
+        echo "unit: SKIP (no luajit, lua5.1 or lua)"
+    elif out=$("$lua" tests/unit_offline.lua "$PWD" 2>&1) && [ "$out" = ok ]; then
+        echo "unit (offline): ok"
+    else
+        printf 'unit (offline): FAIL\n%s\n' "$out"
+        status=1
+    fi
 else
     set -- tests/test_*.sh
     out=$(rex do tests/unit.lua 2>&1)

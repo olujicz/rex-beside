@@ -45,13 +45,14 @@ rex-pane to your plugin list:
 ```lua
 amber.setup({
   plugins = {
-    { "olujicz/rex-pane", opts = {}, build = "./install.sh --bin-only" },
+    { "olujicz/rex-pane", version = "^0.1.0", opts = {}, build = "./install.sh --bin-only" },
   },
 })
 ```
 
 Then run `amber install`. The build step links `rex-pane` into
-`~/.local/bin`.
+`~/.local/bin`. `version` follows the release tags (`vX.Y.Z`); leave it out
+to track the main branch. See [CHANGELOG.md](CHANGELOG.md).
 
 ### By hand
 
@@ -148,6 +149,9 @@ Without `-w` it prints the new pane's block ID and returns straight away.
 the run and the caller needs the result. Outside Rex the command runs in the
 current terminal.
 
+rex-pane only replaces panes it opened. If a pane you labelled yourself has
+the same label, it refuses and asks for another label.
+
 ### Show Markdown
 
 ```sh
@@ -161,17 +165,35 @@ There's one Markdown pane per tab, labelled `markdown`. A second file
 replaces the first. Piped Markdown goes to one temporary file per pane, so
 piping again updates the same pane, and files left for a day are removed.
 
+### Close, check
+
+```sh
+rex-pane --close tests        # close the pane labelled tests
+rex-pane --close              # close every pane rex-pane opened in this tab
+rex-pane --doctor             # check the setup and show what it would use
+rex-pane --version
+```
+
+`--doctor` checks that you are in a Rex pane, that the module is loaded and
+matches the command's version, which Markdown viewer it would use, and
+whether the agent skill is installed.
+
 ### Actions
 
-rex-pane calls actions the module registers, which you can also run from
-the command palette or with `rex do`:
+rex-pane calls actions the module registers. They're grouped under "Side
+Panes" in the command palette, and you can run them with `rex do`:
 
-| Action               | What it does                                                  |
-| -------------------- | ------------------------------------------------------------- |
-| `pane_beside`        | Runs a command beside the calling pane.                       |
-| `show_markdown`      | Shows a Markdown file beside the calling pane.                |
-| `show_markdown_pick` | Picks a Markdown file in the current repository and shows it. |
-| `close_side_panes`   | Closes the panes rex-pane opened in this tab.                 |
+| Action                   | What it does                                                     |
+| ------------------------ | ---------------------------------------------------------------- |
+| `rex_pane_run`           | Runs a command beside the calling pane.                          |
+| `rex_pane_markdown`      | Shows a Markdown file beside the calling pane.                   |
+| `rex_pane_pick_markdown` | Picks a Markdown file in the current repository and shows it.    |
+| `rex_pane_close`         | Closes the panes rex-pane opened in this tab, or one by `label`. |
+| `rex_pane_info`          | Reports the version, settings and Markdown viewer.               |
+
+The Markdown actions run `git` and the viewer lookup where Rex runs, so from
+the palette they don't work yet in a pane on a remote host. Run `rex-pane`
+on that host instead.
 
 ## Configuration
 
@@ -187,7 +209,9 @@ require("rex-pane").setup{
 }
 ```
 
-With Amber, put the same table in `opts`.
+With Amber, put the same table in `opts`. An unknown or invalid option is
+logged as a warning and the default is used, so a typo never stops the rest
+of `init.lua` from loading.
 
 ## Markdown viewers
 

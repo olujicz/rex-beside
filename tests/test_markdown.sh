@@ -84,7 +84,7 @@ PATH="$RP_TMP/userbin:$PATH" STUB_OUT=$RP_TMP/stub.json REX_BLOCK=$RP_BLOCK \
 
 # Lua finds the viewer on search_path even when its own PATH lacks it, and
 # runs it by absolute path.
-REX_BLOCK=$RP_BLOCK rex do "$RP_HARNESS" --action show_markdown path="$RP_TMP/sub/a.md" \
+REX_BLOCK=$RP_BLOCK rex do "$RP_HARNESS" --action rex_pane_markdown path="$RP_TMP/sub/a.md" \
     viewer='myviewer --flag' search_path="$RP_TMP/userbin:/usr/bin:/bin" >/dev/null ||
     rp_fail "show_markdown with search_path failed"
 rp_wait "[ -s '$RP_TMP/myviewer.out' ]" 10 || rp_fail "viewer from search_path never ran"
@@ -103,5 +103,5 @@ files=$(rex do -e "package.path = '$RP_REPO/lua/?.lua;' .. package.path
 
 # Module not loaded: the same hint as rex-pane.
 err=$(REX_BLOCK=$RP_BLOCK REX_PANE_SCRIPT=/nonexistent.lua "$RP_REPO/bin/rex-pane" a.md 2>&1)
-[ "$err" = 'rex-pane: add require("rex-pane").setup{} to your Rex init.lua' ] || rp_fail "hint: $err"
+[ "$err" = 'rex-pane: add require("rex-pane").setup{} to your Rex init.lua, or run rex config reload' ] || rp_fail "hint: $err"
 exit 0
