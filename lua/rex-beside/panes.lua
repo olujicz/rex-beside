@@ -45,6 +45,15 @@ function I.open_beside(ctx, opts)
                     0
                 )
             end
+            -- An editor may hold unsaved changes: never replace it.
+            if st.tab[block.block_id].editor then
+                error(
+                    ("the %s pane is an editor, which rex-beside never replaces; use another label"):format(
+                        opts.label
+                    ),
+                    0
+                )
+            end
             replace[#replace + 1] = block.block_id
         end
     end
@@ -183,7 +192,14 @@ function I.close_side_panes(ctx, label)
         if label == nil and not entry.editor or label ~= nil and st.blocks[id].label == label then
             if label and entry.editor == "nvim" then
                 local modified = I.nvim_modified(entry.socket, entry.nvim)
-                if modified and modified[1] then
+                if not modified then
+                    error(
+                        "the editor isn't answering, so rex-beside can't check it for unsaved changes;"
+                            .. " save and quit in it, or close its pane yourself",
+                        0
+                    )
+                end
+                if modified[1] then
                     error(
                         "the editor has unsaved changes in: "
                             .. table.concat(modified, ", ")

@@ -20,8 +20,9 @@ First release.
   you, at the line, and moves focus there (`--no-focus` keeps it). Neovim
   is shared: later files open in the same editor over its socket, keeping
   unsaved changes. Other editors get one pane per file. A bare `--close`
-  leaves editors open, and closing Neovim refuses while it has unsaved
-  changes.
+  leaves editors open, closing Neovim refuses while it has unsaved
+  changes, and an editor pane is never replaced, even when Neovim is busy
+  and doesn't answer.
 - `beside --arrange [LAYOUT]` moves open side panes into another layout
   without restarting them, and `--layout` shows the setting, what `auto`
   picks and the tab's layout. The skill uses them to fit the layout to the
