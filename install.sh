@@ -6,8 +6,8 @@
 #   --prefix DIR      where rex-pane and leaf-pane go (default ~/.local/bin)
 #   --config-dir DIR  where rex-pane.lua goes (default: the folder of your init.lua)
 #   --bin-only        link only the commands (for Amber's build step)
-#   --skills          also link the agent skill into ~/.claude/skills and
-#                     ~/.codex/skills, where those folders exist
+#   --skills          also link the agent skills for Claude Code and Codex
+#                     (runs install-skills.sh; see its --help)
 #   --uninstall       remove the links this checkout made
 set -u
 
@@ -36,11 +36,6 @@ links() {
     printf '%s\t%s\n' "$repo/bin/rex-pane" "$prefix/rex-pane"
     printf '%s\t%s\n' "$repo/bin/leaf-pane" "$prefix/leaf-pane"
     [ -n "$bin_only" ] || printf '%s\t%s\n' "$repo/lua/rex-pane.lua" "$config_dir/rex-pane.lua"
-    if [ -n "$skills" ]; then
-        for d in "$HOME/.claude/skills" "$HOME/.codex/skills"; do
-            [ -d "$d" ] && printf '%s\t%s\n' "$repo/skills/rex-side-panes" "$d/rex-side-panes"
-        done
-    fi
     return 0
 }
 
@@ -51,6 +46,7 @@ if [ -n "$uninstall" ]; then
     links | while IFS="$tab" read -r src dst; do
         if ours "$dst"; then rm "$dst" && echo "removed $dst"; fi
     done
+    [ -z "$skills" ] || sh "$repo/install-skills.sh" --uninstall
     exit 0
 fi
 
@@ -63,6 +59,9 @@ done)
 if [ -n "$blocked" ]; then
     printf '%s\n' "$blocked" >&2
     exit 1
+fi
+if [ -n "$skills" ]; then
+    sh "$repo/install-skills.sh" || exit 1
 fi
 
 links | while IFS="$tab" read -r src dst; do

@@ -80,13 +80,47 @@ Claude Code:
 /plugin install rex-pane@rex-pane
 ```
 
-Any agent that reads Agent Skills, including Codex:
+Codex:
 
 ```sh
-npx skills add olujicz/rex-pane --skill rex-side-panes
+codex plugin marketplace add olujicz/rex-pane
+codex plugin add rex-pane@rex-pane
 ```
 
-Or link it from a clone with `install.sh --skills`.
+Start a new session afterwards so the agent loads the skill.
+
+#### Without a marketplace
+
+If plugin marketplaces are blocked where you work, `install-skills.sh` puts
+the skill straight into the agents' skill folders: `~/.claude/skills` for
+Claude Code and `~/.agents/skills` for Codex. By default it installs for
+each agent whose folder (`~/.claude`, `~/.codex`) exists.
+
+From a clone it links the skill, so `git pull` updates it:
+
+```sh
+~/.local/share/rex-pane/install-skills.sh
+```
+
+Without a clone it downloads the repository and copies the skill:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/olujicz/rex-pane/main/install-skills.sh | sh
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--agent claude\|codex\|all` | Install for these agents only, creating their folder if needed. |
+| `--dir DIR` | Install into DIR instead, such as a project's `.agents/skills` or `.claude/skills`. |
+| `--copy` | Copy instead of linking. |
+| `--ref REF` | Branch or tag to download. Default `main`. |
+| `--uninstall` | Remove the skill. It only removes what it installed. |
+
+Set `REX_PANE_TARBALL` to a `.tar.gz` URL or file to download from a
+mirror. `install.sh --skills` runs `install-skills.sh` for you.
+
+Any other agent that reads Agent Skills can use
+`npx skills add olujicz/rex-pane --skill rex-side-panes`.
 
 ## Usage
 

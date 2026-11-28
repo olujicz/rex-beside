@@ -1,0 +1,18 @@
+{
+  "name": "rex-pane",
+  "version": "0.1.0",
+  "description": "Teaches coding agents to show dev servers, logs and Markdown plans in a Rex pane beside them, without taking focus.",
+  "author": { "name": "olujicz" },
+  "homepage": "https://github.com/olujicz/rex-pane",
+  "repository": "https://github.com/olujicz/rex-pane",
+  "license": "MIT",
+  "keywords": ["rex", "terminal", "panes", "markdown"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Rex side panes",
+    "shortDescription": "Show dev servers, logs and plans in a Rex pane beside you",
+    "developerName": "olujicz",
+    "category": "Coding",
+    "websiteURL": "https://github.com/olujicz/rex-pane"
+  }
+}
