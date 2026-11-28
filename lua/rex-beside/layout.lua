@@ -22,9 +22,14 @@ local beside = { right = true, left = true }
 -- relative to the caller, and whether it spans the caller's other side
 -- panes too (mixed's Markdown column runs the full height). place is the
 -- -p the caller asked for, if any.
+-- Panes you read or edit, not commands: Markdown and editors.
+function I.is_document_label(label)
+    return label == "markdown" or label == "editor" or (label or ""):sub(1, 5) == "edit:"
+end
+
 function I.group_for(layout, label, place)
     if layout == "mixed" then
-        if label == "markdown" then return "docs", "right", true end
+        if I.is_document_label(label) then return "docs", "right", true end
         return "commands", "below"
     elseif layout == "row" then
         return "side", (place and not beside[place]) and place or "below"

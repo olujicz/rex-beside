@@ -3,6 +3,7 @@
 -- get one pane per file.
 local core = require("rex-beside.core")
 local M, I = core.M, core.I
+local call, exec_ok = core.call, core.exec_ok
 
 -- A target as typed: FILE, FILE:LINE or FILE:LINE:COL, relative to cwd.
 -- A name that exists as given wins over reading a line from it.
@@ -96,6 +97,111 @@ function I.edit_label(path, taken)
         n = n + 1
     end
     return candidate
+end
+
+-- ---- Opening files --------------------------------------------------------
+
+local function file_exists(path)
+    local file = io.open(path, "r")
+    if file then file:close() end
+    return file ~= nil
+end
+
+-- Sends a --remote-expr to the Neovim on socket. Returns ok and its output.
+function I.nvim_expr(nvim, socket, expr)
+    local ok, result = exec_ok({ nvim, "--server", socket, "--remote-expr", expr }, { timeout = 2 })
+    return ok, ok and (result.stdout:gsub("\n$", "")) or nil
+end
+
+local function answers(nvim, socket) return (I.nvim_expr(nvim, socket, "1")) end
+
+-- Opens targets in the running Neovim, last first, so the first ends up
+-- current, each at its line.
+local function nvim_open_all(nvim, socket, targets)
+    for i = #targets, 1, -1 do
+        local ok = I.nvim_expr(nvim, socket, I.nvim_open_expr(targets[i]))
+        if not ok then error("Neovim didn't open " .. targets[i].path, 0) end
+    end
+end
+
+-- A new socket path in rex-beside's state folder, or the temp folder when
+-- that path would be too long for a socket (about 100 bytes).
+local function new_socket()
+    local dir = I.state_path():gsub("/[^/]+$", "")
+    local name = ("nvim-%d-%d.sock"):format(os.time(), math.random(100000, 999999))
+    if #dir + #name > 100 then dir = (os.getenv("TMPDIR") or "/tmp"):gsub("/$", "") end
+    rex.exec({ "/bin/mkdir", "-p", dir })
+    return dir .. "/" .. name
+end
+
+local function focus_block(ctx, block_id)
+    call("session.focus_block", { session_id = ctx.session_id, block_id = block_id })
+end
+
+local function short_name(path) return path:match("[^/]+$") or path end
+
+-- Opens files in the tab's shared Neovim, starting it beside the caller
+-- when there is none (or it no longer answers).
+local function edit_nvim(ctx, editor, targets, focus)
+    local nvim = editor.argv[1]
+    local st = I.tab_state(ctx)
+    for id, entry in pairs(st.tab) do
+        if entry.editor == "nvim" and entry.socket and answers(nvim, entry.socket) then
+            nvim_open_all(nvim, entry.socket, targets)
+            if focus then focus_block(ctx, id) end
+            return { id }
+        end
+    end
+    for _, entry in pairs(st.tab) do
+        if entry.editor == "nvim" and entry.socket then os.remove(entry.socket) end
+    end
+    local socket = new_socket()
+    os.remove(socket)
+    local block_id = I.open_beside(ctx, {
+        label = "editor",
+        argv = I.nvim_start_argv(editor.argv, socket, { targets[1] }),
+        wrap = false,
+        focus = focus,
+        detail = "Editing " .. short_name(targets[1].path),
+        fields = { editor = "nvim", socket = socket },
+    })
+    if #targets > 1 then
+        local started = false
+        for _ = 1, 30 do
+            if answers(nvim, socket) then
+                started = true
+                break
+            end
+            rex.exec({ "/bin/sleep", "0.1" })
+        end
+        if not started then error("Neovim started but doesn't answer on " .. socket, 0) end
+        nvim_open_all(nvim, socket, targets)
+    end
+    return { block_id }
+end
+
+-- Opens targets (as typed) in the user's editor beside the caller.
+-- args: targets (list), cwd, search_path?, focus (boolean), and the
+-- caller's REX_BESIDE_EDITOR, VISUAL and EDITOR as beside_editor, visual,
+-- editor. Returns { block_ids, editor = "nvim" | "plain" }.
+function I.edit(ctx, args)
+    I.require_local(ctx)
+    if not args.targets or not args.targets[1] then error("name a file to edit", 0) end
+    local cwd = args.cwd or I.caller_cwd(ctx)
+    local targets = {}
+    for i, spec in ipairs(args.targets) do
+        targets[i] = I.parse_target(spec, cwd, file_exists)
+    end
+    local editor = I.resolve_editor({
+        env = args.beside_editor,
+        config = (M.config or {}).editor,
+        visual = args.visual,
+        editor = args.editor,
+    }, function(name) return I.find_executable(name, args.search_path) end)
+    if editor.nvim then
+        return { block_ids = edit_nvim(ctx, editor, targets, args.focus), editor = "nvim" }
+    end
+    error("only Neovim is supported yet", 0)
 end
 
 return M

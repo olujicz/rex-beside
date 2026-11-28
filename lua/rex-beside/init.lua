@@ -86,6 +86,33 @@ local actions = {
         end,
     },
     {
+        name = "beside_edit",
+        title = "Edit File Beside",
+        description = "Opens files in your editor beside the calling pane, at a line; Neovim is shared, so unsaved changes stay.",
+        keywords = "edit editor neovim file",
+        args = {
+            targets = "string",
+            cwd = "string?",
+            search_path = "string?",
+            focus = "string?",
+            beside_editor = "string?",
+            visual = "string?",
+            editor = "string?",
+        },
+        run = function(actx, args)
+            local result = I.edit(actx, {
+                targets = I.decode_argv(args.targets),
+                cwd = args.cwd,
+                search_path = args.search_path,
+                focus = args.focus ~= "0",
+                beside_editor = args.beside_editor,
+                visual = args.visual,
+                editor = args.editor,
+            })
+            return I.versioned(result)
+        end,
+    },
+    {
         name = "beside_close",
         title = "Close Side Panes",
         description = "Closes the panes rex-beside opened in this tab.",

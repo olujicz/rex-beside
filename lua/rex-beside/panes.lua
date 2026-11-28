@@ -22,7 +22,8 @@ end
 
 -- Opens argv in a new pane beside the caller and returns its block ID.
 -- opts: label, argv (list), ratio?, place?, layout?, keep? (boolean),
--- wrap? (report status), cwd?
+-- wrap? (report status), cwd?, focus? (move focus to it), fields? (merged
+-- into its state entry)
 function I.open_beside(ctx, opts)
     local config = M.config or {}
     if opts.place and not places[opts.place] then
@@ -89,7 +90,7 @@ function I.open_beside(ctx, opts)
         direction = split.direction,
         side = split.side,
         ratio = split.ratio,
-        focus = false,
+        focus = opts.focus == true,
         layout = rex.layout.block({ flavor = shell_flavor, label = opts.label, options = options }),
     })
     local block_id = created.block_ids and created.block_ids[1]
@@ -104,6 +105,9 @@ function I.open_beside(ctx, opts)
         place = place,
         detail = opts.detail,
     }
+    for k, v in pairs(opts.fields or {}) do
+        entry[k] = v
+    end
     st.entries[#st.entries + 1] = entry
     st.tab[block_id] = entry
     I.write_state(st.entries)

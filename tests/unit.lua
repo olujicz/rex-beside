@@ -442,4 +442,7 @@ eq({ c.editor, w }, { { "nvim" }, {} }, "editor option")
 c, w = config_of({ editor = "nvim" })
 eq({ c.editor == nil, #w }, { true, 1 }, "editor must be a list")
 
+eq({ I.group_for("mixed", "editor") }, { "docs", "right", true }, "editor joins docs")
+eq({ I.group_for("mixed", "edit:x") }, { "docs", "right", true }, "per-file editor joins docs")
+
 return "ok"
