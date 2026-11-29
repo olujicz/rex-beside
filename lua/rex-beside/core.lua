@@ -83,12 +83,16 @@ function I.caller_window(ctx, blocks)
     end
 end
 
+-- A terminal block method (process, size, program_status); nil on failure.
+function I.terminal_call(method, session_id, block_id)
+    return rex.call(
+        terminal .. "." .. method,
+        { session_id = session_id, block_id = block_id, args = {} }
+    )
+end
+
 function I.caller_cwd(ctx)
-    local process = rex.call(terminal .. ".process", {
-        session_id = ctx.session_id,
-        block_id = ctx.block_id,
-        args = {},
-    })
+    local process = I.terminal_call("process", ctx.session_id, ctx.block_id)
     local cwd = process and process.foreground and process.foreground.cwd
     return cwd or os.getenv("HOME")
 end
@@ -97,14 +101,51 @@ function I.require_pane(ctx)
     if not (ctx and ctx.block_id) then error("Run this from a Rex pane", 0) end
 end
 
+-- Markdown and editor actions run programs (git, which, test) where Rex
+-- runs, so they can't serve a pane that belongs to a remote host.
+function I.require_local(ctx)
+    if ctx and ctx.server then
+        error(
+            "rex-beside can't open this for a pane on a remote host ("
+                .. tostring(ctx.server)
+                .. ") yet; run beside there instead",
+            0
+        )
+    end
+end
+
 -- The caller's size in cells, or nil.
 function I.caller_size(ctx)
-    local size = rex.call(terminal .. ".size", {
-        session_id = ctx.session_id,
-        block_id = ctx.block_id,
-        args = {},
-    })
+    local size = I.terminal_call("size", ctx.session_id, ctx.block_id)
     if size then return size.columns, size.rows, size.cell_width_px, size.cell_height_px end
+end
+
+-- The state and message a pane's program last reported, or nil.
+function I.program_state(session_id, block_id)
+    local status = I.terminal_call("program_status", session_id, block_id)
+    for _, record in ipairs(status and status.records or {}) do
+        if record.id == nil and record.state then return record.state, record.msg or "" end
+    end
+end
+
+function I.focus_block(ctx, block_id)
+    call("session.focus_block", { session_id = ctx.session_id, block_id = block_id })
+end
+
+function I.file_exists(path)
+    local file = io.open(path, "r")
+    if not file then return false end
+    file:close()
+    return true
+end
+
+-- path with ~ for the home folder (HOME unless home is given).
+function I.home_short(path, home)
+    home = home or os.getenv("HOME")
+    if home and home ~= "" and (path == home or path:sub(1, #home + 1) == home .. "/") then
+        return "~" .. path:sub(#home + 1)
+    end
+    return path
 end
 
 local function truthy(v) return v == true or v == "1" or v == "true" end

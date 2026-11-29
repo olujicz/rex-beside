@@ -11,7 +11,7 @@
 # Run it from a Rex pane. Needs python3 and curl for the dev server step.
 # REX_BESIDE_DEMO_DELAY sets the pause between steps in seconds (default 3).
 
-repo=$(cd "$(dirname "$0")/.." && pwd)
+repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 rp=$repo/bin/beside
 pace=auto keep=''
 for arg do

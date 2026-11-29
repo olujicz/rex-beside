@@ -95,9 +95,10 @@ set_place() { # set_place -p PLACE ...
 # else made, others can write to, or a link would let them read or redirect
 # what is kept here.
 user_dir() {
-    d=${TMPDIR:-/tmp}/rex-beside-$(id -u)
+    ud_uid=$(id -u)
+    d=${TMPDIR:-/tmp}/rex-beside-$ud_uid
     mkdir -m 700 "$d" 2>/dev/null || [ -d "$d" ] || return 1
-    if [ -L "$d" ] || [ -z "$(find "$d" -prune -user "$(id -u)" ! -perm -020 ! -perm -002 2>/dev/null)" ]; then
+    if [ -L "$d" ] || [ -z "$(find "$d" -prune -user "$ud_uid" ! -perm -020 ! -perm -002 2>/dev/null)" ]; then
         echo "beside: $d isn't yours; remove it or set TMPDIR" >&2
         return 1
     fi
@@ -169,13 +170,38 @@ start_job() {
     fi
 }
 
-# job_cleanup: removes job folders whose status is over a day old.
+# job_cleanup DIR: removes the job folders in DIR whose status is over a
+# day old.
 job_cleanup() {
-    jc_dir=$(user_dir) || return 1
-    for j in "$jc_dir"/job-*; do
-        [ -d "$j" ] || continue
-        [ -z "$(find "$j/status" -mtime +0 2>/dev/null)" ] || rm -rf "$j"
+    find "$1" -path "$1/job-*/status" -mtime +0 2>/dev/null | while IFS= read -r jc_status; do
+        rm -rf "${jc_status%/status}"
     done
+}
+
+# new_job LABEL: checks LABEL is free and sets job to a new job folder.
+new_job() {
+    rex_action beside_job_check label="$1" >/dev/null || exit
+    nj_base=$(user_dir) || exit 1
+    job_cleanup "$nj_base"
+    job=$(mktemp -d "$nj_base/job-XXXXXX") || exit 1
+}
+
+# follow_or_wait CODE: without -w, prints the job pane's block ID and exits
+# CODE; with -w, waits for the job and exits with its result.
+follow_or_wait() {
+    if [ -z "$wait" ]; then
+        printf '%s\n' "$block"
+        exit "$1"
+    fi
+    wait_status "$job"
+    job_result "$job"
+}
+
+need_rex() { in_rex || { echo "beside: not in a Rex pane" >&2; exit 1; }; }
+
+no_pane() {
+    echo "beside: no pane labelled $1 that rex-beside opened in this tab" >&2
+    exit 1
 }
 
 now() { date +%s; }
@@ -470,6 +496,9 @@ json_field() { # json_field NAME JSON: a string field of flat, one-line JSON
                 e = substr($0, ++i, 1)
                 if (e == "n") out = out "\n"
                 else if (e == "t") out = out "\t"
+                else if (e == "r") out = out "\r"
+                else if (e == "b") out = out "\b"
+                else if (e == "f") out = out "\f"
                 else if (e == "u") {
                     h = tolower(substr($0, i + 1, 4)); i += 4; v = 0
                     for (k = 1; k <= 4; k++) v = v * 16 + index("0123456789abcdef", substr(h, k, 1)) - 1
@@ -483,6 +512,7 @@ json_field() { # json_field NAME JSON: a string field of flat, one-line JSON
 # The note an action returns (a pane placed elsewhere for lack of room), on
 # stderr so stdout stays the block ID.
 say_note() {
+    case $1 in *'"note":'*) ;; *) return 0 ;; esac
     note=$(json_field note "$1")
     [ -z "$note" ] || printf 'beside: %s\n' "$note" >&2
 }
@@ -501,9 +531,10 @@ rex_action() {
     err=$(mktemp "${TMPDIR:-/tmp}/beside.XXXXXX") || exit 1
     out=$(rex do "$@" 2>"$err")
     status=$?
-    msg=$(sed -n 1p "$err")
-    rm -f "$err"
     if [ $status -ne 0 ]; then
+        msg=''
+        IFS= read -r msg <"$err"
+        rm -f "$err"
         case $msg in
             *"no action named \"$action\""* | *'reading script'*)
                 echo 'beside: add require("rex-beside").setup{} to your Rex init.lua, or run rex config reload' >&2
@@ -517,6 +548,7 @@ rex_action() {
         printf '%s\n' "${msg#Error: }" | sed 's/^/beside: /' >&2
         exit $status
     fi
+    rm -f "$err"
     printf '%s\n' "$out"
 }
 
@@ -593,7 +625,7 @@ job_result() { # job_result DIR [ALONE]: ALONE when no pane ever followed it
 
 case $mode in
     wait)
-        in_rex || { echo "beside: not in a Rex pane" >&2; exit 1; }
+        need_rex
         result=$(rex_action beside_job_find label="$label") || exit
         job=$(json_field job_dir "$result")
         [ -n "$job" ] || { echo "beside: no folder for $label" >&2; exit 1; }
@@ -711,7 +743,7 @@ case $mode in
         exit
         ;;
     agents)
-        in_rex || { echo "beside: not in a Rex pane" >&2; exit 1; }
+        need_rex
         result=$(rex_action beside_agents cwd="$PWD") || exit
         report=$(json_field report "$result")
         if [ -z "$report" ]; then
@@ -722,13 +754,13 @@ case $mode in
         exit 0
         ;;
     status)
-        in_rex || { echo "beside: not in a Rex pane" >&2; exit 1; }
+        need_rex
         set --
         [ -z "$label" ] || set -- label="$label"
         result=$(rex_action beside_status "$@") || exit
         report=$(json_field report "$result")
         if [ -z "$report" ]; then
-            if [ -n "$label" ]; then echo "beside: no pane labelled $label that rex-beside opened in this tab" >&2; exit 1; fi
+            [ -z "$label" ] || no_pane "$label"
             echo "no side panes in this tab"
             exit 0
         fi
@@ -740,10 +772,7 @@ case $mode in
         set --
         [ -z "$label" ] || set -- label="$label"
         result=$(rex_action beside_close "$@") || exit
-        if [ -n "$label" ] && [ "$(json_number closed "$result")" = 0 ]; then
-            echo "beside: no pane labelled $label that rex-beside opened in this tab" >&2
-            exit 1
-        fi
+        if [ -n "$label" ] && [ "$(json_number closed "$result")" = 0 ]; then no_pane "$label"; fi
         exit 0
         ;;
 esac
@@ -765,38 +794,22 @@ if [ -n "$run" ]; then
             cat "$job/view" 2>/dev/null
             exit "$rc"
         fi
-        job_cleanup
-        rex_action beside_job_check label="$label" >/dev/null || exit
-        base=$(user_dir) || exit 1
-        job=$(mktemp -d "$base/job-XXXXXX") || exit 1
+        new_job "$label"
         start_job "$job" watch "$label" -- "$every" "$tmo" "$until_cmd" "$fail_cmd" -- "$@"
         show_job "$label" "$job"
-        if [ -z "$wait" ]; then
-            printf '%s\n' "$block"
-            exit 0
-        fi
-        wait_status "$job"
-        job_result "$job"
+        follow_or_wait 0
     fi
     in_rex || exec "$@"
     if [ -n "$after" ]; then
         # --after: run detached, give it $after seconds, then either hand
         # back its result or follow it in a pane.
-        job_cleanup
-        rex_action beside_job_check label="$label" >/dev/null || exit
-        base=$(user_dir) || exit 1
-        job=$(mktemp -d "$base/job-XXXXXX") || exit 1
+        new_job "$label"
         start_job "$job" run "$label" -- "$@"
         if wait_status "$job" "$after"; then job_result "$job" alone; fi
         show_job "$label" "$job"
         printf 'beside: still running after %s; following it in pane %s %s (%s)\n' \
             "$(fmt_secs "$after")" "$label" "${place:-beside}" "$block" >&2
-        if [ -z "$wait" ]; then
-            printf '%s\n' "$block"
-            exit 75
-        fi
-        wait_status "$job"
-        job_result "$job"
+        follow_or_wait 75
     fi
     set -- label="$label" argv="$(json_argv "$@")" cwd="$PWD"
     [ -z "$keep" ] || set -- "$@" keep=1
@@ -859,7 +872,7 @@ if [ "$file" = - ]; then
 else
     dir=$(dirname -- "$file")
     [ -d "$dir" ] || { echo "beside: no such directory: $dir" >&2; exit 1; }
-    file=$(cd -- "$dir" && pwd)/$(basename -- "$file")
+    file=$(CDPATH='' cd -- "$dir" && pwd)/$(basename -- "$file")
 fi
 
 # Lua finds the viewer on the caller's PATH, which the server may lack.

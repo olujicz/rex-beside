@@ -9,10 +9,12 @@ local agent_programs =
 
 -- The agent a pane runs, from its terminal's process report: the
 -- foreground program's argv0 without its folder or a login "-".
+local function program_name(fg) return ((fg.argv0 or fg.name or ""):match("[^/]*$"):gsub("^%-", "")) end
+
 function I.agent_name(process)
     local fg = process and process.foreground
     if not fg then return nil end
-    local name = (fg.argv0 or fg.name or ""):match("[^/]*$"):gsub("^%-", "")
+    local name = program_name(fg)
     return agent_programs[name] and name or nil
 end
 
@@ -37,7 +39,7 @@ local function pane_agent(process)
     local name = I.agent_name(process)
     local fg = process and process.foreground
     if name or not (fg and fg.pid) then return name end
-    local program = (fg.argv0 or fg.name or ""):match("[^/]*$"):gsub("^%-", ""):gsub("[%d.]+$", "")
+    local program = program_name(fg):gsub("[%d.]+$", "")
     if not interpreters[program:lower()] then return nil end
     local ok, result = exec_ok({ "/bin/ps", "-o", "args=", "-p", tostring(fg.pid) })
     return ok and I.agent_in_args(result.stdout) or nil
@@ -71,23 +73,8 @@ local function git_info(dir)
     return { top = top, common = common, branch = branch }
 end
 
-local function home_short(path)
-    local home = os.getenv("HOME")
-    if home and home ~= "" and (path == home or path:sub(1, #home + 1) == home .. "/") then
-        return "~" .. path:sub(#home + 1)
-    end
-    return path
-end
-
 local function pane_state(session_id, block_id)
-    local status = rex.call(
-        terminal .. ".program_status",
-        { session_id = session_id, block_id = block_id, args = {} }
-    )
-    for _, record in ipairs(status and status.records or {}) do
-        if record.id == nil and record.state then return record.state end
-    end
-    return "running"
+    return (I.program_state(session_id, block_id)) or "running"
 end
 
 -- The other agent panes in every session, as report lines
@@ -109,10 +96,7 @@ function I.agents(ctx, cwd)
         local blocks = rex.call("session.list_blocks", { session_id = session.session_id })
         for _, block in ipairs(blocks and blocks.blocks or {}) do
             if block.block_id ~= ctx.block_id and block.creator_name == terminal then
-                local process = rex.call(
-                    terminal .. ".process",
-                    { session_id = session.session_id, block_id = block.block_id, args = {} }
-                )
+                local process = I.terminal_call("process", session.session_id, block.block_id)
                 local name = pane_agent(process)
                 if name then
                     local dir = (process and process.foreground and process.foreground.cwd) or ""
@@ -121,7 +105,7 @@ function I.agents(ctx, cwd)
                         name,
                         pane_state(session.session_id, block.block_id),
                         session.label or session.session_id,
-                        home_short(dir),
+                        I.home_short(dir),
                         theirs and theirs.branch or "",
                         I.checkout_relation(mine, theirs) or "",
                     }

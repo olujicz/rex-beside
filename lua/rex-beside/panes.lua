@@ -75,7 +75,7 @@ function I.open_beside(ctx, opts)
         or I.tab_place(st)
         or I.side_place(cols, rows, cw, ch)
     if not I.valid_place(wanted) then error("place must be right or below", 0) end
-    local pct = config.ratio or 45
+    local pct = config.ratio or I.default_ratio
     local in_place = replaced_place == wanted
     -- A new pane goes in the other place when there is no room for a
     -- readable one where it was wanted.
@@ -152,12 +152,9 @@ end
 -- state and a detail line.
 function I.pane_state(ctx, block_id, entry)
     if entry and entry.editor then return "editing", I.editor_detail(entry) end
-    local args = { session_id = ctx.session_id, block_id = block_id, args = {} }
-    local status = rex.call(terminal .. ".program_status", args)
-    for _, record in ipairs(status and status.records or {}) do
-        if record.id == nil and record.state then return record.state, record.msg or "" end
-    end
-    local process = rex.call(terminal .. ".process", args)
+    local state, msg = I.program_state(ctx.session_id, block_id)
+    if state then return state, msg end
+    local process = I.terminal_call("process", ctx.session_id, block_id)
     if process and process.child then return "running", entry and entry.detail or "" end
     if process and process.last_exit ~= nil then
         local code = type(process.last_exit) == "table" and process.last_exit.code
@@ -214,40 +211,17 @@ end
 -- count.
 function I.close_side_panes(ctx, label)
     local st = I.tab_state(ctx)
-    if label then I.check_label_free(st, label) end
+    if label and I.label_job_running(st, label) then error(I.job_running_message(label), 0) end
     local ids = {}
     for id, entry in pairs(st.tab) do
-        if
-            label == nil and not entry.editor and not I.job_running(entry)
-            or label ~= nil and st.blocks[id].label == label
-        then
-            if label and entry.editor == "plain" then
-                error(
-                    "the editor pane runs an editor rex-beside can't check for unsaved changes;"
-                        .. " save and quit in it, or close its pane yourself",
-                    0
-                )
-            end
-            if label and entry.editor == "nvim" then
-                local modified = I.nvim_modified(entry.socket, entry.nvim)
-                if not modified then
-                    error(
-                        "the editor isn't answering, so rex-beside can't check it for unsaved changes;"
-                            .. " save and quit in it, or close its pane yourself",
-                        0
-                    )
-                end
-                if modified[1] then
-                    error(
-                        "the editor has unsaved changes in: "
-                            .. table.concat(modified, ", ")
-                            .. "; save or close them first",
-                        0
-                    )
-                end
-            end
-            ids[#ids + 1] = id
+        local wanted
+        if label then
+            wanted = st.blocks[id].label == label
+            if wanted and entry.editor then I.check_editor_closable(entry) end
+        else
+            wanted = not entry.editor and not I.job_running(entry)
         end
+        if wanted then ids[#ids + 1] = id end
     end
     local closed = I.close_blocks(ctx, st, ids)
     I.write_state(st.entries)

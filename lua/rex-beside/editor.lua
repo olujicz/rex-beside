@@ -48,36 +48,37 @@ function I.resolve_editor(env, find)
     return { argv = resolved, nvim = path:match("[^/]+$") == "nvim" }
 end
 
-local function line_arg(target) return target.line and ("+" .. target.line) or nil end
+-- The Vim command that puts the cursor at target's column, or nil.
+local function cursor_cmd(target)
+    return target.col and ("call cursor(%d, %d)"):format(target.line or 1, target.col) or nil
+end
 
--- Starts Neovim listening on socket, at the first target's line, with
--- every target open.
-function I.nvim_start_argv(editor_argv, socket, targets)
+-- editor_argv, then extra, then +pos when pos is given, then every target.
+local function editor_cmd(editor_argv, extra, pos, targets)
     local out = {}
-    for _, a in ipairs(editor_argv) do
-        out[#out + 1] = a
+    for _, list in ipairs({ editor_argv, extra }) do
+        for _, a in ipairs(list) do
+            out[#out + 1] = a
+        end
     end
-    out[#out + 1] = "--listen"
-    out[#out + 1] = socket
-    out[#out + 1] = line_arg(targets[1])
+    if pos then out[#out + 1] = "+" .. pos end
     for _, t in ipairs(targets) do
         out[#out + 1] = t.path
     end
     return out
 end
 
+-- Starts Neovim listening on socket, at the first target's line and
+-- column, with every target open.
+function I.nvim_start_argv(editor_argv, socket, targets)
+    local first = targets[1]
+    return editor_cmd(editor_argv, { "--listen", socket }, cursor_cmd(first) or first.line, targets)
+end
+
 -- Opens every target in any other editor, at the first one's line (the
 -- common +LINE form).
 function I.plain_editor_argv(editor_argv, targets)
-    local out = {}
-    for _, a in ipairs(editor_argv) do
-        out[#out + 1] = a
-    end
-    out[#out + 1] = line_arg(targets[1])
-    for _, t in ipairs(targets) do
-        out[#out + 1] = t.path
-    end
-    return out
+    return editor_cmd(editor_argv, {}, targets[1].line, targets)
 end
 
 -- The --remote-expr that opens target in a running Neovim. :drop switches
@@ -88,19 +89,12 @@ function I.nvim_open_expr(target)
         target.line and ("+" .. target.line .. " ") or "",
         quoted
     )
-    if target.col then
-        expr = expr .. (" . execute('call cursor(%d, %d)')"):format(target.line or 1, target.col)
-    end
+    local cursor = cursor_cmd(target)
+    if cursor then expr = expr .. (" . execute('%s')"):format(cursor) end
     return expr
 end
 
 -- ---- Opening files --------------------------------------------------------
-
-local function file_exists(path)
-    local file = io.open(path, "r")
-    if file then file:close() end
-    return file ~= nil
-end
 
 -- Sends a --remote-expr to the Neovim on socket. Returns ok and its output.
 function I.nvim_expr(nvim, socket, expr)
@@ -129,10 +123,6 @@ local function new_socket()
     return dir .. "/" .. name
 end
 
-local function focus_block(ctx, block_id)
-    call("session.focus_block", { session_id = ctx.session_id, block_id = block_id })
-end
-
 local function short_name(path) return path:match("[^/]+$") or path end
 
 -- Opens files in the tab's shared Neovim, starting it beside the caller
@@ -153,7 +143,7 @@ local function edit_nvim(ctx, editor, targets, focus, place, cwd)
                 )
             end
             nvim_open_all(nvim, entry.socket, targets)
-            if focus then focus_block(ctx, id) end
+            if focus then I.focus_block(ctx, id) end
             return { id }
         end
     end
@@ -227,7 +217,7 @@ function I.edit(ctx, args)
     local cwd = args.cwd or I.caller_cwd(ctx)
     local targets = {}
     for i, spec in ipairs(args.targets) do
-        targets[i] = I.parse_target(spec, cwd, file_exists)
+        targets[i] = I.parse_target(spec, cwd, I.file_exists)
     end
     local editor = I.resolve_editor(
         args,
@@ -241,6 +231,37 @@ function I.edit(ctx, args)
     -- :e work from where you are.
     local ids, note = edit(ctx, editor, targets, args.focus, args.place, cwd)
     return { block_ids = ids, editor = name, note = note }
+end
+
+-- Raises unless the editor pane entry can be closed without losing work:
+-- Neovim must answer and have no unsaved changes; any other editor can't
+-- be checked.
+function I.check_editor_closable(entry)
+    if entry.editor == "plain" then
+        error(
+            "the editor pane runs an editor rex-beside can't check for unsaved changes;"
+                .. " save and quit in it, or close its pane yourself",
+            0
+        )
+    end
+    if entry.editor == "nvim" then
+        local modified = I.nvim_modified(entry.socket, entry.nvim)
+        if not modified then
+            error(
+                "the editor isn't answering, so rex-beside can't check it for unsaved changes;"
+                    .. " save and quit in it, or close its pane yourself",
+                0
+            )
+        end
+        if modified[1] then
+            error(
+                "the editor has unsaved changes in: "
+                    .. table.concat(modified, ", ")
+                    .. "; save or close them first",
+                0
+            )
+        end
+    end
 end
 
 -- The files with unsaved changes in the Neovim on socket, or nil when it

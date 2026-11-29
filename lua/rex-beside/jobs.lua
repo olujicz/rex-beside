@@ -2,19 +2,18 @@
 -- bin/beside --_job); the job outlives the pane, so it is tracked by its
 -- folder and its label is protected while it runs.
 local core = require("rex-beside.core")
-local M, I = core.M, core.I
+local I = core.I
 
-function I.file_exists(path)
-    local file = io.open(path, "r")
-    if not file then return false end
-    file:close()
-    return true
+-- True while the entry's job folder is kept: until its result is collected
+-- (beside --wait removes kind).
+function I.job_known(entry)
+    local dir = entry and entry.job_dir
+    return dir ~= nil and I.file_exists(dir .. "/kind")
 end
 
 -- True while the entry's job has started and not written its status.
 function I.job_running(entry)
-    local dir = entry and entry.job_dir
-    return dir ~= nil and I.file_exists(dir .. "/kind") and not I.file_exists(dir .. "/status")
+    return I.job_known(entry) and not I.file_exists(entry.job_dir .. "/status")
 end
 
 -- The job's exit status, or nil while it runs.
@@ -35,21 +34,27 @@ function I.job_pane_state(entry)
     return "error", ("Exit %s, unread"):format(code or "?") .. wait
 end
 
+-- True while a job labelled label is still running in the tab.
+function I.label_job_running(st, label)
+    for id, entry in pairs(st.tab) do
+        if st.blocks[id].label == label and I.job_running(entry) then return true end
+    end
+    for _, entry in ipairs(st.jobs) do
+        if entry.label == label and I.job_running(entry) then return true end
+    end
+    return false
+end
+
+-- The message for a label whose job is still running.
+function I.job_running_message(label)
+    return ("the %s pane is following a command that is still running;"):format(label)
+        .. (" wait for it with beside --wait %s"):format(label)
+end
+
 -- Raises when a job labelled label is still running in the tab.
 function I.check_label_free(st, label)
-    local running = false
-    for id, entry in pairs(st.tab) do
-        if st.blocks[id].label == label and I.job_running(entry) then running = true end
-    end
-    for _, entry in ipairs(st.jobs or {}) do
-        if entry.label == label and I.job_running(entry) then running = true end
-    end
-    if running then
-        error(
-            ("the %s pane is following a command that is still running;"):format(label)
-                .. (" wait for it with beside --wait %s, or use another label"):format(label),
-            0
-        )
+    if I.label_job_running(st, label) then
+        error(I.job_running_message(label) .. ", or use another label", 0)
     end
 end
 
@@ -86,9 +91,7 @@ function I.job_find(ctx, label)
     end
     for i = #st.entries, 1, -1 do
         local entry = st.entries[i]
-        if jobs[entry] == label and entry.job_dir and I.file_exists(entry.job_dir .. "/kind") then
-            return { job_dir = entry.job_dir }
-        end
+        if jobs[entry] == label and I.job_known(entry) then return { job_dir = entry.job_dir } end
     end
     error(("no command labelled %s that rex-beside started in this tab"):format(label), 0)
 end

@@ -29,7 +29,8 @@ case $err in *"the slow pane is following a command that is still running; wait 
 err=$(rp_do beside_run label=slow argv='["true"]' 2>&1) && rp_fail "beside_run replaced a running job"
 case $err in *"still running"*) ;; *) rp_fail "run message: $err" ;; esac
 err=$(rp_do beside_close label=slow 2>&1) && rp_fail "closed a running job by label"
-case $err in *"still running"*) ;; *) rp_fail "close message: $err" ;; esac
+case $err in *"another label"*) rp_fail "close message offers another label: $err" ;; esac
+case $err in *"still running; wait for it with beside --wait slow"*) ;; *) rp_fail "close message: $err" ;; esac
 rp_do beside_close >/dev/null || rp_fail "bare close failed"
 [ "$(rp_count_label slow)" = 1 ] || rp_fail "bare close closed the job pane"
 

@@ -24,10 +24,17 @@ fmt_secs() {
     fi
 }
 
+# read_pgid: sets pgid to the job's process group, read once the runner
+# has written it (it never changes); fails until then.
+pgid=
+read_pgid() {
+    case $pgid in '' | *[!0-9]*) pgid='' && { read -r pgid <"$dir/pgid"; } 2>/dev/null ;; esac
+    case $pgid in '' | *[!0-9]*) return 1 ;; esac
+}
+
 # shellcheck disable=SC2329 # runs from the trap
 forward_int() {
-    pgid=$(cat "$dir/pgid" 2>/dev/null)
-    case $pgid in '' | *[!0-9]*) return ;; esac
+    read_pgid || return
     # The runner leads its own group unless it started without job control;
     # then only the runner can be signalled (best effort: CMD may not get it).
     kill -INT "-$pgid" 2>/dev/null || kill -INT "$pgid" 2>/dev/null
@@ -74,21 +81,14 @@ while :; do
     sleep 0.2
     # About once a second: a runner that was killed never writes its status.
     tick=$((tick + 1))
-    if [ $((tick % 5)) -eq 0 ]; then
-        pgid=$(cat "$dir/pgid" 2>/dev/null)
-        case $pgid in
-            '' | *[!0-9]*) ;;
-            *)
-                # As job_gone in bin/beside: the runner, and the group it may
-                # lead, where a killed runner leaves the command running.
-                if ! kill -0 "$pgid" 2>/dev/null && ! kill -0 "-$pgid" 2>/dev/null &&
-                    [ ! -f "$dir/status" ]; then
-                    printf 'beside: the %s command ended without reporting its status\n' "$(cat "$dir/label" 2>/dev/null)"
-                    : >"$dir/lost"
-                    printf '1\n' >"$dir/status.tmp" && mv "$dir/status.tmp" "$dir/status"
-                fi
-                ;;
-        esac
+    # As job_gone in bin/beside: the runner, and the group it may lead,
+    # where a killed runner leaves the command running.
+    if [ $((tick % 5)) -eq 0 ] && read_pgid &&
+        ! kill -0 "$pgid" 2>/dev/null && ! kill -0 "-$pgid" 2>/dev/null &&
+        [ ! -f "$dir/status" ]; then
+        printf 'beside: the %s command ended without reporting its status\n' "$(cat "$dir/label" 2>/dev/null)"
+        : >"$dir/lost"
+        printf '1\n' >"$dir/status.tmp" && mv "$dir/status.tmp" "$dir/status"
     fi
 done
 

@@ -61,6 +61,19 @@ lp "$long" b.md >/dev/null || rp_fail "second long viewer failed"
 err=$(lp "$long" nodir/x.md 2>&1) && rp_fail "missing directory succeeded"
 printf '%s' "$err" | grep -q "no such directory" || rp_fail "missing directory message: $err"
 
+# A read-only file is shown, not refused for being unwritable.
+printf '# ro\n' >"$RP_TMP/sub/ro.md" && chmod 444 "$RP_TMP/sub/ro.md"
+lp "$(dumper d3)" ro.md >/dev/null || rp_fail "read-only file was refused"
+rp_wait "[ -s '$RP_TMP/d3.json' ]" 10 || rp_fail "viewer never ran for the read-only file"
+
+# An exported CDPATH doesn't change the path beside sends.
+mkdir -p "$RP_TMP/sub/docs" "$RP_TMP/other/docs"
+(CDPATH="$RP_TMP/other" && export CDPATH && lp "$(dumper d4)" docs/c.md >/dev/null) ||
+    rp_fail "beside with CDPATH failed"
+rp_wait "[ -s '$RP_TMP/d4.json' ]" 10 || rp_fail "viewer never ran with CDPATH"
+[ "$(jq -r '.[0]' "$RP_TMP/d4.json")" = "$RP_TMP/sub/docs/c.md" ] ||
+    rp_fail "CDPATH changed the path: $(jq -c . "$RP_TMP/d4.json")"
+
 # The wrapper sends the caller's PATH to find the viewer on.
 mkdir -p "$RP_TMP/userbin"
 cat >"$RP_TMP/userbin/myviewer" <<EOF
