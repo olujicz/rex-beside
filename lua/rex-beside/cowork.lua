@@ -41,6 +41,22 @@ function I.utf8_prefix(s, cols)
     return table.concat(out)
 end
 
+-- Screen row row (from 1) of the vt format, which holds just the visible
+-- screen, one row per line, as plain text; nil past the last row.
+function I.vt_line(vt, row)
+    local i = 0
+    for line in (vt .. "\n"):gmatch("([^\n]*)\n") do
+        i = i + 1
+        if i == row then
+            line = line:gsub("\27%][^\7\27]*\7", "") -- OSC ended by BEL
+            line = line:gsub("\27%][^\27]*\27\\", "") -- OSC ended by ST
+            line = line:gsub("\27%[[%d;:?]*[ -/]*[@-~]", "") -- CSI
+            line = line:gsub("\27.", "")
+            return (line:gsub("\r", ""))
+        end
+    end
+end
+
 -- How prompts end, followed by a space. Text before the cursor that ends
 -- in one of them is a prompt with nothing typed after it.
 local prompt_ends = { "$", ">", "%", "#", "❯", "➜", "»" }
@@ -127,4 +143,38 @@ function I.open_cowork(ctx, opts)
     st.entries[#st.entries + 1] = entry
     I.write_state(st.entries)
     return block_id, true
+end
+
+-- The text before the cursor on the cursor's line in block_id, or nil when
+-- it can't be read.
+function I.cursor_line_before(ctx, block_id)
+    local screen =
+        I.terminal_call("format", ctx.session_id, block_id, { format = "vt", extra_cursor = true })
+    local vt = screen and screen.content
+    if type(vt) ~= "string" then return nil end
+    local row, col = I.cursor_from_vt(vt)
+    local line = row and I.vt_line(vt, row)
+    if not line then return nil end
+    return I.utf8_prefix(line, col - 1)
+end
+
+-- Types text at the cowork shell's prompt without Enter, when that is safe.
+-- Returns { typed = true } or { typed = false, reason = WHY }.
+function I.cowork_suggest(ctx, text)
+    local function refuse(reason) return { typed = false, reason = reason } end
+    if I.has_control(text) then return refuse("suggestion has a newline or control character") end
+    local entry = I.cowork_entry(ctx)
+    if not entry then return refuse("no cowork shell in this tab") end
+    local process = I.terminal_call("process", ctx.session_id, entry.block_id)
+    if not (process and I.shell_idle(process)) then
+        return refuse("a command or remote session is running there; suggest in chat")
+    end
+    local before = I.cursor_line_before(ctx, entry.block_id)
+    if not (before and I.line_is_empty(before)) then
+        return refuse("the line isn't empty; suggest in chat")
+    end
+    if not I.terminal_call("write", ctx.session_id, entry.block_id, { data = text }) then
+        return refuse("couldn't type into the cowork shell")
+    end
+    return { typed = true }
 end

@@ -25,6 +25,7 @@ Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] [--force] LABEL -- CMD [ARGS.
        beside --status [LABEL]
        beside --close [--force] [LABEL]
        beside --cowork
+       beside --suggest TEXT
        beside --agents
        beside --features
        beside --doctor | --version | --help
@@ -78,6 +79,10 @@ Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] [--force] LABEL -- CMD [ARGS.
   --cowork    open a shared shell on the left of your pane, your normal
               login shell, where you run commands and an agent follows
               them; prints its block ID (the tab's existing one if open)
+  --suggest   type TEXT at the cowork shell's prompt without pressing
+              Enter; refuses (exit 3, saying why) when the line isn't
+              empty, a command or remote session runs there, or TEXT has a
+              newline or other control character
   --agents    list the other coding agents in Rex: state, session, folder,
               branch, and SAME CHECKOUT when one works in your git checkout
   --features  list what agents use beside for on their own, and whether
@@ -148,7 +153,7 @@ no_pane() {
 }
 
 mode='' keep='' kflag='' wait='' pos='' run='' focus=1 place='' tmo=''
-watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus='' force=''
+suggestion='' watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus='' force=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
 while [ $# -gt 0 ]; do
@@ -182,6 +187,11 @@ while [ $# -gt 0 ]; do
         --no-focus) nofocus=1; shift ;;
         --close | --status | --cowork | --agents | --features | --doctor | --version | --wait | --review | --review-comments)
             [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
+        --suggest)
+            { [ -z "$mode" ] && [ $# -ge 2 ]; } || bad_usage
+            mode=suggest suggestion=$2
+            shift 2
+            ;;
         --edit)
             # Its targets are the rest of the arguments. --no-focus and -p
             # may come anywhere among them; after -- every one is a target.
@@ -575,6 +585,12 @@ case $mode in
     cowork)
         rex_call beside_cowork block_id --
         exit
+        ;;
+    suggest)
+        out=$(rex_call beside_cowork_suggest typed reason -- text="$suggestion") || exit 1
+        [ "$(printf '%s\n' "$out" | sed -n 1p)" = true ] && exit 0
+        printf 'beside: %s\n' "$(printf '%s\n' "$out" | sed -n 2p)" >&2
+        exit 3
         ;;
     status)
         set --

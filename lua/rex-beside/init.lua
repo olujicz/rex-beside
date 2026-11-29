@@ -200,6 +200,13 @@ local actions = {
         end,
     },
     {
+        name = "beside_cowork_suggest",
+        title = "Suggest in the Cowork Shell",
+        description = "Types a command at the cowork shell's empty prompt without running it.",
+        args = { text = "string" },
+        run = function(actx, args) return I.cowork_suggest(actx, args.text) end,
+    },
+    {
         name = "beside_info",
         title = "rex-beside Info",
         description = "Reports rex-beside's version, Markdown viewer and editor.",

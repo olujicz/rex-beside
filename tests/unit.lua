@@ -273,6 +273,12 @@ eq({
 }, { true, true, true, true }, "controls")
 eq({ I.cursor_from_vt("\27[2;1Hfoo\27[5;12H") }, { 5, 12 }, "cursor")
 eq(I.utf8_prefix("~/p ❯ ls", 6), "~/p ❯ ", "utf8 prefix")
+eq(
+    I.vt_line("\27[0mone\r\n\27[1;32m~/p\27[0m ❯ \27]8;;\7ls\r\n\27[2;8H", 2),
+    "~/p ❯ ls",
+    "vt line without escapes"
+)
+eq(I.vt_line("one\r\n", 5), nil, "vt line past the end")
 eq({
     I.line_is_empty("~/p ❯ "),
     I.line_is_empty("$ "),
