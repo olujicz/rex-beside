@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/olujicz/rex-beside/actions/workflows/ci.yml/badge.svg)](https://github.com/olujicz/rex-beside/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/olujicz/rex-beside)](https://github.com/olujicz/rex-beside/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/olujicz/rex-beside)](LICENSE)
 
 Side panes for [Rex](https://www.superlogical.com/rex). Run a command or show
 a Markdown file in a pane next to the one you're typing in. Focus stays where
