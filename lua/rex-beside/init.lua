@@ -194,6 +194,13 @@ function M.setup(opts, ctx)
         end
         spec.category = category
         spec.keywords = keywords .. (action.keywords and " " .. action.keywords or "")
+        -- Every result names the module's version, so bin/beside can tell
+        -- when Rex runs an older or newer module than itself.
+        spec.run = function(actx, args)
+            local result = action.run(actx, args)
+            if type(result) == "table" then result.version = result.version or M.version end
+            return result
+        end
         rex.action(spec)
     end
     return M

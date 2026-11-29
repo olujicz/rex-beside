@@ -44,17 +44,27 @@ through `require("rex-beside")._internal`.
 
 `beside tests -- npm test` goes through these steps:
 
-1. `bin/beside` parses the options and builds `key=value` arguments, with
-   the command as a JSON array.
-2. It runs `rex do beside_run label=tests argv='["npm","test"]' cwd=...`.
-   Rex fills in the caller's pane from `REX_BLOCK`.
+1. `bin/beside` parses the options and builds `key=value` arguments: one
+   `argv[]=` per word of the command, so `argv[]=npm argv[]=test`.
+2. `rex_call` writes them, each ended by a NUL, to a small Lua client run
+   with `rex do -e`. The client gathers each `key[]` into a list (sent as a
+   JSON array, which Lua encodes), calls the action with `rex.invoke`, and
+   prints the result fields `bin/beside` asked for as plain lines, a note on
+   stderr. Rex fills in the caller's pane from `REX_BLOCK`. No JSON is read
+   or written in sh, and `rex do` never types the arguments, so they arrive
+   exactly as given.
 3. The `beside_run` action reads the tab's state, picks a place, splits a
    pane there and starts `run.sh tests npm test` in it.
 4. `run.sh` reports `working` with the
    [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status),
    runs the command, then reports `done`, `error` or `idle`.
 5. The action records the pane in the state file, evens out the stack and
-   returns the block ID as JSON. `bin/beside` prints it.
+   returns the block ID, which the client prints.
+
+`setup` stamps every action's result with the module's version. When it
+isn't the version of `bin/beside`, the client stops with a message to run
+`rex config reload`: Rex is running an older or newer module than the
+command.
 
 With `-w`, `bin/beside` then runs `rex wait` on the block, captures the
 pane's text and exits with the command's status.

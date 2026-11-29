@@ -58,6 +58,9 @@ First release.
 - `-w` waits for the command, prints what the pane shows and exits with the
   command's status.
 - `beside --close [LABEL]`, `--doctor` and `--version`.
+- When Rex runs a rex-beside module of another version than the command
+  (an update without `rex config reload`), `beside` stops with one line
+  saying so.
 - Actions `beside_run`, `beside_markdown`, `beside_edit`, `beside_status`,
   `beside_close` and `beside_info`, grouped as "Beside" in the command
   palette. From the palette, Run Command Beside… asks for a command, Show

@@ -102,10 +102,10 @@ err=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=/nonexistent.lua "$RP_REPO/bin/besid
 [ $? -eq 1 ] || rp_fail "missing module did not exit 1"
 [ "$err" = "$hint" ] || rp_fail "missing module message: $err"
 
-# A module that lacks an argument this command sends: one clear line.
+# A module of another version: one clear line.
 err=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_REPO/tests/stub_old.lua "$RP_REPO/bin/beside" x -- true 2>&1)
 [ $? -eq 1 ] || rp_fail "old module did not exit 1"
-printf '%s' "$err" | grep -q "module loaded in Rex is older than this command" || rp_fail "old module message: $err"
+printf '%s' "$err" | grep -q "module loaded in Rex is 0.0.1, but this command is $(rp_version)" || rp_fail "old module message: $err"
 
 # --version matches the module and the manifests.
 [ "$("$RP_REPO/bin/beside" --version)" = "rex-beside $(rp_version)" ] ||
