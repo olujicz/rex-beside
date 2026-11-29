@@ -2,7 +2,7 @@
 -- commands, an agent types suggestions without running them, and the agent
 -- hears what happened. Everything is read from outside the shell.
 local core = require("rex-beside.core")
-local I = core.I
+local M, I = core.M, core.I
 
 -- Whether the pane's login shell is at its prompt: it is the foreground
 -- process itself, or (on macOS, where it runs under login) the only
@@ -66,4 +66,65 @@ function I.new_lines(lines, seen)
         new[#new + 1] = lines[i]
     end
     return new, #lines
+end
+
+-- This tab's cowork shell's state entry, and the tab's state, or nil and
+-- the state.
+function I.cowork_entry(ctx)
+    local st = I.tab_state(ctx)
+    for _, e in pairs(st.tab) do
+        if e.cowork then return e, st end
+    end
+    return nil, st
+end
+
+-- What the cowork shell is doing, for --status: idle at its prompt, else
+-- working, with the program in the foreground.
+function I.cowork_state(ctx, block_id)
+    local process = I.terminal_call("process", ctx.session_id, block_id)
+    if not process then return "unknown", "" end
+    if I.shell_idle(process) then return "idle", "" end
+    local fg = process.foreground or {}
+    return "working", fg.argv0 or fg.name or ""
+end
+
+-- Opens the tab's cowork shell on the left of the caller, or finds the one
+-- it has. opts: focus (boolean), shell (an argv, for tests; else Rex starts
+-- the user's login shell). Returns the block ID and whether it is new.
+function I.open_cowork(ctx, opts)
+    local entry, st = I.cowork_entry(ctx)
+    if entry then
+        if opts.focus then I.focus_block(ctx, entry.block_id) end
+        return entry.block_id, false
+    end
+    local pct = (M.config or {}).ratio or I.default_ratio
+    local options = { cwd = I.caller_cwd(ctx) }
+    if opts.shell then options.command = opts.shell end
+    local created = core.call("session.new_split", {
+        session_id = ctx.session_id,
+        anchor_id = ctx.block_id,
+        direction = "horizontal",
+        side = "before",
+        -- With side "before", the ratio is the new pane's share.
+        ratio = I.round2(pct / 100),
+        focus = opts.focus == true,
+        layout = rex.layout.block({
+            flavor = core.terminal .. ".shell",
+            label = "cowork",
+            options = options,
+        }),
+    })
+    local block_id = created.block_ids and created.block_ids[1]
+    if not block_id then error("Rex created no pane", 0) end
+    entry = {
+        session_id = ctx.session_id,
+        block_id = block_id,
+        window_id = st.window,
+        place = "left",
+        cowork = true,
+        seen = 0,
+    }
+    st.entries[#st.entries + 1] = entry
+    I.write_state(st.entries)
+    return block_id, true
 end

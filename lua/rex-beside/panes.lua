@@ -92,6 +92,14 @@ function I.replace_ids(st, label)
                     0
                 )
             end
+            if st.tab[block.block_id].cowork then
+                error(
+                    ("the %s pane is the shared shell, which rex-beside never replaces; use another label"):format(
+                        label
+                    ),
+                    0
+                )
+            end
             replace[#replace + 1] = block.block_id
         end
     end
@@ -210,6 +218,7 @@ end
 -- state and a detail line.
 function I.pane_state(ctx, block_id, entry)
     if entry and entry.editor then return "editing", I.editor_detail(entry) end
+    if entry and entry.cowork then return I.cowork_state(ctx, block_id) end
     local state, msg = I.program_state(ctx.session_id, block_id)
     if state then return state, msg end
     local process = I.terminal_call("process", ctx.session_id, block_id)
@@ -268,7 +277,9 @@ function I.close_side_panes(ctx, label, force)
             wanted = st.blocks[id].label == label
             if wanted and entry.editor then I.check_editor_closable(entry) end
         else
-            wanted = not entry.editor and (force or not I.command_running(ctx, id, entry))
+            wanted = not entry.editor
+                and not entry.cowork
+                and (force or not I.command_running(ctx, id, entry))
         end
         if wanted then ids[#ids + 1] = id end
     end

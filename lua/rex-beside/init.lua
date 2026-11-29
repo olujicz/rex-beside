@@ -184,6 +184,22 @@ local actions = {
         end,
     },
     {
+        name = "beside_cowork",
+        title = "Cowork Shell",
+        description = "Opens a shared shell on the left of the calling pane, where you run commands and an agent suggests and follows them.",
+        keywords = "cowork shared shell production deploy",
+        args = { focus = "string?", shell = "string?" },
+        run = function(actx, args)
+            local focus = I.interactive(actx)
+            if args.focus then focus = truthy(args.focus) end
+            local block_id = I.open_cowork(actx, {
+                focus = focus,
+                shell = args.shell and I.decode_argv(args.shell),
+            })
+            return { block_id = block_id }
+        end,
+    },
+    {
         name = "beside_info",
         title = "rex-beside Info",
         description = "Reports rex-beside's version, Markdown viewer and editor.",

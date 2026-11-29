@@ -24,6 +24,7 @@ Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] [--force] LABEL -- CMD [ARGS.
        beside --review-comments [-w [--timeout DUR]] [--all] [--json]
        beside --status [LABEL]
        beside --close [--force] [LABEL]
+       beside --cowork
        beside --agents
        beside --features
        beside --doctor | --version | --help
@@ -74,6 +75,9 @@ Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] [--force] LABEL -- CMD [ARGS.
               unsaved changes, and always for other editors)
   --force     replace a pane whose command is still running, stopping it;
               with a bare --close, close those panes too
+  --cowork    open a shared shell on the left of your pane, your normal
+              login shell, where you run commands and an agent follows
+              them; prints its block ID (the tab's existing one if open)
   --agents    list the other coding agents in Rex: state, session, folder,
               branch, and SAME CHECKOUT when one works in your git checkout
   --features  list what agents use beside for on their own, and whether
@@ -176,7 +180,7 @@ while [ $# -gt 0 ]; do
         --all) all=1; shift ;;
         --json) json=1; shift ;;
         --no-focus) nofocus=1; shift ;;
-        --close | --status | --agents | --features | --doctor | --version | --wait | --review | --review-comments)
+        --close | --status | --cowork | --agents | --features | --doctor | --version | --wait | --review | --review-comments)
             [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
         --edit)
             # Its targets are the rest of the arguments. --no-focus and -p
@@ -567,6 +571,10 @@ case $mode in
         fi
         printf '%s\n' "$report" | awk -F '\t' '{ printf "%-9s %-8s %-15s %s  %s  %s\n", $1, $2, $3, $4, $5, $6 }'
         exit 0
+        ;;
+    cowork)
+        rex_call beside_cowork block_id --
+        exit
         ;;
     status)
         set --
