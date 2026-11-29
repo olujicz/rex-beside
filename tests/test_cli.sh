@@ -153,6 +153,15 @@ err=$(cd "$RP_TMP" && VISUAL="sh $RP_TMP/fake-editor" cli --edit a.txt:5 2>&1) &
 printf '%s' "$err" | grep -q "the editor pane is open" || rp_fail "--edit again: $err"
 VISUAL="vi" cli --doctor | grep -q "^ok    editor: .*vi (one editor pane)" || rp_fail "--doctor editor line: $(cli --doctor)"
 
+# --review and --review-comments: bad combinations are usage errors.
+for args in "--review --commits" "--review --commits X --staged" "--review-comments --no-focus" \
+    "--review -k" "--review LABEL" "--review --timeout 5" "--review-comments --commits X" \
+    "--review -- echo"; do
+    # shellcheck disable=SC2086 # the words are the arguments
+    cli $args >/dev/null 2>&1
+    [ $? -eq 2 ] || rp_fail "beside $args was accepted"
+done
+
 # --agents takes nothing, and lists other agents or says there are none.
 cli --agents x 2>/dev/null; [ $? -eq 2 ] || rp_fail "--agents took a label"
 cli --agents -k 2>/dev/null; [ $? -eq 2 ] || rp_fail "--agents took -k"

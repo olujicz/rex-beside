@@ -103,6 +103,64 @@ err=$(REX_BLOCK=$RP_BLOCK rex do "$T" --action beside_review cwd="$REPO" search_
     rp_fail "review without tuicr succeeded"
 case $err in *"review tool not found: tuicr"*) ;; *) rp_fail "no tuicr message: $err" ;; esac
 
+# ---- The beside command ----------------------------------------------------
+# rv ARGS...: beside with the fake-tool harness, from the repo.
+rv() { (cd "$REPO" && REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$H "$RP_REPO/bin/beside" "$@"); }
+two='{"status":"ok","comments":[{"path":"a.txt","start_line":1,"body":"One"},{"body":"Two"}]}'
+rm -f "$F/args" "$F/result.json" "$F/quit"
+
+# --review prints the pane's block ID.
+out=$(rv --review --no-focus) || rp_fail "--review failed: $out"
+printf '%s\n' "$out" | grep -qx 'block:[0-9a-f-]*' || rp_fail "--review output: $out"
+quit
+
+# -w waits for the user, then prints the comments.
+rv --review -w --no-focus >"$RP_TMP/w.out" 2>"$RP_TMP/w.err" &
+pid=$!
+rp_wait "[ \"\$(rp_count_label review)\" = 1 ]" 10 || rp_fail "-w opened no pane"
+printf '%s' "$two" >"$F/result.json"
+quit
+wait "$pid" || rp_fail "--review -w exited $?: $(cat "$RP_TMP/w.err")"
+[ "$(sed -n 1p "$RP_TMP/w.out")" = "2 comments." ] || rp_fail "-w output: $(cat "$RP_TMP/w.out")"
+
+# --json prints the result object.
+rv --review -w --json --no-focus >"$RP_TMP/j.out" &
+pid=$!
+rp_wait "[ \"\$(rp_count_label review)\" = 1 ]" 10 || rp_fail "--json opened no pane"
+quit
+wait "$pid" || rp_fail "--review -w --json failed"
+jq -e '.status == "ok" and (.comments | length) == 2' "$RP_TMP/j.out" >/dev/null ||
+    rp_fail "--json output: $(cat "$RP_TMP/j.out")"
+
+# --timeout runs out while the review is open: 75, and how to resume.
+rv --review -w --timeout 1 --no-focus >/dev/null 2>"$RP_TMP/t.err"
+[ $? -eq 75 ] || rp_fail "--timeout did not exit 75"
+grep -q "the review is still open; run beside --review-comments -w to keep waiting" "$RP_TMP/t.err" ||
+    rp_fail "--timeout message: $(cat "$RP_TMP/t.err")"
+# --review-comments without -w reads what is there so far.
+[ "$(rv --review-comments | sed -n 1p)" = "2 comments." ] || rp_fail "--review-comments while open"
+rv --review-comments -w >"$RP_TMP/r.out" &
+pid=$!
+sleep 1
+kill -0 "$pid" 2>/dev/null || rp_fail "--review-comments -w didn't wait"
+quit
+wait "$pid" || rp_fail "--review-comments -w failed"
+[ "$(sed -n 1p "$RP_TMP/r.out")" = "2 comments." ] || rp_fail "resumed output: $(cat "$RP_TMP/r.out")"
+
+# Comments that can't be read: exit 1 with the tool's message.
+: >"$F/broken"
+err=$(rv --review-comments 2>&1) && rp_fail "broken --review-comments succeeded"
+case $err in *broken*) ;; *) rp_fail "broken CLI message: $err" ;; esac
+rm -f "$F/broken" "$F/result.json"
+
+# Nothing reviewed: exit 0 and say so.
+rv --review -w --no-focus >"$RP_TMP/n.out" &
+pid=$!
+rp_wait "[ \"\$(rp_count_label review)\" = 1 ]" 10 || rp_fail "nothing-reviewed run opened no pane"
+quit
+wait "$pid" || rp_fail "nothing reviewed exited non-zero"
+grep -q "^Nothing reviewed: " "$RP_TMP/n.out" || rp_fail "nothing reviewed output: $(cat "$RP_TMP/n.out")"
+
 # The recorded tuicr output decodes and maps as the unit tests expect.
 cat >"$RP_TMP/fixture.lua" <<EOF
 package.path = "$RP_REPO/lua/?.lua;$RP_REPO/lua/?/init.lua;" .. package.path

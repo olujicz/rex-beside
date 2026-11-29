@@ -20,6 +20,9 @@ Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
        beside [-p PLACE] FILE.md
        CMD | beside [-p PLACE] [-]
        beside --edit [-p PLACE] [--no-focus] FILE[:LINE[:COL]]...
+       beside --review [-p PLACE] [-w [--timeout DUR]] [--no-focus]
+              [--commits REVSET | --staged] [--all] [--json]
+       beside --review-comments [-w [--timeout DUR]] [--all] [--json]
        beside --status [LABEL]
        beside --close [LABEL]
        beside --agents
@@ -58,6 +61,18 @@ Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
               beside you, at LINE (and COL), and move focus there
               (--no-focus keeps it here). Neovim is shared: later files open
               in the same editor, keeping unsaved changes.
+  --review    open your review tool (tuicr, or setup's review_tool) on this
+              repository's uncommitted changes beside you, with focus there
+              (--no-focus keeps it here); --commits REVSET reviews commits
+              instead, --staged only staged changes where the tool can. With
+              -w, wait until the review is closed, then print its comments:
+              a summary line, then each comment under its file and line.
+              With --timeout DUR, give up after DUR while the review is
+              still open and exit 75. --json prints the comments as JSON;
+              --all includes ones from earlier reviews in the same session
+  --review-comments
+              print the comments of the review beside last opened for this
+              repository, so far; with -w, first wait for it to be closed
   --status    list this tab's side panes: label, state, block ID and what
               each is doing or how it ended
   --close     close the pane labelled LABEL, or every pane rex-beside opened
@@ -372,7 +387,7 @@ if [ "${1:-}" = --_job ]; then
 fi
 
 mode='' keep='' kflag='' wait='' pos='' run='' focus=1 place='' after='' tmo=''
-watch='' every='' until_cmd='' fail_cmd=''
+watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
 while [ $# -gt 0 ]; do
@@ -399,7 +414,16 @@ while [ $# -gt 0 ]; do
         --fail) [ $# -ge 2 ] || bad_usage; fail_cmd=$2; shift 2 ;;
         -p) set_place "$@"; shift 2 ;;
         -w) wait=1 keep=1; shift ;;
-        --close | --status | --agents | --doctor | --version | --wait)
+        --commits)
+            { [ $# -ge 2 ] && [ -z "$scope" ]; } || bad_usage
+            scope=commits revset=$2
+            shift 2
+            ;;
+        --staged) [ -z "$scope" ] || bad_usage; scope=staged; shift ;;
+        --all) all=1; shift ;;
+        --json) json=1; shift ;;
+        --no-focus) nofocus=1; shift ;;
+        --close | --status | --agents | --doctor | --version | --wait | --review | --review-comments)
             [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
         --edit)
             # Its targets are the rest of the arguments. --no-focus and -p
@@ -429,10 +453,18 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+# The review options belong to --review; --all, --json and -w also to
+# --review-comments.
+review=''
+case $mode in review | review-comments) review=1 ;; esac
+[ -z "$scope$nofocus" ] || [ "$mode" = review ] || bad_usage
+[ -z "$all$json" ] || [ -n "$review" ] || bad_usage
+
 if [ -n "$mode" ]; then
     # --close and --status take an optional label; nothing takes options.
-    { [ -z "$run$keep$after$watch$every$until_cmd$fail_cmd" ] && [ "$pos" != - ]; } || bad_usage
-    [ -z "$place" ] || [ "$mode" = edit ] || bad_usage
+    { [ -z "$run$kflag$after$watch$every$until_cmd$fail_cmd" ] && [ "$pos" != - ]; } || bad_usage
+    [ -z "$wait" ] || [ -n "$review" ] || bad_usage
+    [ -z "$place" ] || [ "$mode" = edit ] || [ "$mode" = review ] || bad_usage
     case $mode in
         close | status | edit) ;;
         wait) [ -n "$pos" ] || bad_usage ;;
@@ -455,8 +487,8 @@ else
     file=${pos:--}
 fi
 
-# --timeout belongs to --wait and --watch.
-[ -z "$tmo" ] || [ "$mode" = wait ] || [ -n "$watch" ] || bad_usage
+# --timeout belongs to --wait, --watch and a review's -w.
+[ -z "$tmo" ] || [ "$mode" = wait ] || [ -n "$watch" ] || { [ -n "$review" ] && [ -n "$wait" ]; } || bad_usage
 # A watch needs time to run a round and a pause between rounds.
 if [ "$every" = 0 ] || { [ -n "$watch" ] && [ "$tmo" = 0 ]; }; then
     echo "beside: --every and --watch's --timeout must be at least 1s" >&2
@@ -627,7 +659,83 @@ job_result() { # job_result DIR [ALONE]: ALONE when no pane ever followed it
     exit "${jr_status:-1}"
 }
 
+# review_comments ARGS...: the comments action's result for this repository.
+review_comments() {
+    set -- cwd="$PWD" search_path="$PATH" "$@"
+    [ -z "$all" ] || set -- "$@" all=1
+    rex_action beside_review_comments "$@"
+}
+
+# print_review RESULT: prints a review's comments, as text or with --json
+# as JSON, and exits 0.
+print_review() {
+    if [ -n "$json" ]; then
+        printf '%s\n' "$(json_field json "$1")"
+    else
+        printf '%s\n' "$(json_field text "$1")"
+    fi
+    exit 0
+}
+
+# review_wait BLOCK: waits until the review in BLOCK is closed and prints
+# its comments; with --timeout, exits 75 when it is still open after that.
+review_wait() {
+    while :; do
+        if [ -n "$tmo" ]; then
+            rex wait --for "${tmo}s" "$1" >/dev/null 2>&1
+        else
+            rex wait "$1" >/dev/null 2>&1
+        fi
+        rw_result=$(review_comments if_closed=1) || exit 1
+        case $rw_result in *'"open":true'*) ;; *) print_review "$rw_result" ;; esac
+        if [ -n "$tmo" ]; then
+            echo "beside: the review is still open; run beside --review-comments -w to keep waiting" >&2
+            exit 75
+        fi
+    done
+}
+
 case $mode in
+    review)
+        if ! in_rex; then
+            # Outside Rex: tuicr here (setup's review_tool lives in Rex).
+            if ! command -v tuicr >/dev/null 2>&1; then
+                echo "beside: no review tool found; install tuicr (brew install tuicr) or set review_tool" >&2
+                exit 1
+            fi
+            case $scope in
+                staged) echo "beside: tuicr can't review staged changes" >&2; exit 1 ;;
+                commits) tuicr --no-update-check -r "$revset" ;;
+                *) tuicr --no-update-check -w ;;
+            esac
+            rc=$?
+            echo "beside: review finished; read the comments with tuicr"
+            exit "$rc"
+        fi
+        set -- cwd="$PWD" search_path="$PATH"
+        [ -z "$scope" ] || set -- "$@" scope="$scope"
+        [ -z "$revset" ] || set -- "$@" revset="$revset"
+        [ -z "$nofocus" ] || set -- "$@" focus=0
+        [ -z "$place" ] || set -- "$@" place="$place"
+        result=$(rex_action beside_review "$@") || exit 1
+        say_note "$result"
+        block=$(json_field block_id "$result")
+        if [ -z "$wait" ]; then
+            printf '%s\n' "$block"
+            exit 0
+        fi
+        review_wait "$block"
+        ;;
+    review-comments)
+        need_rex
+        if [ -n "$wait" ]; then
+            result=$(review_comments if_closed=1) || exit 1
+            case $result in *'"open":true'*) review_wait "$(json_field block_id "$result")" ;; esac
+            print_review "$result"
+        fi
+        result=$(review_comments) || exit 1
+        print_review "$result"
+        ;;
     wait)
         need_rex
         result=$(rex_action beside_job_find label="$label") || exit
