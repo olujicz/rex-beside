@@ -247,6 +247,41 @@ eq(
     "branch item title"
 )
 
+-- cowork: is the login shell at its prompt?
+local login = { pid = 1, name = "login" }
+eq(I.shell_idle({ child = { pid = 5, name = "sh" }, foreground = { pid = 5 } }), true, "idle sh")
+eq(
+    I.shell_idle({ child = login, foreground = { pid = 2, name = "fish" }, ancestors = { login } }),
+    true,
+    "idle under login"
+)
+eq(
+    I.shell_idle({
+        child = login,
+        foreground = { pid = 3, name = "ssh" },
+        ancestors = { { pid = 2 }, login },
+    }),
+    false,
+    "ssh"
+)
+eq(I.has_control("kubectl get pods"), false, "plain")
+eq({
+    I.has_control("ls\n"),
+    I.has_control("ls\r"),
+    I.has_control("a\27[A"),
+    I.has_control("x\127"),
+}, { true, true, true, true }, "controls")
+eq({ I.cursor_from_vt("\27[2;1Hfoo\27[5;12H") }, { 5, 12 }, "cursor")
+eq(I.utf8_prefix("~/p ❯ ls", 6), "~/p ❯ ", "utf8 prefix")
+eq({
+    I.line_is_empty("~/p ❯ "),
+    I.line_is_empty("$ "),
+    I.line_is_empty("~/p ❯ ls"),
+    I.line_is_empty(""),
+}, { true, true, false, false }, "line empty")
+eq({ I.new_lines({ "a", "b", "c" }, 1) }, { { "b", "c" }, 3 }, "new lines")
+eq({ I.new_lines({ "x" }, 5) }, { { "x" }, 1 }, "cleared screen")
+
 -- side_place: by the caller's shape in pixels, whatever the display.
 eq({
     I.side_place(200, 60, 8, 16), -- 1600x960 px: wide

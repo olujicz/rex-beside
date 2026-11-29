@@ -14,6 +14,7 @@ for _, part in ipairs({
     "editor",
     "agents",
     "review",
+    "cowork",
 }) do
     require("rex-beside." .. part)
 end
