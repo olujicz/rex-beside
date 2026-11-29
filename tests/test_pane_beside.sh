@@ -11,8 +11,6 @@ exists() { rp_blocks | jq -e --arg b "$1" '[.blocks[] | select(.block_id == $b)]
 # Opens a pane labelled logs and returns its ID.
 out=$(rp_do beside_run label=logs argv='["sleep","60"]') || rp_fail "pane_beside failed: $out"
 first=$(printf '%s' "$out" | jq -r .block_id)
-[ "$(printf '%s' "$out" | jq -r .version)" = "$(rp_version)" ] ||
-    rp_fail "result lacks the module version: $out"
 case $first in block:*) ;; *) rp_fail "no block_id in: $out" ;; esac
 [ "$(rp_count_label logs)" = 1 ] || rp_fail "expected one logs pane"
 exists "$first" || rp_fail "returned block_id is not in the session"
@@ -42,15 +40,6 @@ gone=$(rp_do beside_run label=gone argv='["sh","-c","sleep 0.5"]' | jq -r .block
 sleep 2
 exists "$kept" || rp_fail "keep=1 pane closed"
 exists "$gone" && rp_fail "pane without keep stayed open"
-
-# place=below makes a vertical split.
-rp_do beside_run label=below place=below ratio=30 argv='["sleep","60"]' >/dev/null || rp_fail "place=below failed"
-rp_view | jq -e '[.. | objects | select(.direction? == "vertical")] | length > 0' >/dev/null ||
-    rp_fail "no vertical split after place=below"
-
-# Bad place is rejected with the helper's message.
-err=$(rp_do beside_run label=x place=middle argv='["true"]' 2>&1) && rp_fail "place=middle succeeded"
-printf '%s' "$err" | grep -q "place must be right, below, left or above" || rp_fail "bad place message: $err"
 
 # Without a caller pane the action refuses.
 err=$(env -u REX_BLOCK rex do "$RP_HARNESS" --action beside_run label=x argv='["true"]' 2>&1) &&

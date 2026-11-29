@@ -43,21 +43,24 @@ local before = labels()
 answers = { nil }
 check(I.run_prompt(ctx) == nil and labels() == before, "a cancelled prompt opened a pane")
 
--- Arrange Side Panes…: the chosen layout is applied.
-answers = { "row" }
-check(I.arrange_menu(ctx) == "row", "arrange menu did not apply row")
-
--- Side Panes…: choosing a pane and Close closes it.
+-- Side Panes…: choosing a pane focuses it.
+local chosen
 answers = {
     function(spec)
         for _, item in ipairs(spec.items) do
-            if item.title == "sleep" then return item.id end
+            if item.title == "sleep" then chosen = item.id end
         end
+        return chosen
     end,
-    "close",
 }
-check(I.panes_menu(ctx) == "close", "panes menu did not close")
-check(labels():find("sleep", 1, true) == nil, "sleep pane still open: " .. labels())
+local returned = I.panes_menu(ctx)
+check(chosen ~= nil and returned == chosen, "panes menu chose nothing")
+local view = rex.call("session.view", { session_id = ctx.session_id }) or {}
+local focused
+for _, w in ipairs(view.windows or {}) do
+    focused = focused or w.focused_block_id
+end
+check(focused == chosen, "panes menu did not focus the pane")
 
 -- Show Markdown Beside… without a file opens the picker.
 answers = { function(spec) return spec.items[1].id end }

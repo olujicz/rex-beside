@@ -1,16 +1,16 @@
 -- rex-beside: Showing Markdown beside the caller, and the Markdown file picker.
 local core = require("rex-beside.core")
 local M, I = core.M, core.I
-local call, exec_ok = core.call, core.exec_ok
+local exec_ok = core.exec_ok
 
--- Markdown actions run programs (git, which, test) where Rex runs, so they
--- can't serve a pane that belongs to a remote host.
+-- Markdown and editor actions run programs (git, which, test) where Rex
+-- runs, so they can't serve a pane that belongs to a remote host.
 function I.require_local(ctx)
     if ctx and ctx.server then
         error(
-            "Markdown panes aren't supported for panes on a remote host ("
+            "rex-beside can't open this for a pane on a remote host ("
                 .. tostring(ctx.server)
-                .. ") yet; run rex-beside there instead",
+                .. ") yet; run beside there instead",
             0
         )
     end
@@ -27,9 +27,8 @@ function I.markdown_detail(path, home)
     return "Showing " .. path
 end
 
--- Opens a Markdown file beside the caller (terminal viewer) or in a
--- desktop app. args: path (absolute), viewer?, app?, ratio?, place?,
--- search_path? (the caller's PATH, for finding the viewer)
+-- Opens a Markdown file beside the caller. args: path (absolute),
+-- search_path? (the caller's PATH, for finding the viewer), place?
 function I.show_markdown(ctx, args)
     I.require_local(ctx)
     local path = args.path
@@ -44,53 +43,28 @@ function I.show_markdown(ctx, args)
     end
     file:close()
 
-    local function find(name) return I.find_executable(name, args.search_path) end
-    local viewer = I.resolve_viewer({
-        call = { viewer = args.viewer, app = args.app },
-        config = (M.config or {}).markdown_viewer,
-    }, find)
-    if viewer.kind == "app" then
-        local uname = rex.exec({ "/usr/bin/uname", "-s" })
-        local os_name = uname and uname.ok and uname.stdout:gsub("%s+$", "") or "unknown"
-        local argv = I.app_command(os_name, viewer.app, path, find)
-        if not I.has_local_app_client(call("client.list", {})) then
-            error("desktop app mode needs a Rex window on this machine; use a terminal viewer", 0)
-        end
-        local ok, result = exec_ok(argv)
-        if not ok then
-            error(
-                "cannot open "
-                    .. path
-                    .. ": "
-                    .. tostring(result and result.stderr or "exec failed"),
-                0
-            )
-        end
-        return { opened_app = viewer.app, path = path }
-    end
-    return {
-        block_id = I.open_beside(ctx, {
-            label = "markdown",
-            detail = I.markdown_detail(path),
-            argv = I.viewer_argv(viewer.argv, path),
-            cwd = dir,
-            ratio = args.ratio,
-            place = args.place,
-            layout = args.layout,
-        }),
-    }
+    local viewer = I.resolve_viewer(
+        (M.config or {}).markdown_viewer,
+        function(name) return I.find_executable(name, args.search_path) end
+    )
+    local block_id, note = I.open_beside(ctx, {
+        label = "markdown",
+        detail = I.markdown_detail(path),
+        argv = I.viewer_argv(viewer, path),
+        cwd = dir,
+        place = args.place,
+    })
+    return { block_id = block_id, note = note }
 end
 
--- Markdown files under the caller's Git root (or its directory), for a
--- picker. Returns the root, the paths relative to it, and a set of the ones
--- Git doesn't track yet (a plan an agent just wrote).
+-- Markdown files under the caller's Git root (or its directory), for the
+-- picker. Returns the root and the paths relative to it.
 function I.markdown_files(cwd)
     local root = cwd
     local repo = rex.exec({ "/usr/bin/git", "-C", cwd, "rev-parse", "--show-toplevel" })
-    local files, untracked = {}, {}
+    local files = {}
     if repo and repo.ok then
         root = repo.stdout:gsub("\n$", "")
-        -- -t tags each name: "? " for untracked, a letter for tracked.
         local listed = rex.exec({
             "/usr/bin/git",
             "-C",
@@ -99,16 +73,14 @@ function I.markdown_files(cwd)
             "core.quotePath=false",
             "ls-files",
             "-z",
-            "-t",
             "--cached",
             "--others",
             "--exclude-standard",
             "--",
             "*.md",
         })
-        for tag, name in (listed and listed.ok and listed.stdout or ""):gmatch("(%S) ([^%z]+)") do
+        for name in (listed and listed.ok and listed.stdout or ""):gmatch("[^%z]+") do
             files[#files + 1] = name
-            if tag == "?" then untracked[name] = true end
         end
     else
         local found =
@@ -118,16 +90,15 @@ function I.markdown_files(cwd)
         end
     end
     table.sort(files)
-    return root, files, untracked
+    return root, files
 end
 
 -- rex.ui.pick shows at most this many items.
 I.pick_limit = 2000
 
 -- Picker items for Markdown files: the name as title, its folder as
--- subtitle, "??" for untracked files. Returns the items and a title that
--- says when the list was cut to the picker's limit.
-function I.pick_items(root, files, untracked)
+-- subtitle, cut to the picker's limit.
+function I.pick_items(root, files)
     local items = {}
     for i, rel in ipairs(files) do
         if i > I.pick_limit then break end
@@ -137,26 +108,18 @@ function I.pick_items(root, files, untracked)
             title = name or rel,
             subtitle = dir,
             icon = "document",
-            detail = untracked[rel] and "??" or nil,
         }
     end
-    local title = "Show Markdown Beside"
-    if #files > I.pick_limit then
-        title = ("%s (first %d of %d)"):format(title, I.pick_limit, #files)
-    end
-    return items, title
+    return items
 end
 
 function I.show_markdown_pick(ctx)
     I.require_pane(ctx)
     I.require_local(ctx)
-    local root, files, untracked = I.markdown_files(I.caller_cwd(ctx))
+    local root, files = I.markdown_files(I.caller_cwd(ctx))
     if #files == 0 then error("No Markdown files under " .. root, 0) end
-    local items, title = I.pick_items(root, files, untracked)
-    local path, reason, detail = rex.ui.pick({ title = title, items = items })
-    if not path then
-        if reason and reason ~= "cancelled" then error(detail or reason, 0) end
-        return nil
-    end
+    local path =
+        I.picked(rex.ui.pick({ title = "Show Markdown Beside", items = I.pick_items(root, files) }))
+    if not path then return nil end
     return I.show_markdown(ctx, { path = path })
 end

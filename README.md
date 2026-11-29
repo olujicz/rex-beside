@@ -85,7 +85,8 @@ require("rex-beside").setup{}
 ```
 
 `install.sh --uninstall` removes the links. `--prefix DIR` and
-`--config-dir DIR` change where they go.
+`--config-dir DIR` change where they go. `--skills` also links the agent
+skill (see below).
 
 ### The agent skill
 
@@ -105,37 +106,10 @@ codex plugin add rex-beside@rex-beside
 
 Start a new session afterwards so the agent loads the skill.
 
-#### Without a marketplace
-
-If plugin marketplaces are blocked where you work, `install-skills.sh` puts
-the skill straight into the agents' skill folders: `~/.claude/skills` for
-Claude Code and `~/.agents/skills` for Codex. By default it installs for
-each agent whose folder (`~/.claude`, `~/.codex`) exists.
-
-From a clone it links the skill, so `git pull` updates it:
-
-```sh
-~/.local/share/rex-beside/install-skills.sh
-```
-
-Without a clone it downloads the repository and copies the skill:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/olujicz/rex-beside/main/install-skills.sh | sh
-```
-
-| Option                         | Meaning                                                                                                          |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `-l LAYOUT`                    | How side panes are arranged; see [Layouts](#layouts). Default `auto`, or `$REX_BESIDE_LAYOUT`.                   |
-| `-p right\|below\|left\|above` | Where the first side pane goes. Default `right`.                                                                 |
-| `-r PCT`                       | How much space the first side pane gets, in percent. Default 45, or `$REX_BESIDE_RATIO`.                         |
-| `-k`                           | Keep the pane open after the command exits.                                                                      |
-| `-w`                           | Wait for the command to exit, print what the pane shows and exit with the command's status. The pane stays open. |
-
-Set `REX_BESIDE_TARBALL` to a `.tar.gz` URL or file to download from a
-mirror. `install.sh --skills` runs `install-skills.sh` for you.
-
-Any other agent that reads Agent Skills can use
+If plugin marketplaces are blocked where you work, `install.sh --skills`
+links the skill into `~/.claude/skills` for Claude Code and
+`~/.agents/skills` for Codex, for each agent you have installed. Any other
+agent that reads Agent Skills can use
 `npx skills add olujicz/rex-beside --skill rex-beside`.
 
 ## Usage
@@ -146,18 +120,16 @@ With `--`, rex-beside runs a command. Without it, rex-beside shows Markdown.
 
 ```sh
 beside devserver -- npm run dev
-beside tests -p below -r 30 -- cargo watch -x test
 beside logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
 beside report -k -- git log --oneline -20
 beside tests -w -- npm test
 ```
 
-| Option                         | Meaning                                                                                                          |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `-p right\|below\|left\|above` | Where the pane goes. Default `right`.                                                                            |
-| `-r PCT`                       | How much of the space it gets, in percent. Default 45, or `$REX_BESIDE_RATIO`.                                   |
-| `-k`                           | Keep the pane open after the command exits.                                                                      |
-| `-w`                           | Wait for the command to exit, print what the pane shows and exit with the command's status. The pane stays open. |
+| Option | Meaning                                                                                                          |
+| ------ | ---------------------------------------------------------------------------------------------------------------- |
+| `-p`   | Where the pane goes: `right` or `below` (see [Where panes go](#where-panes-go)).                                 |
+| `-k`   | Keep the pane open after the command exits.                                                                      |
+| `-w`   | Wait for the command to exit, print what the pane shows and exit with the command's status. The pane stays open. |
 
 Without `-w` it prints the new pane's block ID and returns straight away.
 `-w` suits one-shot commands, such as a test run, where you want to watch
@@ -167,47 +139,47 @@ current terminal.
 rex-beside only replaces panes it opened. If a pane you labelled yourself has
 the same label, it refuses and asks for another label.
 
-### Layouts
+### Where panes go
 
-rex-beside arranges its panes so yours keeps its size:
-
-| Layout   | Arrangement                                                                                                                                                               |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `column` | Side panes stack in a column beside your pane, sharing its height evenly.                                                                                                 |
-| `row`    | Side panes sit in a row below your pane, sharing its width evenly.                                                                                                        |
-| `mixed`  | Markdown gets a full-height column on the right; commands share a row below your pane.                                                                                    |
-| `split`  | Every pane splits your pane, with no arranging.                                                                                                                           |
-| `auto`   | The default. Picks `mixed` for a very large pane (200×45 cells or more), `column` when it is wide (156 columns or more), `row` when it is tall but narrow, else `column`. |
-
-A tab keeps the layout of its first side pane, so `-l`, `-p` and `-r` only
-matter for that pane: `-p left` or `-p below` gives a column or row on that
-side, and `-r` sets its size. Replacing a pane keeps it in its place, and
-closing one evens out the rest.
+A tab has up to two places for side panes: a column on the right and a row
+below your pane. `-p right` or `-p below` picks one; it works for commands,
+Markdown (`beside -p right PLAN.md`) and `--edit`.
 
 ```sh
-beside --layout            # the setting, what auto picks here, this tab's layout
-beside --arrange mixed     # move this tab's panes into another layout
-beside --arrange           # pick the layout again, e.g. after resizing the window
+beside -p right PLAN.md                      # the document: full height
+beside -p below devserver -- npm run dev     # output: a row under you
+beside logs -- tail -f log/development.log   # joins the row below
 ```
 
-`--arrange` moves the open panes without restarting what runs in them. The
-agent skill reads `--layout`: when the setting is `auto`, an agent picks a
-layout to suit its work (`mixed` for a plan beside commands, `row` for long
-log lines) and re-arranges once when the work changes. A layout you set in
-`setup{}` or `REX_BESIDE_LAYOUT` is never overridden.
+Without `-p`, a pane goes where the tab's last one went. The tab's first
+pane goes by your pane's shape on screen: on the right when it is at least
+half again as wide as it is tall, otherwise below. The shape is measured in
+pixels (from Rex's cell size), not characters, so the same pane layout comes
+out on a laptop, a 4K or portrait monitor, at any scale or font size. Your
+pane keeps its size,
+panes in the same place share it evenly, replacing one keeps it in its
+place (unless `-p` moves it), and closing one evens out the rest.
+
+The column on the right is full height only when it comes first; opened
+after the row below, it is as tall as your pane.
+
+rex-beside keeps new panes readable. When a pane where you asked (or where
+the default puts it) would get fewer than 30 columns or 6 rows, it goes in
+the other place, and `beside` prints a note such as `beside: not enough room
+on the right; opened tests below` on stderr. If neither place has room, it
+goes where you asked. Replacing a pane in its place never moves it.
 
 ### Show Markdown
 
 ```sh
 beside PLAN.md              # created if it doesn't exist yet
 git log -5 | beside         # piped Markdown
-beside -p below -r 30 PLAN.md
-beside -v 'glow -p' notes.md
 ```
 
 There's one Markdown pane per tab, labelled `markdown`. A second file
 replaces the first. Piped Markdown goes to one temporary file per pane, so
 piping again updates the same pane, and files left for a day are removed.
+Outside Rex the Markdown opens in `$PAGER`.
 
 ### Edit files
 
@@ -221,15 +193,12 @@ beside --edit --no-focus config.toml   # open it, but keep focus here
 traces; a file whose name contains `:` opens as named. Focus moves to the
 editor unless you pass `--no-focus`.
 
-With Neovim there's one editor pane per tab, labelled `editor`. It listens
-on a socket, so later files open in the same Neovim at their line, with
-`:drop`, and files you have open there, with their unsaved changes, stay.
-Any other editor gets one pane per file, labelled `edit:NAME`; opening that
-file again focuses its pane instead of restarting the editor.
-
-The editor is the first of `$REX_BESIDE_EDITOR`, `setup{ editor = {...} }`,
-`$VISUAL`, `$EDITOR`, `nvim` if installed, else `vi`. Outside Rex the editor
-runs in the current terminal.
+The editor is `$VISUAL`, else `$EDITOR`, else `nvim` if installed, else
+`vi`. It opens in one pane per tab, labelled `editor`. Neovim listens on a
+socket, so later files open in the same Neovim at their line, with `:drop`,
+and files you have open there, with their unsaved changes, stay. Any other
+editor can't be reached once it runs, so `beside --edit` refuses while its
+pane is open. Outside Rex the editor runs in the current terminal.
 
 A bare `beside --close` leaves editor panes alone, and `beside --close
 editor` refuses while Neovim has unsaved changes.
@@ -244,13 +213,11 @@ indicators, and tools that read program status, such as dashboards, pick it
 up too.
 
 ```sh
-beside --status               # each side pane and its state
-beside --tail tests           # a pane's last 20 lines; -n 50 for more
+beside --status                       # each side pane and its state
+rex capture -b tests --trim --unwrap  # a pane's text
 ```
 
-Rex keeps a pane open when its command fails. The output of a failed
-command is also saved, so `beside --tail LABEL` still shows it after you
-close the pane. Turn status reporting off with `setup{ status = false }`.
+Rex keeps a pane open when its command fails, so you can read it.
 
 ### Close, check
 
@@ -262,45 +229,38 @@ beside --version
 ```
 
 `--doctor` checks that you are in a Rex pane, that the module is loaded and
-matches the command's version, which Markdown viewer and editor it would use, and
-whether the agent skill is installed.
+matches the command's version, which Markdown viewer and editor it would use,
+and whether the agent skill is installed.
 
 ### Actions
 
 rex-beside's actions are grouped under "Beside" in the command palette. Run
 from the palette or a key, they ask for what they need:
 
-| Action            | In the palette                                                                |
-| ----------------- | ----------------------------------------------------------------------------- |
-| `beside_run`      | Run Command Beside…: asks for a command and runs it beside you.               |
-| `beside_markdown` | Show Markdown Beside…: picks a Markdown file in this repository.              |
-| `beside_status`   | Side Panes…: lists the side panes with their state; focus, zoom or close one. |
-| `beside_arrange`  | Arrange Side Panes…: picks a layout, marking the current one.                 |
-| `beside_close`    | Close Side Panes: closes every side pane in this tab.                         |
-| `beside_info`     | Reports the version, settings and Markdown viewer.                            |
+| Action            | In the palette                                                       |
+| ----------------- | -------------------------------------------------------------------- |
+| `beside_run`      | Run Command Beside…: asks for a command and runs it beside you.      |
+| `beside_markdown` | Show Markdown Beside…: picks a Markdown file in this repository.     |
+| `beside_edit`     | Opens files in your editor beside you (from `beside --edit`).        |
+| `beside_status`   | Side Panes…: lists the side panes with their state; focuses one.     |
+| `beside_close`    | Close Side Panes: closes every side pane in this tab except editors. |
+| `beside_info`     | Reports the version, Markdown viewer and editor.                     |
 
 The `beside` command calls the same actions with arguments, as do
-`rex do beside_run label=tests argv='["npm","test"]'` and scripts.
+`rex do beside_run label=tests argv='["npm","test"]'` and scripts. To put
+one on a key, use `rex.bind` in your `init.lua`, for example
+`rex.bind("ctrl+cmd+m", "beside_markdown")`.
 
-The Markdown actions run `git` and the viewer lookup where Rex runs, so from
-the palette they don't work yet in a pane on a remote host. Run `beside`
-on that host instead.
+The Markdown and editor actions run `git` and look up programs where Rex
+runs, so they don't work yet for a pane on a remote host. Run `beside` on
+that host instead.
 
 ## Configuration
 
 ```lua
 require("rex-beside").setup{
-  ratio = 45,                -- size of the first side pane, in percent
-  layout = "auto",           -- auto, column, row, mixed or split
-  status = true,             -- report command panes' state to Rex
-  place = "right",           -- where it goes: right, below, left or above
-  markdown_viewer = nil,     -- see below; nil picks one for you
-  editor = nil,              -- e.g. { "nvim" }; nil uses $VISUAL, $EDITOR, nvim, vi
-  keys = {                   -- none are bound unless you set them
-    pick_markdown = "ctrl+cmd+m",
-    close_side_panes = nil,
-    arrange = nil,           -- re-pick the layout, e.g. after a resize
-  },
+  ratio = 45,              -- size of a new column or row, in percent
+  markdown_viewer = nil,   -- see below; nil picks one for you
 }
 ```
 
@@ -310,7 +270,8 @@ of `init.lua` from loading.
 
 ## Markdown viewers
 
-Without `markdown_viewer`, rex-beside uses the first of these it finds:
+Without `markdown_viewer`, rex-beside uses the first of these it finds on
+your `PATH`:
 
 1. `leaf -w` (live reload)
 2. `glow -t` (live reload since glow 2.1)
@@ -328,49 +289,8 @@ markdown_viewer = { "mdcat", "--paginate", "{file}" }
 ```
 
 Other terminal viewers that work: `mdfried`, `mdt` (md-tui), `frogmouth`,
-`mdless`.
-
-For one call, use `beside -v 'COMMAND' FILE.md`. For every call from a shell, set
-`REX_BESIDE_MARKDOWN_VIEWER`. A per-call choice beats the environment, which
-beats `setup{}`.
-
-### Follow light and dark mode
-
-A viewer picks its own colors. glow detects the terminal's background. leaf
-would use its dark `ocean` theme even in light mode, so when rex-beside
-picks leaf itself and you haven't chosen a leaf theme (no `LEAF_THEME` and
-no `theme =` in leaf's `config.toml`), it starts leaf in `arctic` in light
-mode and `ocean` in dark mode. It reads the appearance when the pane opens:
-macOS's light or dark setting, or GNOME's color scheme on Linux.
-`beside --doctor` shows when this applies.
-
-To follow light and dark mode with your own leaf themes instead, choose the
-theme when the pane opens:
-
-```lua
-require("rex-beside").setup{
-  markdown_viewer = {
-    "/bin/sh", "-c",
-    'theme=my-light; '
-      .. '[ "$(/usr/bin/defaults read -g AppleInterfaceStyle 2>/dev/null)" = Dark ] && theme=my-dark; '
-      .. 'LEAF_THEME=$theme exec /opt/homebrew/bin/leaf -w "$1"',
-    "leaf", "{file}",
-  },
-}
-```
-
-`my-light` and `my-dark` are files in `~/.config/leaf/themes`.
-
-### Use a desktop app instead
-
-```lua
-markdown_viewer = { app = "Marked 2" }   -- app = true uses your default .md app
-```
-
-Or `beside --app Typora FILE.md`, or `REX_BESIDE_MARKDOWN_APP`. No pane
-opens; the app does. Whether it reloads on save is up to the app. The app
-opens on the machine running the Rex server, so rex-beside refuses when no Rex
-window is connected on that machine.
+`mdless`. To pick a theme by light or dark mode, run the viewer through
+`sh -c` and choose the theme there.
 
 ## Your themes and settings
 
@@ -393,7 +313,9 @@ panes too, with nothing to change here.
 ## For agents
 
 The `rex-beside` skill tells an agent to check that it runs inside Rex
-and to use one label per purpose (`devserver`, `tests`, `logs`). It leaves
+and to use one label per purpose (`devserver`, `tests`, `logs`). It
+teaches it to arrange the tab for the work: documents and the editor in the
+column on the right, logs, servers and test runs in the row below. It leaves
 your viewer choice alone and doesn't open panes for output only the agent
 needs to read. Read it in [skills/rex-beside/SKILL.md](skills/rex-beside/SKILL.md).
 
@@ -408,8 +330,8 @@ make test    # all tests
 ```
 
 `make test` needs a running local Rex server. The tests create and remove
-their own sessions. CI runs the lint and `make test-offline`, the installer
-tests, which need no Rex. `types/rex.lua` describes the Rex Lua API for the
+their own sessions. CI runs the lint and `make test-offline`: the unit tests
+and the tests that need no Rex. `types/rex.lua` describes the Rex Lua API for the
 language server.
 
 ## Licence

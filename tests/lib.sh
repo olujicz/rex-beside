@@ -12,15 +12,13 @@ points_into_repo() { [ -L "$1" ] && case $(readlink "$1") in "$RP_REPO"/*) true 
 # The version the plugin manifest states.
 rp_version() { jq -r .version "$RP_REPO/.claude-plugin/plugin.json"; }
 
-# The leaf theme rex-beside picks for the current appearance when the user
-# chose none: arctic in light mode, nothing (leaf's dark default) otherwise.
-rp_leaf_theme() {
-    case $(uname -s) in
-        Darwin) [ "$(defaults read -g AppleInterfaceStyle 2>/dev/null)" = Dark ] || echo arctic ;;
-        *) case $(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null) in
-            *prefer-light* | *default*) echo arctic ;;
-        esac ;;
-    esac
+# Writes a harness like tests/harness.lua that passes OPTS (a Lua table) to
+# setup, and prints its path: rp_harness_with NAME OPTS
+rp_harness_with() {
+    mkdir -p "$RP_TMP"
+    printf 'package.path = "%s/lua/?.lua;%s/lua/?/init.lua;" .. package.path\nrequire("rex-beside").setup(%s)\n' \
+        "$RP_REPO" "$RP_REPO" "$2" >"$RP_TMP/$1.lua"
+    printf '%s\n' "$RP_TMP/$1.lua"
 }
 
 rp_fail() {

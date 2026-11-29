@@ -42,13 +42,25 @@ printf '%s' "$err" | grep -qF "$RP_TMP/bin/beside" || rp_fail "refusal does not 
 [ "$(cat "$RP_TMP/bin/beside")" = mine ] || rp_fail "existing file changed"
 rm "$RP_TMP/bin/beside"
 
-# --skills links into existing agent skill directories only.
-mkdir -p "$RP_TMP/home/.claude/skills"
-inst --skills >/dev/null || rp_fail "skills install failed"
+# --skills links the skill for the agents installed here, and only those.
+err=$(env -u CLAUDE_CONFIG_DIR HOME="$RP_TMP/home" sh "$RP_REPO/install.sh" --bin-only --prefix "$RP_TMP/bin" --skills)
+printf '%s' "$err" | grep -q "found neither" || rp_fail "no note without agents: $err"
+inst_skills() { env -u CLAUDE_CONFIG_DIR HOME="$RP_TMP/home" sh "$RP_REPO/install.sh" --bin-only --prefix "$RP_TMP/bin" --skills "$@"; }
+mkdir -p "$RP_TMP/home/.claude"
+inst_skills >/dev/null || rp_fail "skills install failed"
 points_into_repo "$RP_TMP/home/.claude/skills/rex-beside" || rp_fail "no Claude skill link"
-[ -e "$RP_TMP/home/.codex" ] && rp_fail "created ~/.codex"
-inst --uninstall --skills >/dev/null
-[ -L "$RP_TMP/home/.claude/skills/rex-beside" ] && rp_fail "skill link left"
+[ -e "$RP_TMP/home/.agents" ] && rp_fail "created ~/.agents without Codex"
+mkdir -p "$RP_TMP/home/.codex"
+inst_skills >/dev/null || rp_fail "skills install with Codex failed"
+points_into_repo "$RP_TMP/home/.agents/skills/rex-beside" || rp_fail "no Codex skill link"
+inst_skills --uninstall >/dev/null
+[ -L "$RP_TMP/home/.claude/skills/rex-beside" ] && rp_fail "Claude skill link left"
+[ -L "$RP_TMP/home/.agents/skills/rex-beside" ] && rp_fail "Codex skill link left"
+# Someone else's skill with the same name is never replaced.
+mkdir -p "$RP_TMP/home/.claude/skills/rex-beside"
+err=$(inst_skills 2>&1) && rp_fail "replaced a foreign skill"
+printf '%s' "$err" | grep -qF "skills/rex-beside" || rp_fail "refusal does not name the skill: $err"
+rm -rf "$RP_TMP/home/.claude" "$RP_TMP/home/.codex"
 
 # Paths with spaces.
 spaced="$RP_TMP/my bin"
@@ -60,24 +72,4 @@ err=$(HOME=$RP_TMP/home sh "$RP_REPO/install.sh" --bin-only --prefix "$spaced" 2
 printf '%s' "$err" | grep -qF "$spaced/beside" || rp_fail "spaced refusal: $err"
 rm "$spaced/beside"
 
-# Links from before the rename to rex-beside are removed.
-ln -s "$RP_REPO/bin/rex-pane" "$RP_TMP/bin/rex-pane"
-ln -s "$RP_REPO/lua/rex-pane.lua" "$RP_TMP/config/rex-pane.lua"
-inst --bin-only >/dev/null || rp_fail "install with pre-rename links failed"
-[ -L "$RP_TMP/bin/rex-pane" ] && rp_fail "old rex-pane command link left"
-[ -L "$RP_TMP/config/rex-pane.lua" ] && rp_fail "old rex-pane.lua link left"
-
-# The single-file module link older versions made is removed.
-ln -s "$RP_REPO/lua/rex-beside.lua" "$RP_TMP/config/rex-beside.lua"
-inst >/dev/null || rp_fail "install with the single-file link failed"
-[ -L "$RP_TMP/config/rex-beside.lua" ] && rp_fail "single-file module link left"
-inst --uninstall >/dev/null
-
-# The leaf-pane link older versions made is removed; someone else's is kept.
-ln -s "$RP_REPO/bin/leaf-pane" "$RP_TMP/bin/leaf-pane"
-inst --bin-only >/dev/null || rp_fail "install with a legacy link failed"
-[ -L "$RP_TMP/bin/leaf-pane" ] && rp_fail "legacy leaf-pane link left"
-printf 'mine\n' >"$RP_TMP/bin/leaf-pane"
-inst --bin-only >/dev/null || rp_fail "install with a foreign leaf-pane failed"
-[ "$(cat "$RP_TMP/bin/leaf-pane")" = mine ] || rp_fail "foreign leaf-pane changed"
 exit 0

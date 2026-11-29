@@ -59,8 +59,8 @@ git init -q && git add -A && git -c user.name=demo -c user.email=demo@example.co
 had_editor=$("$rp" --status editor >/dev/null 2>&1 && echo 1)
 cleanup() {
     [ -n "$keep" ] && return
-    for label in tests logs devserver markdown edit:add.sh; do "$rp" --close "$label" 2>/dev/null; done
-    # The shared Neovim pane only if the demo started it, not one you had.
+    for label in tests logs devserver markdown; do "$rp" --close "$label" 2>/dev/null; done
+    # The editor pane only if the demo started it, not one you had.
     [ -n "$had_editor" ] || "$rp" --close editor 2>/dev/null
     cd / && rm -rf "$work"
 }
@@ -72,24 +72,24 @@ say "Project copy: $work"
 
 step "A plan beside you"
 say "Agents keep a plan open where you can see it. Edits show up live."
-shown "beside PLAN.md"
-"$rp" PLAN.md >/dev/null || exit 1
-layout=$("$rp" --doctor 2>/dev/null | sed -n 's/^ok    layout: \([^;]*\);.*/\1/p')
-[ -z "$layout" ] || say "Layout: $layout. Every side pane joins it; your pane keeps its size."
+shown "beside -p right PLAN.md"
+"$rp" -p right PLAN.md >/dev/null || exit 1
+say "Documents go in a full-height column on the right; your pane keeps its size."
 pause
 
 step "A dev server"
 if command -v python3 >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
     port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
-    shown "beside devserver -- python3 -m http.server $port --directory public"
-    "$rp" devserver -- python3 -m http.server "$port" --bind 127.0.0.1 --directory public >/dev/null || exit 1
+    shown "beside -p below devserver -- python3 -m http.server $port --directory public"
+    "$rp" -p below devserver -- python3 -m http.server "$port" --bind 127.0.0.1 --directory public >/dev/null || exit 1
     i=0
     until curl -fs "http://127.0.0.1:$port/" >/dev/null 2>&1; do
         i=$((i + 1))
         [ $i -le 50 ] || { say "the server didn't start"; exit 1; }
         sleep 0.1
     done
-    say "It runs in its own pane, labelled devserver; running it again would replace it."
+    say "Output goes in a row below you. Running it again with the label devserver"
+    say "would replace this pane."
     tick "Start the dev server"
 else
     say "Skipped: needs python3 and curl."
@@ -108,7 +108,8 @@ for path in / /about /missing; do
 done
 echo "$(date +%H:%M:%S) ERROR add() returned the wrong total" >>app.log
 tick "Watch the app log"
-say "Requests reach the server, and the log tail shows an error."
+say "Without -p it joins the row below, where the last pane went. Requests reach"
+say "the server, and the log tail shows an error."
 pause
 
 step "Read a pane"
@@ -129,7 +130,7 @@ tick "Run the tests"
 pause
 
 step "Check on everything at once"
-say "Panes report their state to Rex's own UI; --status lists it, --tail reads one."
+say "Panes report their state to Rex's own UI; --status lists it."
 shown "beside --status"
 "$rp" --status | indent
 pause
@@ -175,13 +176,6 @@ shown "git log --format='- %s' | beside"
     echo
     echo "Tests: all passing."
 } | "$rp" >/dev/null || exit 1
-pause
-
-step "Re-arrange for the work at hand"
-say "The work is now the summary beside a running server: Markdown full height,"
-say "commands below. Panes move without restarting."
-shown "beside --arrange mixed"
-"$rp" --arrange mixed | indent
 pause
 
 step "Close panes by label"

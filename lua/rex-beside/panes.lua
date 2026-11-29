@@ -2,18 +2,11 @@
 -- run.sh to report their state to Rex.
 local core = require("rex-beside.core")
 local M, I = core.M, core.I
-local call, terminal, shell_flavor, places, truthy =
-    core.call, core.terminal, core.shell_flavor, core.places, core.truthy
+local call, terminal = core.call, core.terminal
 
--- Where a command's output is saved when it fails, so it can be read after
--- its pane has closed.
-function I.runs_dir() return (I.state_path():gsub("/[^/]+$", "")) .. "/runs" end
-
--- argv wrapped in run.sh, which reports its state to Rex, or argv itself
--- when status reporting is off.
+-- argv wrapped in run.sh, which reports its state to Rex.
 function I.wrap_command(label, argv)
-    if (M.config or {}).status == false then return argv end
-    local wrapped = { "/bin/sh", I.run_script, label, I.runs_dir() }
+    local wrapped = { "/bin/sh", I.run_script, label }
     for _, arg in ipairs(argv) do
         wrapped[#wrapped + 1] = arg
     end
@@ -21,14 +14,12 @@ function I.wrap_command(label, argv)
 end
 
 -- Opens argv in a new pane beside the caller and returns its block ID.
--- opts: label, argv (list), ratio?, place?, layout?, keep? (boolean),
--- wrap? (report status), cwd?, focus? (move focus to it), fields? (merged
--- into its state entry)
+-- opts: label, argv (list), place? (right or below), keep? (boolean),
+-- wrap? (report status), cwd?, focus? (move focus to it), detail?, fields?
+-- (merged into its state entry). Returns the block ID and, when the pane
+-- went elsewhere for lack of room, a note saying so.
 function I.open_beside(ctx, opts)
     local config = M.config or {}
-    if opts.place and not places[opts.place] then
-        error("place must be right, below, left or above", 0)
-    end
     local st = I.tab_state(ctx)
 
     -- Replace only panes rex-beside opened; never one the user labelled, nor
@@ -58,35 +49,51 @@ function I.open_beside(ctx, opts)
         end
     end
 
-    local layout = I.choose_layout(ctx, st, opts)
-    local group, place, span
-    if layout ~= "split" then
-        group, place, span = I.group_for(layout, opts.label, opts.place)
+    -- Which stack: the one asked for, else the replaced pane's, else the
+    -- one the tab used last, else the one that suits the caller's size.
+    local replaced = replace[1] and st.tab[replace[1]]
+    local cols, rows, cw, ch = I.caller_size(ctx)
+    local wanted = opts.place
+        or (replaced and replaced.place)
+        or I.tab_place(st)
+        or I.side_place(cols, rows, cw, ch)
+    if wanted ~= "right" and wanted ~= "below" then error("place must be right or below", 0) end
+    local pct = config.ratio or 45
+    local _, rects = I.window_layout(ctx)
+    local in_place = replaced and (replaced.place or "right") == wanted
+    -- A new pane goes in the other place when there is no room for a
+    -- readable one where it was wanted. The window's size in cells follows
+    -- from the caller's size and its share of the window.
+    local place, note = wanted, nil
+    local caller = rects[ctx.block_id]
+    if not in_place and cols and caller then
+        local win = { cols / caller[3], rows / caller[4] }
+        place = I.roomy_place(wanted, function(p)
+            local members = {}
+            for _, id in ipairs(I.stack_members(st, rects, p)) do
+                members[#members + 1] = rects[id]
+            end
+            return I.new_pane_size(p, win, caller, members, pct)
+        end)
+        if place ~= wanted then
+            local where = { right = "on the right", below = "below" }
+            note = ("not enough room %s; opened %s %s"):format(
+                where[wanted],
+                opts.label,
+                where[place]
+            )
+        end
     end
-
-    -- Where the new pane goes: in place of the one it replaces, after the
-    -- last pane of its group, or (for a group's first pane) beside the
-    -- caller with -p and -r.
+    -- Where in it: in place of the replaced pane, after the stack's last
+    -- pane, or (to start the stack) beside the caller.
+    local members = I.stack_members(st, rects, place)
     local anchor, split = ctx.block_id, nil
-    local tree, rects = I.window_layout(ctx)
-    local members = group and I.group_members(st, group, rects) or {}
-    if group and (replace[1] or members[1]) then
-        anchor = replace[1] or members[#members]
+    if in_place then anchor = replace[1] end
+    if anchor == ctx.block_id and members[1] then anchor = members[#members] end
+    if anchor ~= ctx.block_id then
         split = { direction = I.stack_direction(place), side = "after", ratio = 0.5 }
     else
-        -- A spanning group's first pane splits the region that holds the
-        -- caller and the other side panes, not just the caller.
-        if span and tree then
-            local ids = { ctx.block_id }
-            for id in pairs(st.tab) do
-                if rects[id] then ids[#ids + 1] = id end
-            end
-            if #ids > 1 then anchor = I.enclosing_split(tree, ids) or anchor end
-        end
-        split = I.split_params(
-            place or opts.place or config.place or "right",
-            opts.ratio or config.ratio or 45
-        )
+        split = I.split_params(place, pct)
     end
 
     local argv = opts.argv
@@ -100,7 +107,11 @@ function I.open_beside(ctx, opts)
         side = split.side,
         ratio = split.ratio,
         focus = opts.focus == true,
-        layout = rex.layout.block({ flavor = shell_flavor, label = opts.label, options = options }),
+        layout = rex.layout.block({
+            flavor = terminal .. ".shell",
+            label = opts.label,
+            options = options,
+        }),
     })
     local block_id = created.block_ids and created.block_ids[1]
     if not block_id then error("Rex created no pane", 0) end
@@ -109,8 +120,6 @@ function I.open_beside(ctx, opts)
     local entry = {
         session_id = ctx.session_id,
         block_id = block_id,
-        layout = layout,
-        group = group,
         place = place,
         detail = opts.detail,
     }
@@ -120,8 +129,8 @@ function I.open_beside(ctx, opts)
     st.entries[#st.entries + 1] = entry
     st.tab[block_id] = entry
     I.write_state(st.entries)
-    if group then I.balance(ctx, st) end
-    return block_id
+    I.balance(ctx, st)
+    return block_id, note
 end
 
 -- One pane's state: from the status its wrapper reported, else from its
@@ -175,11 +184,6 @@ function I.status(ctx, label)
     end
     return table.concat(lines, "\n")
 end
-
--- ---- In the command palette ---------------------------------------------
---
--- Run from the palette or a key, the actions ask for what the command line
--- would have passed, with rex.ui.input and rex.ui.pick.
 
 -- Closes the panes rex-beside opened in the caller's window, only those
 -- labelled label when it is given (editors only then, and a Neovim with

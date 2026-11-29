@@ -11,24 +11,17 @@ M.version = "0.1.0"
 
 local places = {
     right = { direction = "horizontal", side = "after" },
-    left = { direction = "horizontal", side = "before" },
     below = { direction = "vertical", side = "after" },
-    above = { direction = "vertical", side = "before" },
 }
 
 function I.round2(x) return math.floor(x * 100 + 0.5) / 100 end
 
 -- Where a new pane goes and the before-share of the split, given the place
--- and the percent of the space the new pane should get.
+-- (right or below) and the percent of the space the new pane should get.
 function I.split_params(place, pct)
     local p = places[place]
-    if not p then error("place must be right, below, left or above", 0) end
-    local share = pct / 100
-    return {
-        direction = p.direction,
-        side = p.side,
-        ratio = I.round2(p.side == "after" and (1 - share) or share),
-    }
+    if not p then error("place must be right or below", 0) end
+    return { direction = p.direction, side = p.side, ratio = I.round2(1 - pct / 100) }
 end
 
 function I.is_string_list(t)
@@ -47,14 +40,14 @@ function I.decode_argv(s)
     return decoded
 end
 
--- A command given as a JSON array, or as words separated by spaces.
-function I.parse_command(s)
-    if s:match("^%s*%[") then return I.decode_argv(s) end
+-- Words separated by spaces, as in $EDITOR; nil when there are none.
+function I.words(s)
+    if type(s) ~= "string" then return nil end
     local argv = {}
     for word in s:gmatch("%S+") do
         argv[#argv + 1] = word
     end
-    return argv
+    return argv[1] and argv or nil
 end
 
 -- The viewer's argv with the file put at {file}, or appended when absent.
@@ -74,8 +67,6 @@ end
 
 local terminal = "com.superlogical.terminal"
 
-local shell_flavor = terminal .. ".shell"
-
 local function call(method, params)
     local result, err = rex.call(method, params)
     if not result then error(method .. ": " .. tostring(err), 0) end
@@ -85,11 +76,6 @@ end
 local function list_blocks(session_id)
     return call("session.list_blocks", { session_id = session_id }).blocks or {}
 end
-
--- State: the panes this module opened, as { session_id, block_id } entries,
--- kept on disk so close_side_panes still knows them after a config reload or
--- server restart. Each session's entries are pruned only against that
--- session's live blocks, so one session never forgets another's panes.
 
 function I.caller_window(ctx, blocks)
     for _, block in ipairs(blocks) do
@@ -118,7 +104,7 @@ function I.caller_size(ctx)
         block_id = ctx.block_id,
         args = {},
     })
-    if size then return size.columns, size.rows end
+    if size then return size.columns, size.rows, size.cell_width_px, size.cell_height_px end
 end
 
 local function truthy(v) return v == true or v == "1" or v == "true" end
@@ -128,10 +114,9 @@ local function exec_ok(argv, opts)
     return result and result.ok, result
 end
 
--- This folder, for the shell scripts that run in panes.
+-- run.sh, which runs a side pane's command, lives in this folder.
 local dir = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/") or "."
 I.run_script = dir .. "/run.sh"
-I.leaf_script = dir .. "/leaf.sh"
 
 return {
     M = M,
@@ -141,6 +126,4 @@ return {
     truthy = truthy,
     exec_ok = exec_ok,
     terminal = terminal,
-    shell_flavor = shell_flavor,
-    places = places,
 }

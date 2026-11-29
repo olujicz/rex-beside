@@ -87,12 +87,3 @@ function I.close_blocks(ctx, st, ids)
     st.entries = kept
     return closed
 end
-
--- ---- Layouts --------------------------------------------------------------
---
--- column  side panes stack in one column beside the caller, even heights
--- row     side panes sit in one row beside the caller, even widths
--- mixed   Markdown in a column on the right, commands in a row below
--- split   every pane splits the caller (no arranging)
--- auto    picks one of the above from the caller's size
--- A tab keeps the layout its first side pane used.
