@@ -8,18 +8,21 @@ command -v python3 >/dev/null 2>&1 || { echo "test_demo.sh: skipped, needs pytho
 
 # A viewer and an editor that just stay open stand in for the user's.
 printf 'exec sleep 60\n' >"$RP_TMP/editor"
-harness=$(rp_harness_with demo "{ markdown_viewer = { 'sh', '-c', 'sleep 60', 'viewer' } }")
+# A review tool that stays open until closed stands in for tuicr.
+harness=$(rp_harness_with demo "{ markdown_viewer = { 'sh', '-c', 'sleep 60', 'viewer' },
+    review_tool = { name = 'fake', open = { 'sh', '-c', 'sleep 60', 'review', '{scope}' },
+        comments = { 'true' }, scopes = { commits = { '{revset}' } } } }")
 out=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$harness TMPDIR=$RP_TMP VISUAL="sh $RP_TMP/editor" \
     "$RP_REPO/demo/run.sh" --fast 2>&1) ||
     rp_fail "demo failed: $out"
 for want in "1. A plan beside you" "Other agents" "ERROR add() returned the wrong total" "tests failed" \
     "exit status: 1" "all tests passed" "exit status: 0" "Opened add.sh at line 4 (editor)" "Exit 1 after" \
-    "exit status: 75" "deployed v2" "converged after" "Done. Closing the demo's panes."; do
+    "exit status: 75" "deployed v2" "converged after" "Opened a review of the fix (review)" "Done. Closing the demo's panes."; do
     printf '%s' "$out" | grep -qF "$want" || rp_fail "demo output lacks '$want': $out"
 done
 
 # Its panes are closed and its project copy is gone; the caller stays.
-for label in markdown devserver logs tests deploy live editor; do
+for label in markdown devserver logs tests deploy live editor review; do
     [ "$(rp_count_label "$label")" = 0 ] || rp_fail "demo left a $label pane"
 done
 [ -z "$(find "$RP_TMP" -maxdepth 1 -name 'rex-beside-demo.*')" ] || rp_fail "demo left its project copy"

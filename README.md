@@ -269,6 +269,44 @@ A bare `beside --close` leaves editor panes alone. `beside --close editor`
 refuses while Neovim has unsaved changes or doesn't answer, and always for
 any other editor, since rex-beside can't check it: quit it in its pane.
 
+### Review changes
+
+```sh
+beside --review -w                       # review uncommitted changes, then print the comments
+beside --review -w --commits main..HEAD  # review commits instead
+beside --review-comments                 # the comments so far, without waiting
+```
+
+`beside --review` opens your review tool on the repository's changes in a
+pane labelled `review` beside you, and moves focus there (`--no-focus`
+keeps it here). You read the diff and comment on lines. With `-w`, beside
+waits until you close the review and prints your comments:
+
+```
+Reviewed 2 of 3 files, 2 comments.
+
+(review)
+Looks good otherwise.
+
+src/app.ts:42 (new)
+Handle the empty list here.
+```
+
+The first line says how many files you marked reviewed and how many
+comments there are, so an agent can tell "approved" from "closed without
+looking" (`Nothing reviewed: ...`). `--json` prints the same as a JSON
+object. Only comments from this review are printed; tuicr keeps one session
+per change, so `--all` adds the ones from earlier reviews of it.
+
+`-w --timeout DUR` gives up after DUR while the review is still open and
+exits 75; `beside --review-comments -w` then waits for the same review.
+`--review-comments` reads the review beside last opened for this
+repository in this Rex session. `--staged` reviews only staged changes,
+where the tool can (tuicr can't). The tool is tuicr unless you set
+`review_tool` (see [Review tools](#review-tools)). Outside Rex,
+`beside --review` runs tuicr in the current terminal; read the comments
+there.
+
 ### Status
 
 Command panes tell Rex what they are doing, with the
@@ -330,14 +368,15 @@ from the palette or a key, `beside_run`, `beside_markdown` and
 `beside_status` ask for what they need; `beside_edit` needs files, so use
 `beside --edit`:
 
-| Action            | In the palette                                                       |
-| ----------------- | -------------------------------------------------------------------- |
-| `beside_run`      | Run Command Beside…: asks for a command and runs it beside you.      |
-| `beside_markdown` | Show Markdown Beside…: picks a Markdown file in this repository.     |
-| `beside_edit`     | Opens files in your editor beside you (from `beside --edit`).        |
-| `beside_status`   | Side Panes…: lists the side panes with their state; focuses one.     |
-| `beside_close`    | Close Side Panes: closes every side pane in this tab except editors. |
-| `beside_info`     | Reports the version, Markdown viewer and editor.                     |
+| Action            | In the palette                                                        |
+| ----------------- | --------------------------------------------------------------------- |
+| `beside_run`      | Run Command Beside…: asks for a command and runs it beside you.       |
+| `beside_markdown` | Show Markdown Beside…: picks a Markdown file in this repository.      |
+| `beside_edit`     | Opens files in your editor beside you (from `beside --edit`).         |
+| `beside_review`   | Review Changes Beside: opens your review tool on uncommitted changes. |
+| `beside_status`   | Side Panes…: lists the side panes with their state; focuses one.      |
+| `beside_close`    | Close Side Panes: closes every side pane in this tab except editors.  |
+| `beside_info`     | Reports the version, Markdown viewer and editor.                      |
 
 The `beside` command calls the same actions with arguments, as do
 `rex do beside_run label=tests argv='["npm","test"]'` and scripts. To put
@@ -354,6 +393,7 @@ that host instead.
 require("rex-beside").setup{
   ratio = 45,              -- size of a new column or row, in percent (1-99)
   markdown_viewer = nil,   -- see below; nil picks one for you
+  review_tool = nil,       -- "tuicr" or a table; see Review tools
 }
 ```
 
@@ -371,10 +411,13 @@ require("rex-beside").setup{
   ratio = 40,
   -- Use glow with a fixed width instead of the first viewer found.
   markdown_viewer = { "glow", "-p", "-w", "100", "{file}" },
+  -- Review with tuicr even if another review tool is added later.
+  review_tool = "tuicr",
 }
 
 rex.bind("ctrl+cmd+r", "beside_run")      -- asks for a command, runs it beside you
 rex.bind("ctrl+cmd+m", "beside_markdown") -- picks a Markdown file in this repository
+rex.bind("ctrl+cmd+v", "beside_review")   -- reviews uncommitted changes beside you
 rex.bind("ctrl+cmd+s", "beside_status")   -- lists side panes, focuses one
 rex.bind("ctrl+cmd+w", "beside_close")    -- closes side panes, keeps editors
 ```
@@ -391,6 +434,7 @@ amber.setup({
       opts = {
         ratio = 40,
         markdown_viewer = { "glow", "-p", "-w", "100", "{file}" },
+        review_tool = "tuicr",
       },
       build = "./install.sh --bin-only",
     },
@@ -400,7 +444,8 @@ amber.setup({
 
 The editor isn't a `setup{}` option: `beside --edit` uses `$VISUAL`, then
 `$EDITOR`, then `nvim`, then `vi` (see [Edit files](#edit-files)). Run `beside --doctor` after a
-`rex config reload` to see the ratio, viewer and editor it picked up.
+`rex config reload` to see the ratio, viewer, editor and review tool it
+picked up.
 
 ## Markdown viewers
 
@@ -425,6 +470,56 @@ markdown_viewer = { "mdcat", "--paginate", "{file}" }
 Other terminal viewers that work: `mdfried`, `mdt` (md-tui), `frogmouth`,
 `mdless`. To pick a theme by light or dark mode, run the viewer through
 `sh -c` and choose the theme there.
+
+## Review tools
+
+`beside --review` uses [tuicr](https://tuicr.dev/)
+(`brew install tuicr`). Set `review_tool = "tuicr"` to name it, or describe
+another tool with two commands:
+
+```lua
+review_tool = {
+  name = "mytool",                              -- optional; defaults to the program's name
+  open = { "mytool", "{scope}" },               -- runs in the review pane
+  scopes = {                                    -- what replaces {scope}, per kind of review
+    worktree = { "--uncommitted" },
+    commits = { "--range", "{revset}" },
+    -- staged = { ... } if the tool can review only staged changes
+  },
+  comments = { "mytool-comments", "{repo}" },   -- runs after the review closes
+}
+```
+
+`open` runs in the repository root. A kind of review missing from `scopes`
+is refused with the tool's name. `comments` runs there after the review
+closes, with `{repo}` replaced by the root, and prints the comments as
+JSON on stdout:
+
+```json
+{
+  "status": "ok",
+  "reviewed_files": 2,
+  "files": 3,
+  "comments": [
+    {
+      "path": "src/app.ts",
+      "start_line": 42,
+      "end_line": 42,
+      "side": "new",
+      "type": "issue",
+      "body": "Handle the empty list here."
+    },
+    { "path": "README.md", "body": "A file comment." },
+    { "body": "A comment on the whole review." }
+  ]
+}
+```
+
+`status` is `ok`, or `nothing_reviewed` when the user closed the review
+without doing anything. `reviewed_files` and `files` may be `null`, and a
+comment needs only `body`. A non-zero exit, or output that isn't this
+object, means the comments couldn't be read: `beside` says so with the
+tool's stderr and exits 1. `beside --review --json` prints the same shape.
 
 ## Your themes and settings
 
