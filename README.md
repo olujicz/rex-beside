@@ -25,13 +25,38 @@ It works just as well by hand.
 
 - **`beside LABEL -- CMD`** runs a command beside you. Running it again
   with the same label replaces that pane instead of adding another.
-- **`beside FILE.md`** shows Markdown beside you in your terminal viewer,
-  live-reloading as the file changes with leaf or glow.
+- **`beside FILE.md`** shows Markdown beside you in your terminal viewer.
+  With leaf or glow it reloads as the file changes.
 - **An agent skill** teaches Claude Code and Codex when to use it.
 
 Other Rex Markdown projects such as rex-md-viewer and mddog render Markdown
 themselves. rex-beside doesn't: it runs any command in a pane, uses the viewer
 you already have, and comes with a skill for agents.
+
+**Contents:** [Quick start](#quick-start) · [Demo](#demo) ·
+[Install](#install) · [Usage](#usage) · [Configuration](#configuration) ·
+[Review tools](#review-tools) · [The agent skill](#what-the-agent-skill-does) ·
+[Development](#development)
+
+## Quick start
+
+In a Rex pane:
+
+```sh
+git clone https://github.com/olujicz/rex-beside ~/.local/share/rex-beside
+~/.local/share/rex-beside/install.sh
+```
+
+Add `require("rex-beside").setup{}` to your `init.lua` and run
+`rex config reload`. Then try it:
+
+```sh
+beside --doctor               # check the setup
+beside tests -w -- npm test   # run the tests beside you and wait for the result
+beside PLAN.md                # show a Markdown file beside you
+```
+
+To install with Amber or add the agent skill, see [Install](#install).
 
 ## Demo
 
@@ -42,18 +67,27 @@ demo/run.sh           # pauses a few seconds between steps
 demo/run.sh --step    # waits for Enter before each step
 ```
 
-It works like a coding agent on a small project, in panes beside you: a
-live plan, a dev server and a log tail, a test run that fails, a fix and a
-passing rerun in the same pane, a deploy that turns out slow and moves to a
-pane, a watcher that waits until the change is live, a pane refused because
-rex-beside didn't open it, and a summary piped into the Markdown pane. It runs on a copy of
-`demo/project` and closes its panes when it ends; `--keep` leaves them open.
+It plays a coding agent working on a small project, with panes beside you:
+
+- a live plan
+- a dev server and a log tail
+- a test run that fails, then a fix and a passing rerun in the same pane
+- a deploy that turns out slow and moves to a pane
+- a watcher that waits until the change is live
+- a pane refused because rex-beside didn't open it
+- a summary piped into the Markdown pane
+
+It runs on a copy of `demo/project` and closes its panes when it ends.
+`--keep` leaves them open.
 
 ## Requirements
 
 - Rex 0.1.0-preview.25 or later. Rex is a preview, so its API may change.
 - macOS or Linux, POSIX `sh`.
-- A terminal Markdown viewer for showing Markdown (see [Markdown viewers](#markdown-viewers)).
+- A terminal Markdown viewer for showing Markdown (see
+  [Markdown viewers](#markdown-viewers)).
+- Optional: [tuicr](https://tuicr.dev/) for `beside --review`, and `jq` for
+  `install.sh --skills` to add the agent hook.
 
 ## Install
 
@@ -81,9 +115,9 @@ git clone https://github.com/olujicz/rex-beside ~/.local/share/rex-beside
 ~/.local/share/rex-beside/install.sh
 ```
 
-`install.sh` symlinks the `rex-beside` module folder next to your `init.lua` and the
-`beside` command into `~/.local/bin`. It doesn't edit `init.lua`. Add this line
-yourself, then run `rex config reload`:
+`install.sh` symlinks the `rex-beside` module folder next to your `init.lua`
+and the `beside` command into `~/.local/bin`. It doesn't edit `init.lua`.
+Add this line yourself, then run `rex config reload`:
 
 ```lua
 require("rex-beside").setup{}
@@ -117,19 +151,21 @@ without waiting to be asked, and lists the
 [agent features](#agent-features) you turned off. Outside Rex it prints
 nothing. Codex asks you to trust a new hook once before it runs it.
 
-If plugin marketplaces are blocked where you work, `install.sh --skills`
-links the skill into `~/.claude/skills` for Claude Code and
-`~/.agents/skills` for Codex, for each agent you have installed. Any other
-agent that reads Agent Skills can use
-`npx skills add olujicz/rex-beside --skill rex-beside`.
+#### Without a plugin marketplace
 
-`install.sh --skills` also adds the session-start hook to
-`~/.claude/settings.json` for Claude Code and `~/.codex/hooks.json` for
-Codex, once, for each agent you have installed, and `--uninstall` takes it
-out again; it leaves the rest of each file as it is. That needs `jq`.
-Without it, or when a file isn't valid JSON, the installer says so and you
-add the hook yourself, in the same form in either file, with the path to
-your checkout:
+If plugin marketplaces are blocked where you work, run
+`install.sh --skills`. For each agent you have installed, it:
+
+- links the skill into `~/.claude/skills` (Claude Code) or
+  `~/.agents/skills` (Codex)
+- adds the session-start hook to `~/.claude/settings.json` (Claude Code) or
+  `~/.codex/hooks.json` (Codex), once, and leaves the rest of the file as it
+  is
+
+`--uninstall` takes the hook out again. Adding the hook needs `jq`. Without
+it, or when a file isn't valid JSON, the installer says so and you add the
+hook yourself. It has the same form in either file; use the path to your
+checkout:
 
 ```json
 {
@@ -147,6 +183,9 @@ your checkout:
   }
 }
 ```
+
+Any other agent that reads Agent Skills can use
+`npx skills add olujicz/rex-beside --skill rex-beside`.
 
 ## Usage
 
@@ -169,26 +208,27 @@ beside deploy -- env AWS_PROFILE=prod make deploy
 | `-w`   | Wait for the command to exit, print what the pane shows and exit with the command's status. The pane stays open. |
 
 Without `-w` it prints the new pane's block ID and returns straight away.
-`-w` suits one-shot commands, such as a test run, where you want to watch
-the run and the caller needs the result.
+`-w` suits one-shot commands such as a test run, where you want to watch the
+run and the caller needs the result.
 
-The command runs in the folder you call from, with your `PATH` but Rex's
-other environment variables: put any others in the command, as with `env`
-above. Outside Rex the command runs in the current terminal (with `-w`, but
-not with `--timeout`); everything else rex-beside does needs Rex.
+The command runs in the folder you call from. It gets your `PATH`, but its
+other environment variables come from Rex, so put any others you need in the
+command, as with `env` above.
+
+Outside Rex the command runs in the current terminal. `-w` works there;
+`--timeout` doesn't. Everything else rex-beside does needs Rex.
 
 rex-beside only replaces panes it opened. If a pane you labelled yourself has
-the same label, it refuses and asks for another label. It also refuses to
-replace a pane whose command is still running, since that would stop it
-halfway: wait for it, close it with `beside --close LABEL`, or pass
-`--force` to stop it and start the new command, as when you restart a dev
-server.
+the same label, it refuses and asks for another label. It also won't replace
+a pane whose command is still running, since that would stop it halfway.
+Wait for it, close it with `beside --close LABEL`, or pass `--force` to stop
+it and start the new command, as when you restart a dev server.
 
 ### Slow commands
 
 When you don't know how long a command takes, give `-w` a time limit. If the
-command finishes in time you get its output and exit status. If not, beside
-says so on stderr and exits 75 ("still running"); the command keeps going in
+command finishes in time, you get its output and exit status. If not, beside
+says so on stderr and exits 75 ("still running"). The command keeps going in
 its pane, and `--wait` collects it later.
 
 ```sh
@@ -203,8 +243,8 @@ beside -k build -- make all                 # start it and return at once; --wai
 | `--timeout DUR` | With `-w` or `--wait`: give up after `DUR` (`30`, `30s`, `5m` or `1h`) and exit 75. |
 | `--wait LABEL`  | Wait for the command in the pane labelled `LABEL`, as `-w` does.                    |
 
-`--wait` reads the pane, so the pane must still be open: start the command
-with `-k` or `-w` (a pane whose command fails stays open anyway). You can
+`--wait` reads the pane, so the pane must still be open. Start the command
+with `-k` or `-w`; a pane whose command fails stays open anyway. You can
 `--wait` as often as you like. Closing the pane stops the command.
 
 ### Watch until done
@@ -244,30 +284,39 @@ beside --suggest 'kubectl get pods'     # type it at your prompt; you press Ente
 beside --next --timeout 90s             # wait for what happens next and print it
 ```
 
-- `--suggest` never sends Enter. It types only when the shell is at its
-  prompt reading keys and the line looks empty: text before the cursor
-  ending in a prompt character, nothing of yours under the cursor, not a
-  redirect being typed or a `> ` continuation prompt. It refuses (exit 3,
-  saying why) otherwise, including while a command, `read` or an `ssh`
-  session runs there, or when the text has a newline; the agent then gives
-  the command in chat. It sends a bracketed paste when your shell asks for
-  one, and exits 4 when the line doesn't show the text as sent, so check
-  the line before you press Enter.
-- `--next` prints a header and the new output, at most the last 200 lines:
-  `finished (exit unknown)` once the shell is back at its prompt (several
-  commands together when they all finished meanwhile), `still running:
-PROGRAM` once a running program's output has been still for 3 seconds,
-  or `full-screen program: PROGRAM` while an editor or pager holds the
-  screen. Its first look after opening only notes what is there.
-  `--timeout` exits 75 with nothing new. Exit codes aren't visible from
-  outside the shell, so the agent judges success from the output.
-- A command never replaces it and a bare `--close` leaves it; close it with
-  `beside --close cowork`, or `exit` in it.
+`--suggest` never sends Enter. It types only when the shell is at its prompt
+reading keys and the line looks empty:
+
+- the text before the cursor ends in a prompt character
+- nothing of yours is under the cursor
+- you aren't typing a redirect, and it isn't a `> ` continuation prompt
+
+Otherwise it refuses with exit 3 and says why. That includes while a
+command, `read` or an `ssh` session runs there, and text that has a newline.
+The agent then gives the command in chat. `--suggest` sends a bracketed paste
+when your shell asks for one. It exits 4 when the line doesn't show the text
+as sent, so check the line before you press Enter.
+
+`--next` prints a header and the new output, at most the last 200 lines. The
+header says what happened:
+
+| Header                         | When                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------ |
+| `finished (exit unknown)`      | The shell is back at its prompt. Several commands come together if all finished meanwhile. |
+| `still running: PROGRAM`       | A running program's output has been still for 3 seconds.                                   |
+| `full-screen program: PROGRAM` | An editor or pager holds the screen.                                                       |
+
+Its first look after opening only notes what is there. `--timeout` exits 75
+when nothing new happened. Exit codes aren't visible from outside the shell,
+so the agent judges success from the output.
+
+A command never replaces the shared shell, and a bare `--close` leaves it.
+Close it with `beside --close cowork`, or type `exit` in it.
 
 ### Where panes go
 
 A tab has up to two places for side panes: a column on the right and a row
-below your pane. `-p right` or `-p below` picks one; it works for commands,
+below your pane. `-p right` or `-p below` picks one. It works for commands,
 Markdown (`beside -p right PLAN.md`) and `--edit`.
 
 ```sh
@@ -276,25 +325,31 @@ beside -p below devserver -- npm run dev     # output: a row under you
 beside logs -- tail -f log/development.log   # joins the row below
 ```
 
-Without `-p`, a pane with a label that is already open stays in its place,
-and any other goes where the tab's last one went. The tab's first
-pane goes by your pane's shape on screen: on the right when it is at least
-half again as wide as it is tall, otherwise below. The shape is measured in
-pixels (from Rex's cell size), not characters, so the same pane layout comes
-out on a laptop, a 4K or portrait monitor, at any scale or font size.
+Without `-p`:
+
+- a pane with a label that is already open stays in its place
+- any other pane goes where the tab's last one went
+- the tab's first pane goes by your pane's shape on screen: on the right when
+  your pane is at least half again as wide as it is tall, otherwise below
+
+The shape is measured in pixels (from Rex's cell size), not characters. So
+the same layout comes out on a laptop, a 4K or a portrait monitor, at any
+scale or font size.
 
 The first pane in a place takes a share of your pane (`ratio`, 45% by
-default). Later ones share that space evenly and your pane keeps its size, replacing one keeps it in its
-place (unless `-p` moves it), and closing one evens out the rest.
+default). Later ones share that space evenly, and your pane keeps its size.
+Replacing a pane keeps it in its place unless `-p` moves it. Closing one
+evens out the rest.
 
-The column on the right is full height only when it comes first; opened
+The column on the right is full height only when it comes first. Opened
 after the row below, it is as tall as your pane.
 
-rex-beside keeps new panes readable. When a pane where you asked (or where
-the default puts it) would get fewer than 30 columns or 6 rows, it goes in
-the other place if that one has room, and `beside` prints a note such as `beside: not enough room
-on the right; opened tests below` on stderr. If neither place has room, it
-goes where you asked. Replacing a pane in its place never moves it.
+rex-beside keeps new panes readable. A pane that would get fewer than 30
+columns or 6 rows where you asked (or where the default puts it) goes in the
+other place, if that one has room. `beside` then prints a note on stderr,
+such as `beside: not enough room on the right; opened tests below`. If
+neither place has room, the pane goes where you asked. Replacing a pane in
+its place never moves it.
 
 ### Show Markdown
 
@@ -305,7 +360,7 @@ git log -5 | beside         # piped Markdown
 
 There's one Markdown pane per tab, labelled `markdown`. A second file
 replaces the first. Piped Markdown goes to one temporary file per pane, so
-piping again updates the same pane, and files left for a day are removed.
+piping again updates the same pane. Files left for a day are removed.
 
 ### Edit files
 
@@ -315,20 +370,21 @@ beside --edit app.ts:42:7 README.md    # several files; LINE:COL too
 beside --edit --no-focus config.toml   # open it, but keep focus here
 ```
 
-`FILE:LINE` and `FILE:LINE:COL` work as in compiler output and stack
-traces; a file whose name contains `:` opens as named. Focus moves to the
-editor unless you pass `--no-focus`.
+`FILE:LINE` and `FILE:LINE:COL` work as in compiler output and stack traces.
+A file whose name contains `:` opens as named. Focus moves to the editor
+unless you pass `--no-focus`.
 
 The editor is `$VISUAL`, else `$EDITOR`, else `nvim` if installed, else
 `vi`. It opens in one pane per tab, labelled `editor`. Neovim listens on a
-socket, so later files open in the same Neovim at their line, with `:drop`,
-and files you have open there, with their unsaved changes, stay. Any other
-editor can't be reached once it runs, so `beside --edit` refuses while its
-pane is open.
+socket, so later files open in the same Neovim at their line, with `:drop`.
+Files you already have open there stay open, unsaved changes included. Any
+other editor can't be reached once it runs, so `beside --edit` refuses while
+its pane is open.
 
 A bare `beside --close` leaves editor panes alone. `beside --close editor`
-refuses while Neovim has unsaved changes or doesn't answer, and always for
-any other editor, since rex-beside can't check it: quit it in its pane.
+refuses while Neovim has unsaved changes or doesn't answer. For any other
+editor it always refuses, since rex-beside can't check it: quit the editor in
+its pane.
 
 ### Review changes
 
@@ -353,27 +409,30 @@ src/app.ts:42 (new)
 Handle the empty list here.
 ```
 
-The first line says how many files you marked reviewed and how many
-comments there are, so an agent can tell "approved" from "closed without
-looking" (`Nothing reviewed: ...`). `--json` prints the same as a JSON
-object. Only comments from this review are printed; tuicr keeps one session
-per change, so `--all` adds the ones from earlier reviews of it.
+The first line counts the files you marked reviewed and the comments, so an
+agent can tell "approved" from "closed without looking"
+(`Nothing reviewed: ...`). `--json` prints the same as a JSON object.
 
-`-w --timeout DUR` gives up after DUR while the review is still open and
-exits 75; `beside --review-comments -w` then waits for the same review.
-`--review-comments` reads the review beside last opened for this
-repository in this Rex session. `--staged` reviews only staged changes,
-where the tool can (tuicr can't). The tool is tuicr unless you set
-`review_tool` (see [Review tools](#review-tools)).
+Only comments from this review are printed. tuicr keeps one session per
+change, so `--all` adds the ones from earlier reviews of it.
+
+With `-w --timeout DUR`, beside gives up after DUR if the review is still
+open, and exits 75. `beside --review-comments -w` then waits for the same
+review. `--review-comments` reads the review beside last opened for this
+repository in this Rex session.
+
+`--staged` reviews only staged changes, where the tool can (tuicr can't).
+The tool is tuicr unless you set `review_tool` (see
+[Review tools](#review-tools)).
 
 ### Status
 
-Command panes tell Rex what they are doing, with the
-[Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status):
-working while the command runs, then done ("Finished in 12s"), error ("Exit
-2 after 41s") or idle when you stop it. Rex shows it in its tab and session
-indicators, and tools that read program status, such as dashboards, pick it
-up too.
+Command panes report their state to Rex with the
+[Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status).
+A pane is working while its command runs, then done ("Finished in 12s"),
+error ("Exit 2 after 41s"), or idle when you stop it. Rex shows the state in
+its tab and session indicators. Tools that read program status, such as
+dashboards, pick it up too.
 
 ```sh
 beside --status                          # label, state, block ID, detail
@@ -383,7 +442,7 @@ rex capture -b BLOCK-ID --trim --unwrap  # a pane's text
 Use the block ID with `rex capture`: labels are only unique within a tab.
 Rex keeps a pane open when its command fails, so you can read it.
 
-### Close, check
+### Close panes and check the setup
 
 ```sh
 beside --close tests        # close the pane labelled tests, even while it runs
@@ -394,10 +453,13 @@ beside --doctor             # check the setup and show what it would use
 beside --version
 ```
 
-`--doctor` checks that you are in a Rex pane, that the module is loaded and
-matches the command's version, which Markdown viewer and editor it would use,
-which [agent features](#agent-features) are off, and whether it finds the agent skill (in your skills folders or a plugin
-install).
+`--doctor` checks that you're in a Rex pane, and that the module is loaded
+and matches the command's version. It also shows:
+
+- which Markdown viewer and editor it would use
+- which [agent features](#agent-features) are off
+- whether it finds the agent skill, in your skills folders or a plugin
+  install
 
 ### Other agents
 
@@ -411,21 +473,22 @@ codex     idle     restless-ridge  ~/Projects/api      main
 claude    blocked  morning-marsh   ~/Projects/app-fix  fix/y      same repo, own worktree
 ```
 
-Lists the other coding agents running in Rex (`claude`, `codex`, `opencode`,
-`pi`, `gemini`, `aider`) with their state, session, folder and branch.
-The folder is where each agent was started. `SAME CHECKOUT` marks one
-working in your git checkout, where switching
-branches or committing would get in its way. The skill tells agents to check
-before editing, to use their own worktree then, and to remove their worktree
-and merged branch after the merge, without forcing either. It only reads;
-nothing is changed.
+This lists the other coding agents running in Rex (`claude`, `codex`,
+`opencode`, `pi`, `gemini`, `aider`) with their state, session, folder and
+branch. The folder is where each agent was started. `SAME CHECKOUT` marks an
+agent working in your git checkout, where switching branches or committing
+would get in its way. `beside --agents` only reads; it changes nothing.
+
+The skill tells agents to check before editing, and to use their own
+worktree when they share a checkout. After the merge they remove their
+worktree and merged branch, without forcing either.
 
 ### Actions
 
 rex-beside's actions are grouped under "Beside" in the command palette. Run
 from the palette or a key, every action but `beside_info` asks for what it
-needs. The file pickers list the most recently changed files first and show
-how long ago each changed:
+needs. The file pickers list the most recently changed files first, with how
+long ago each changed.
 
 | Action            | In the palette                                                                                                         |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -444,9 +507,9 @@ The `beside` command calls the same actions with arguments, as do
 one on a key, use `rex.bind` in your `init.lua`, for example
 `rex.bind("ctrl+cmd+m", "beside_markdown")`.
 
-The Markdown and editor actions run `git` and look up programs where Rex
-runs, so they don't work yet for a pane on a remote host. Run `beside` on
-that host instead.
+The Markdown and editor actions run `git` and look up programs on the
+machine Rex runs on. So they don't work yet for a pane on a remote host; run
+`beside` on that host instead.
 
 ## Configuration
 
@@ -459,9 +522,9 @@ require("rex-beside").setup{
 }
 ```
 
-With Amber, put the same table in `opts`. An unknown or invalid option is
-logged as a warning and the default is used, so a typo never stops the rest
-of `init.lua` from loading.
+With Amber, put the same table in `opts`. An unknown or invalid option logs
+a warning and falls back to the default, so a typo never stops the rest of
+`init.lua` from loading.
 
 ### A full example
 
@@ -487,8 +550,8 @@ rex.bind("ctrl+cmd+s", "beside_status")   -- lists side panes; focus, zoom or cl
 rex.bind("ctrl+cmd+w", "beside_close")    -- asks which side panes to close, keeps editors
 ```
 
-With Amber, the same options go in `opts`, and the `rex.bind` lines stay in
-`init.lua`:
+The same with Amber. The options go in `opts`, and the `rex.bind` lines stay
+in `init.lua`:
 
 ```lua
 amber.setup({
@@ -508,9 +571,9 @@ amber.setup({
 ```
 
 The editor isn't a `setup{}` option: `beside --edit` uses `$VISUAL`, then
-`$EDITOR`, then `nvim`, then `vi` (see [Edit files](#edit-files)). Run `beside --doctor` after a
-`rex config reload` to see the ratio, viewer, editor and review tool it
-picked up.
+`$EDITOR`, then `nvim`, then `vi` (see [Edit files](#edit-files)). Run
+`beside --doctor` after a `rex config reload` to see the ratio, viewer,
+editor and review tool it picked up.
 
 ## Markdown viewers
 
@@ -555,10 +618,10 @@ review_tool = {
 }
 ```
 
-`open` runs in the repository root. A kind of review missing from `scopes`
-is refused with the tool's name. `comments` runs there after the review
-closes, with `{repo}` replaced by the root, and prints the comments as
-JSON on stdout:
+`open` runs in the repository root. If `scopes` lacks the kind of review
+asked for, beside refuses and names the tool. `comments` also runs in the
+root, after the review closes, with `{repo}` replaced by the root. It prints
+the comments as JSON on stdout:
 
 ```json
 {
@@ -582,9 +645,41 @@ JSON on stdout:
 
 `status` is `ok`, or `nothing_reviewed` when the user closed the review
 without doing anything. `reviewed_files` and `files` may be `null`, and a
-comment needs only `body`. A non-zero exit, or output that isn't this
-object, means the comments couldn't be read: `beside` says so with the
-tool's stderr and exits 1. `beside --review --json` prints the same shape.
+comment needs only `body`.
+
+If `comments` exits non-zero or prints anything but this object, the
+comments couldn't be read. `beside` says so with the tool's stderr and
+exits 1. `beside --review --json` prints the same shape.
+
+## What the agent skill does
+
+The `rex-beside` skill tells an agent to:
+
+- check that it runs inside Rex
+- show what you should look at (a diff, a plan, a report, a file) beside you
+  instead of in chat
+- leave out the [features](#agent-features) you turned off
+- use one label per purpose (`devserver`, `tests`, `logs`)
+- arrange the tab for the work: documents and the editor in the column on
+  the right; logs, servers and test runs in the row below
+
+It leaves your viewer choice alone and doesn't open panes for output only
+the agent needs to read.
+
+It also teaches the agent to notice when something it starts will take a
+while: an infrastructure change, a deploy, a build, a long test suite, a
+migration or a CI run. The agent then gives you a pane that shows the
+progress: `-w --timeout` for a slow command, `--watch` for a change that
+takes effect after the command returns. It waits for the real end state (a
+finished rollout, a synced app, a record with the new value). It collects
+the result without running past its own time limits and tells you how it
+ended. It closes the panes of work that succeeded and leaves failed ones
+open.
+
+[skills/rex-beside/slow-work.md](skills/rex-beside/slow-work.md) has recipes
+for Terraform, Kubernetes, CI, long test suites and dev servers, plus the
+pattern for anything else and what to watch out for. The skill itself is
+[skills/rex-beside/SKILL.md](skills/rex-beside/SKILL.md).
 
 ## Agent features
 
@@ -603,10 +698,12 @@ agent = {
 }
 ```
 
-All are on unless you set one to `false`. An agent then does what it would
-without rex-beside, and uses that feature only when you ask for a pane.
-`beside` itself keeps every feature for you. `beside --features` lists them,
-and agents read that list (the session-start hook hands it to them).
+All are on unless you set one to `false`. With a feature off, an agent does
+what it would without rex-beside, and uses that feature only when you ask
+for a pane. Your own `beside` commands keep every feature.
+
+`beside --features` lists them. Agents read that list, which the
+session-start hook hands them.
 
 ## Your themes and settings
 
@@ -626,29 +723,6 @@ rex-beside sets no colors and no fonts of its own:
 So a theme change in Rex, your shell or your viewer applies to rex-beside's
 panes too, with nothing to change here.
 
-## For agents
-
-The `rex-beside` skill tells an agent to check that it runs inside Rex,
-to show what you should look at (a diff, a plan, a report, a file) beside
-you instead of in chat, to leave out the [features](#agent-features) you
-turned off, and to use one label per purpose (`devserver`, `tests`, `logs`). It
-teaches it to arrange the tab for the work: documents and the editor in the
-column on the right, logs, servers and test runs in the row below. It leaves
-your viewer choice alone and doesn't open panes for output only the agent
-needs to read.
-
-It also tells the agent to notice when something it starts will take a
-while, an infrastructure change, a deploy, a build, a long test suite, a
-migration or a CI run, and to give you a pane that shows its progress:
-`-w --timeout` for a slow command, `--watch` for a change that takes effect after
-the command returns. The agent waits for the real end state (a finished
-rollout, a synced app, a record with the new value), collects the result
-without running past its own time limits, and tells you how it ended. It
-closes the panes of work that succeeded and leaves failed ones open.
-[skills/rex-beside/slow-work.md](skills/rex-beside/slow-work.md) has
-recipes for Terraform, Kubernetes, CI, long test suites and dev servers, and
-the pattern for anything else, with what to watch out for. Read the skill in [skills/rex-beside/SKILL.md](skills/rex-beside/SKILL.md).
-
 ## Development
 
 ```sh
@@ -659,12 +733,12 @@ make lint    # StyLua, lua-language-server, shellcheck, Prettier
 make test    # all tests
 ```
 
-`make test` needs a running local Rex server. The tests create and remove
-their own sessions. CI runs the lint and `make test-offline`: the unit tests
-and the tests that need no Rex. `types/rex.lua` describes the Rex Lua API for the
-language server.
+`make test` needs a running local Rex server; the tests create and remove
+their own sessions. CI runs the lint and `make test-offline`, which covers
+the unit tests and the tests that need no Rex. `types/rex.lua` describes the
+Rex Lua API for the language server.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers setup, checks and releases, and
+[CONTRIBUTING.md](CONTRIBUTING.md) covers setup, checks and releases.
 [docs/architecture.md](docs/architecture.md) explains how the parts fit
 together.
 
