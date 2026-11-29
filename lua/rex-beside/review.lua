@@ -319,3 +319,116 @@ function I.review_open_argv(tool, scope, revset)
     end
     return argv
 end
+
+-- ---- Opening a review and reading it back ---------------------------------
+
+local exec_ok = core.exec_ok
+
+-- The git repository cwd is in: its root and HEAD. Raises when it isn't in
+-- one.
+local function repo_of(cwd)
+    local ok, root = exec_ok({ "/usr/bin/git", "-C", cwd, "rev-parse", "--show-toplevel" })
+    if not ok then error(cwd .. " is not in a git repository", 0) end
+    local dir = root.stdout:gsub("\n$", "")
+    local has_head, head = exec_ok({ "/usr/bin/git", "-C", dir, "rev-parse", "HEAD" })
+    return dir, has_head and head.stdout:gsub("\n$", "") or nil
+end
+
+-- A runner for a tool's commands: in the repo, on the caller's PATH.
+local function runner(repo, search_path)
+    return function(argv)
+        local env = search_path and { PATH = search_path } or nil
+        local result = rex.exec(argv, { cwd = repo, env = env, timeout = 30 })
+        if not result then return false, "", argv[1] .. " didn't run" end
+        local err = (result.stderr or ""):gsub("%s+$", "")
+        if err == "" then err = argv[1] .. " exited " .. tostring(result.code) end
+        return result.ok, result.stdout, err
+    end
+end
+
+-- Opens a review of the caller's changes beside it. args: scope?
+-- (worktree, staged or commits; default worktree), revset?, cwd?,
+-- search_path?, focus? ("0" keeps focus here), place?. Returns { block_id,
+-- tool, note? }.
+function I.open_review(ctx, args)
+    I.require_local(ctx)
+    local cwd = args.cwd or I.caller_cwd(ctx)
+    local repo, head = repo_of(cwd)
+    local scope = args.scope or "worktree"
+    if not scope_names[scope] then error("scope must be worktree, staged or commits", 0) end
+    local tool = I.resolve_review_tool(
+        (core.M.config or {}).review_tool,
+        function(name) return I.find_executable(name, args.search_path) end
+    )
+    local argv = I.review_open_argv(tool, scope, args.revset)
+    local record = {
+        tool = tool.custom or tool.name,
+        repo = repo,
+        scope = scope,
+        revset = args.revset,
+        head = head,
+        opened_at = os.date("!%Y-%m-%dT%H:%M:%S"),
+        before = tool:snapshot(repo, runner(repo, args.search_path)),
+    }
+    local block_id, note = I.open_beside(ctx, {
+        label = "review",
+        argv = argv,
+        cwd = repo,
+        focus = args.focus ~= "0",
+        place = args.place,
+        wrap = true,
+        detail = ("Reviewing %s changes with %s"):format(scope, tool.name),
+        fields = { review = record },
+    })
+    -- One review per repo and session: older records go.
+    local kept = {}
+    for _, e in ipairs(I.read_state()) do
+        local old = e.session_id == ctx.session_id
+            and e.block_id ~= block_id
+            and type(e.review) == "table"
+            and e.review.repo == repo
+        if not old then kept[#kept + 1] = e end
+    end
+    I.write_state(kept)
+    return { block_id = block_id, tool = tool.name, note = note }
+end
+
+-- True while the review pane's tool still runs.
+local function review_running(ctx, block_id)
+    local process = I.terminal_call("process", ctx.session_id, block_id)
+    return process ~= nil and process.child ~= nil
+end
+
+-- The comments of the review rex-beside last opened for the caller's repo.
+-- args: cwd?, search_path?, all? ("1": comments from earlier reviews too),
+-- if_closed? ("1": while the review is open, return { open, block_id }
+-- instead). Returns { text, json, status }; raises when they can't be read.
+function I.review_comments(ctx, args)
+    I.require_local(ctx)
+    I.require_pane(ctx)
+    local repo = repo_of(args.cwd or I.caller_cwd(ctx))
+    local record, block_id
+    for _, e in ipairs(I.read_state()) do
+        if
+            e.session_id == ctx.session_id
+            and type(e.review) == "table"
+            and e.review.repo == repo
+        then
+            record, block_id = e.review, e.block_id
+        end
+    end
+    if not record then error("no review that rex-beside opened for " .. repo, 0) end
+    if core.truthy(args.if_closed) and review_running(ctx, block_id) then
+        return { open = true, block_id = block_id }
+    end
+    local tool = I.resolve_review_tool(
+        record.tool,
+        function(name) return I.find_executable(name, args.search_path) end
+    )
+    local result, why =
+        tool:result(repo, record, runner(repo, args.search_path), core.truthy(args.all))
+    if not result then
+        error(("couldn't read the review comments from %s: %s"):format(tool.name, why), 0)
+    end
+    return { text = I.format_review(result), json = I.review_json(result), status = result.status }
+end

@@ -1,0 +1,123 @@
+#!/bin/sh
+# Reviews: beside_review opens a review tool beside the caller and
+# beside_review_comments hands its comments back. tests/fake_review.sh
+# stands in for the tool, so tuicr isn't needed.
+set -u
+. "$(dirname "$0")/lib.sh"
+# A folder outside any git repository (tests/tmp is inside this one).
+PLAIN=$(mktemp -d "${TMPDIR:-/tmp}/beside-plain.XXXXXX") || exit 1
+trap 'rp_session_stop; rm -rf "$PLAIN"' EXIT
+rp_session_start
+
+F=$RP_TMP/f
+REPO=$RP_TMP/repo
+mkdir -p "$F" "$REPO"
+fake="'sh', '$RP_REPO/tests/fake_review.sh'"
+H=$(rp_harness_with fake "{ review_tool = { name = 'fake',
+    open = { $fake, 'open', '$F', '{scope}' },
+    comments = { $fake, 'comments', '$F' },
+    scopes = { worktree = { 'worktree' }, commits = { 'commits', '{revset}' } } } }")
+# rd ACTION ARGS...: the action from the fake-tool harness, from the repo.
+rd() { a=$1; shift; REX_BLOCK=$RP_BLOCK rex do "$H" --action "$a" cwd="$REPO" search_path="$PATH" "$@"; }
+focused() { rp_view | jq -r --arg w "$RP_WINDOW" '.windows[] | select(.window_id == $w) | .focused_block_id'; }
+review_id() { rp_blocks | jq -r --arg w "$RP_WINDOW" '.blocks[] | select(.window_id == $w and .label == "review") | .block_id'; }
+# quit: the user quits the review; waits for its pane to close.
+quit() { : >"$F/quit"; rp_wait "[ \"\$(rp_count_label review)\" = 0 ]" 10 || rp_fail "review pane didn't close"; }
+
+(cd "$REPO" && git init -q && echo a >a.txt && git add -A &&
+    git -c user.name=t -c user.email=t@t commit -qm one && echo b >>a.txt) || rp_fail "repo setup"
+
+# It opens one pane labelled review, runs the tool on the worktree, and
+# takes focus.
+out=$(rd beside_review) || rp_fail "beside_review failed: $out"
+rp_wait "[ -s '$F/args' ]" 10 || rp_fail "the tool never ran"
+[ "$(cat "$F/args")" = worktree ] || rp_fail "tool args: $(cat "$F/args")"
+[ "$(rp_count_label review)" = 1 ] || rp_fail "expected one review pane"
+[ "$(focused)" = "$(review_id)" ] || rp_fail "review pane not focused"
+printf '%s' "$out" | jq -e '.tool == "fake"' >/dev/null || rp_fail "result: $out"
+
+# While it's open, if_closed says so instead of reading.
+out=$(rd beside_review_comments if_closed=1) || rp_fail "comments if_closed failed: $out"
+printf '%s' "$out" | jq -e --arg b "$(review_id)" '.open == true and .block_id == $b' >/dev/null ||
+    rp_fail "if_closed while open: $out"
+
+# The user comments and quits: the comments come back as text and JSON.
+cat >"$F/result.json" <<'EOF'
+{"status":"ok","reviewed_files":1,"files":2,"comments":[
+ {"path":"a.txt","start_line":2,"side":"new","body":"Why b?"},
+ {"body":"Otherwise fine."}]}
+EOF
+quit
+out=$(rd beside_review_comments if_closed=1) || rp_fail "comments failed: $out"
+printf '%s' "$out" | jq -e '.status == "ok"' >/dev/null || rp_fail "status: $out"
+[ "$(printf '%s' "$out" | jq -r .text)" = "Reviewed 1 of 2 files, 2 comments.
+
+(review)
+Otherwise fine.
+
+a.txt:2 (new)
+Why b?" ] || rp_fail "text: $(printf '%s' "$out" | jq -r .text)"
+printf '%s' "$out" | jq -e '.json | fromjson | .comments | length == 2' >/dev/null || rp_fail "json: $out"
+rm -f "$F/result.json" "$F/args"
+
+# focus=0 keeps focus here; commits pass the revset; a second review
+# replaces the first pane.
+rd beside_review focus=0 >/dev/null || rp_fail "focus=0 review failed"
+rp_wait "[ -s '$F/args' ]" 10 || rp_fail "the tool never ran (focus=0)"
+[ "$(focused)" = "$RP_BLOCK" ] || rp_fail "focus=0 moved focus"
+rm -f "$F/args"
+rd beside_review scope=commits revset=HEAD~1..HEAD focus=0 >/dev/null || rp_fail "commits review failed"
+rp_wait "[ -s '$F/args' ]" 10 || rp_fail "the tool never ran (commits)"
+[ "$(tr '\n' ' ' <"$F/args")" = "commits HEAD~1..HEAD " ] || rp_fail "commits args: $(cat "$F/args")"
+[ "$(rp_count_label review)" = 1 ] || rp_fail "a second review left two panes"
+
+# Quitting with nothing done: nothing reviewed, not an error.
+quit
+out=$(rd beside_review_comments) || rp_fail "nothing reviewed failed: $out"
+printf '%s' "$out" | jq -e '.status == "nothing_reviewed"' >/dev/null || rp_fail "nothing reviewed: $out"
+
+# Comments that can't be read are an error with the tool's message.
+: >"$F/broken"
+err=$(rd beside_review_comments 2>&1) && rp_fail "broken comments succeeded"
+case $err in *"couldn't read the review comments from fake: broken"*) ;; *) rp_fail "broken message: $err" ;; esac
+rm -f "$F/broken"
+
+# Unknown spec: --staged where the tool has no staged scope.
+err=$(rd beside_review scope=staged 2>&1) && rp_fail "staged review succeeded"
+case $err in *"fake can't review staged changes"*) ;; *) rp_fail "staged message: $err" ;; esac
+
+# No review opened for a repo; not a repository; no tool installed.
+REPO2=$RP_TMP/repo2
+mkdir -p "$REPO2" || rp_fail "repo2 mkdir"
+(cd "$REPO2" && git init -q) || rp_fail "repo2 setup"
+err=$(REX_BLOCK=$RP_BLOCK rex do "$H" --action beside_review_comments cwd="$REPO2" 2>&1) &&
+    rp_fail "comments without a review succeeded"
+case $err in *"no review that rex-beside opened for $REPO2"*) ;; *) rp_fail "no review message: $err" ;; esac
+before=$(rp_count_label review)
+err=$(REX_BLOCK=$RP_BLOCK rex do "$H" --action beside_review cwd="$PLAIN" search_path="$PATH" 2>&1) &&
+    rp_fail "review outside a repo succeeded"
+case $err in *"$PLAIN is not in a git repository"*) ;; *) rp_fail "not a repo message: $err" ;; esac
+[ "$(rp_count_label review)" = "$before" ] || rp_fail "a pane opened outside a repo"
+T=$(rp_harness_with tuicr "{ review_tool = 'tuicr' }")
+err=$(REX_BLOCK=$RP_BLOCK rex do "$T" --action beside_review cwd="$REPO" search_path=/nonexistent 2>&1) &&
+    rp_fail "review without tuicr succeeded"
+case $err in *"review tool not found: tuicr"*) ;; *) rp_fail "no tuicr message: $err" ;; esac
+
+# The recorded tuicr output decodes and maps as the unit tests expect.
+cat >"$RP_TMP/fixture.lua" <<EOF
+package.path = "$RP_REPO/lua/?.lua;$RP_REPO/lua/?/init.lua;" .. package.path
+local I = require("rex-beside")._internal
+local function read(name)
+    local f = assert(io.open("$RP_REPO/tests/fixtures/tuicr/" .. name))
+    local text = f:read("*a")
+    f:close()
+    return rex.json.decode(text)
+end
+local rows = read("list.json")
+local record = { scope = "worktree", opened_at = "2026-11-29T17:00:00", before = {} }
+local res = I.tuicr_result(I.tuicr_session(rows, record), read("comments.json"), record, false)
+return res.status .. " " .. #res.comments .. " " .. res.reviewed_files .. "/" .. res.files
+EOF
+out=$(rex do "$RP_TMP/fixture.lua") || rp_fail "fixture script failed: $out"
+[ "$out" = '"ok 5 1/3"' ] || rp_fail "fixture mapping: $out"
+exit 0

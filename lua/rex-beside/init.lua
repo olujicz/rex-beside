@@ -96,6 +96,33 @@ local actions = {
         end,
     },
     {
+        name = "beside_review",
+        title = "Review Changes Beside",
+        description = "Opens your review tool (tuicr) on this repository's uncommitted changes beside the calling pane.",
+        keywords = "review diff tuicr comments",
+        args = {
+            scope = "string?",
+            revset = "string?",
+            cwd = "string?",
+            search_path = "string?",
+            focus = "string?",
+            place = "string?",
+        },
+        run = function(actx, args) return I.open_review(actx, args) end,
+    },
+    {
+        name = "beside_review_comments",
+        title = "Review Comments",
+        description = "Returns the comments from the review rex-beside last opened for this repository.",
+        args = {
+            cwd = "string?",
+            search_path = "string?",
+            all = "string?",
+            if_closed = "string?",
+        },
+        run = function(actx, args) return I.review_comments(actx, args) end,
+    },
+    {
         name = "beside_close",
         title = "Close Side Panes",
         description = "Closes the panes rex-beside opened in this tab.",
