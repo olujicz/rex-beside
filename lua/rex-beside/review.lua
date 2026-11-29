@@ -189,18 +189,32 @@ local tuicr = {
 
 -- Every session's comment ids, so comments from an earlier review of the
 -- same scope (tuicr reuses its session) aren't handed back again.
-function tuicr.snapshot(self, repo, run)
-    local ok, out = run({ self.path, "review", "list", "--repo", repo })
+-- Only the sessions this review could reuse are read: its scope's, and for
+-- uncommitted changes the one for HEAD. Returns nil and why when tuicr
+-- can't say, so the review doesn't open and hand old comments back as new.
+function tuicr.snapshot(self, repo, run, record)
+    local ok, out, err = run({ self.path, "review", "list", "--repo", repo })
+    if not ok then return nil, err end
+    local rows = decode(out)
+    if type(rows) ~= "table" then return nil, "tuicr review list printed no JSON" end
+    local segment = record.scope == "commits" and "/commits/" or "/staged-and-unstaged/"
+    local head = record.scope ~= "commits" and record.head and record.head:sub(1, 7)
     local before = {}
-    for _, row in ipairs(ok and decode(out) or {}) do
-        if type(row.slug) == "string" then
-            local got, text =
-                run({ self.path, "review", "comments", "--repo", repo, "--session", row.slug })
+    for _, row in ipairs(rows) do
+        local slug = row.slug
+        if
+            type(slug) == "string"
+            and slug:find(segment, 1, true)
+            and (not head or slug:sub(-#head - 1) == "/" .. head)
+        then
+            local got, text, why =
+                run({ self.path, "review", "comments", "--repo", repo, "--session", slug })
+            if not got then return nil, why end
             local ids = {}
-            for _, c in ipairs(got and decode(text) or {}) do
+            for _, c in ipairs(decode(text) or {}) do
                 if c.id then ids[c.id] = true end
             end
-            before[row.slug] = ids
+            before[slug] = ids
         end
     end
     return before
@@ -368,8 +382,10 @@ function I.open_review(ctx, args)
         revset = args.revset,
         head = head,
         opened_at = os.date("!%Y-%m-%dT%H:%M:%S"),
-        before = tool:snapshot(repo, runner(repo, args.search_path)),
     }
+    local before, why = tool:snapshot(repo, runner(repo, args.search_path), record)
+    if not before then error(("couldn't read %s's sessions: %s"):format(tool.name, why), 0) end
+    record.before = before
     local block_id, note = I.open_beside(ctx, {
         label = "review",
         argv = argv,
@@ -380,11 +396,14 @@ function I.open_review(ctx, args)
         detail = ("Reviewing %s changes with %s"):format(scope, tool.name),
         fields = { review = record },
     })
-    -- One review per repo and session: older records go.
+    -- Records of earlier reviews of this repo whose pane is gone go; a
+    -- review still open (in another tab) keeps its record.
+    local st = I.tab_state(ctx)
     local kept = {}
-    for _, e in ipairs(I.read_state()) do
+    for _, e in ipairs(st.entries) do
         local old = e.session_id == ctx.session_id
             and e.block_id ~= block_id
+            and not st.blocks[e.block_id]
             and type(e.review) == "table"
             and e.review.repo == repo
         if not old then kept[#kept + 1] = e end
@@ -407,17 +426,22 @@ function I.review_comments(ctx, args)
     I.require_local(ctx)
     I.require_pane(ctx)
     local repo = repo_of(args.cwd or I.caller_cwd(ctx))
+    -- The review in args.block, else the newest of this repo's.
     local record, block_id
     for _, e in ipairs(I.read_state()) do
         if
             e.session_id == ctx.session_id
             and type(e.review) == "table"
-            and e.review.repo == repo
+            and (args.block == nil or e.block_id == args.block)
+            and (args.block ~= nil or e.review.repo == repo)
         then
             record, block_id = e.review, e.block_id
         end
     end
-    if not record then error("no review that rex-beside opened for " .. repo, 0) end
+    if not record then
+        if args.block then error("no review that rex-beside opened in " .. args.block, 0) end
+        error("no review that rex-beside opened for " .. repo, 0)
+    end
     if core.truthy(args.if_closed) and review_running(ctx, block_id) then
         return { open = true, block_id = block_id }
     end
@@ -425,6 +449,11 @@ function I.review_comments(ctx, args)
         record.tool,
         function(name) return I.find_executable(name, args.search_path) end
     )
+    -- A tool that failed leaves its pane open with the error (Rex keeps a
+    -- failed pane): the user never saw a review, so there is no answer.
+    if I.program_state(ctx.session_id, block_id) == "error" then
+        error(("%s exited with an error; see the review pane"):format(tool.name), 0)
+    end
     local result, why =
         tool:result(repo, record, runner(repo, args.search_path), core.truthy(args.all))
     if not result then

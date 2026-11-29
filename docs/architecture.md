@@ -123,8 +123,12 @@ nothing was reviewed), and comments in the snapshot are left out unless
 
 With `-w`, `bin/beside` runs `rex wait` on the pane (with `--for` when
 `--timeout` is given), then asks `beside_review_comments` with
-`if_closed=1`. The action answers `open` while the pane's tool still runs,
-which is how a timeout is told apart from a closed review, since `rex wait
+`if_closed=1` and the pane's `block`, so a second review of the same
+repository (from another tab) isn't taken for it. Opening a review drops
+only the records of earlier reviews whose pane is gone. The action answers
+`open` while the pane's tool still runs, raises when the tool failed (Rex
+keeps its pane open with the error), and otherwise reads the comments.
+`open` is how a timeout is told apart from a closed review, since `rex wait
 --for` exits 1 for both.
 
 ## Where panes go

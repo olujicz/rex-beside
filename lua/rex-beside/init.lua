@@ -119,6 +119,7 @@ local actions = {
             search_path = "string?",
             all = "string?",
             if_closed = "string?",
+            block = "string?",
         },
         run = function(actx, args) return I.review_comments(actx, args) end,
     },

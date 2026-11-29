@@ -178,4 +178,71 @@ return res.status .. " " .. #res.comments .. " " .. res.reviewed_files .. "/" ..
 EOF
 out=$(rex do "$RP_TMP/fixture.lua") || rp_fail "fixture script failed: $out"
 [ "$out" = '"ok 5 1/3"' ] || rp_fail "fixture mapping: $out"
+
+# ---- Two reviews of one repo in one session ---------------------------------
+# A review open in another tab keeps its record: the first one is still
+# tracked, and its comments are read by its block.
+rm -f "$F/args" "$F/quit" "$F/result.json"
+W2=$(rex window new -s "$RP_SESSION" --focus=false -c "$REPO" --json | jq -r '.block_ids[0]')
+A=$(rd beside_review focus=0 | jq -r .block_id)
+rp_wait "[ -s '$F/args' ]" 10 || rp_fail "first review never ran"
+rm -f "$F/args"
+B=$(REX_BLOCK=$W2 rex do "$H" --action beside_review cwd="$REPO" search_path="$PATH" focus=0 | jq -r .block_id)
+rp_wait "[ -s '$F/args' ]" 10 || rp_fail "second review never ran"
+[ "$A" != "$B" ] || rp_fail "both reviews got one pane"
+REX_BLOCK=$RP_BLOCK rex do "$H" --action beside_status label=review | jq -r .report | grep -q "$A" || rp_fail "the first review is no longer tracked"
+out=$(rd beside_review_comments block="$A" if_closed=1)
+printf '%s' "$out" | jq -e --arg a "$A" '.open == true and .block_id == $a' >/dev/null ||
+    rp_fail "first review by block: $out"
+printf '%s' "$two" >"$F/result.json"
+rex block close -s "$RP_SESSION" "$A" >/dev/null 2>&1
+rp_wait "! rd beside_review_comments block='$A' if_closed=1 | grep -q '\"open\":true'" 10 ||
+    rp_fail "the first review still looks open"
+out=$(rd beside_review_comments block="$A" if_closed=1) || rp_fail "comments of the closed first review: $out"
+printf '%s' "$out" | jq -e '.status == "ok"' >/dev/null || rp_fail "first review's comments: $out"
+out=$(REX_BLOCK=$W2 rex do "$H" --action beside_review_comments cwd="$REPO" search_path="$PATH" if_closed=1)
+printf '%s' "$out" | jq -e --arg b "$B" '.open == true and .block_id == $b' >/dev/null || rp_fail "second review: $out"
+rex block close -s "$RP_SESSION" "$B" >/dev/null 2>&1
+rm -f "$F/result.json" "$F/args"
+
+# ---- A tool that fails ------------------------------------------------------
+# Its pane stays open with the error, and that is reported, never "nothing
+# reviewed".
+: >"$F/fail"
+out=$(rv --review -w --no-focus 2>&1)
+rc=$?
+[ "$rc" -eq 1 ] || rp_fail "a failing tool exited $rc: $out"
+case $out in *"fake exited with an error; see the review pane"*) ;; *) rp_fail "failing tool message: $out" ;; esac
+rm -f "$F/fail"
+rv --close review 2>/dev/null
+
+# ---- tuicr's snapshot -------------------------------------------------------
+# When tuicr can't list its sessions, the review doesn't open (old comments
+# would come back as new).
+mkdir -p "$RP_TMP/fbin"
+printf '#!/bin/sh\necho boom >&2\nexit 1\n' >"$RP_TMP/fbin/tuicr" && chmod +x "$RP_TMP/fbin/tuicr"
+before=$(rp_count_label review)
+err=$(REX_BLOCK=$RP_BLOCK rex do "$T" --action beside_review cwd="$REPO" search_path="$RP_TMP/fbin:$PATH" 2>&1) &&
+    rp_fail "review with a broken tuicr succeeded"
+case $err in *"couldn't read tuicr's sessions: boom"*) ;; *) rp_fail "broken tuicr message: $err" ;; esac
+[ "$(rp_count_label review)" = "$before" ] || rp_fail "a pane opened with a broken tuicr"
+# It reads comments only of the session this review could reuse.
+cat >"$RP_TMP/snap.lua" <<EOF
+package.path = "$RP_REPO/lua/?.lua;$RP_REPO/lua/?/init.lua;" .. package.path
+local I = require("rex-beside")._internal
+local tool = I.resolve_review_tool("tuicr", function() return "/x/tuicr" end)
+local asked = {}
+local function run(argv)
+    if argv[3] == "list" then
+        return true, '[{"slug":"r@m/staged-and-unstaged/abc1234"},'
+            .. '{"slug":"r@m/staged-and-unstaged/9999999"},{"slug":"r@m/commits/a..b"}]'
+    end
+    asked[#asked + 1] = argv[#argv]
+    return true, '[{"id":"c1"}]'
+end
+local before = tool:snapshot("/repo", run, { scope = "worktree", head = "abc1234ffff" })
+return table.concat(asked, ",") .. " " .. tostring(before["r@m/staged-and-unstaged/abc1234"].c1)
+EOF
+out=$(rex do "$RP_TMP/snap.lua") || rp_fail "snapshot script failed: $out"
+[ "$out" = '"r@m/staged-and-unstaged/abc1234 true"' ] || rp_fail "snapshot read: $out"
 exit 0

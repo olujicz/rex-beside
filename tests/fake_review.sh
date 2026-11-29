@@ -1,7 +1,8 @@
 #!/bin/sh
 # A stand-in review tool for the tests, so they don't need tuicr.
 #   fake_review.sh open DIR ARGS...  writes ARGS to DIR/args, one per line,
-#                                    then waits until DIR/quit exists
+#                                    then waits until DIR/quit exists; exits
+#                                    1 at once when DIR/fail exists
 #   fake_review.sh comments DIR      prints DIR/result.json, else a result
 #                                    saying nothing was reviewed; exits 3
 #                                    when DIR/broken exists
@@ -10,6 +11,10 @@ shift 2
 case $mode in
     open)
         printf '%s\n' "$@" >"$dir/args"
+        if [ -e "$dir/fail" ]; then
+            echo "fake failed" >&2
+            exit 1
+        fi
         while [ ! -e "$dir/quit" ]; do sleep 0.1; done
         rm -f "$dir/quit"
         ;;

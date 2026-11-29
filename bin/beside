@@ -679,6 +679,8 @@ print_review() {
 
 # review_wait BLOCK: waits until the review in BLOCK is closed and prints
 # its comments; with --timeout, exits 75 when it is still open after that.
+# It asks for BLOCK's review by name, so another review of the same
+# repository opened meanwhile isn't mistaken for it.
 review_wait() {
     while :; do
         if [ -n "$tmo" ]; then
@@ -686,12 +688,14 @@ review_wait() {
         else
             rex wait "$1" >/dev/null 2>&1
         fi
-        rw_result=$(review_comments if_closed=1) || exit 1
+        rw_result=$(review_comments if_closed=1 block="$1") || exit 1
         case $rw_result in *'"open":true'*) ;; *) print_review "$rw_result" ;; esac
         if [ -n "$tmo" ]; then
             echo "beside: the review is still open; run beside --review-comments -w to keep waiting" >&2
             exit 75
         fi
+        # rex wait returned while the tool still runs: don't spin.
+        sleep 1
     done
 }
 
