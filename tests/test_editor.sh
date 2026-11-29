@@ -11,7 +11,9 @@ nvim_editor="nvim -u NONE -i NONE -n"
 edit() { rp_do beside_edit visual="$nvim_editor" cwd="$RP_TMP" search_path="$PATH" "$@"; }
 targets() { jq -cn '$ARGS.positional' --args "$@"; }
 socket() { jq -r '[.[] | select(.editor == "nvim")][-1].socket' "$XDG_STATE_HOME/rex-beside/panes.json"; }
-ask() { nvim --server "$(socket)" --remote-expr "$1"; }
+# No terminal on any of nvim's streams: on a terminal (a suite run in a pane)
+# it queries the terminal and prints its answer there, not to the pipe.
+ask() { nvim --server "$(socket)" --remote-expr "$1" </dev/null 2>&1; }
 here() { ask 'expand("%:t") . ":" . line(".")'; }
 focused() { rp_view | jq -r --arg w "$RP_WINDOW" '.windows[] | select(.window_id == $w) | .focused_block_id'; }
 editor_id() { rp_blocks | jq -r --arg w "$RP_WINDOW" '.blocks[] | select(.window_id == $w and .label == "editor") | .block_id'; }
