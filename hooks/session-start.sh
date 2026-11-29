@@ -8,7 +8,7 @@
 [ -n "${REX_BLOCK:-}" ] || exit 0
 command -v beside >/dev/null 2>&1 || exit 0
 cat <<'EOF'
-rex-beside is installed and you're in a Rex pane. Use beside on your own, without waiting to be asked: show what the user should look at beside them instead of pasting it into chat (a diff or your changes, a plan or report you write, a file), put output to watch and slow work in a pane, and check for other agents before you edit a repository. Load the rex-beside skill for how. Skip a feature listed as off below unless the user asks for a pane.
+rex-beside is installed and you're in a Rex pane. Use beside on your own, without waiting to be asked: show what the user should look at beside them instead of pasting it into chat (a diff or your changes, a plan or report you write, a file), put output to watch and slow work in a pane, check for other agents before you edit a repository, and when the user deploys or changes production, offer a shared shell you work in together (beside --cowork). Load the rex-beside skill for how. Skip a feature listed as off below unless the user asks for a pane.
 EOF
 # Without Rex's module (not set up yet), the note alone; the skill's
 # "Before you start" covers the rest.

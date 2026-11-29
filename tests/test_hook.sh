@@ -21,5 +21,6 @@ out=$(REX_BLOCK=block:test PATH="$base" "$hook") || rp_fail "hook failed without
 [ -z "$out" ] || rp_fail "hook printed without beside: $out"
 out=$(REX_BLOCK=block:test PATH="$RP_TMP/withbin:$base" "$hook") || rp_fail "hook failed in Rex"
 case $out in *diff*"rex-beside skill"*) ;; *) rp_fail "hook output in Rex: $out" ;; esac
+case $out in *"production"*"beside --cowork"*) ;; *) rp_fail "hook doesn't mention the shared shell: $out" ;; esac
 
 exit 0

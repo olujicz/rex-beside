@@ -14,6 +14,7 @@ for _, part in ipairs({
     "editor",
     "agents",
     "review",
+    "cowork",
 }) do
     require("rex-beside." .. part)
 end
@@ -181,6 +182,35 @@ local actions = {
             end
             return { report = I.agents(actx, args.cwd or I.caller_cwd(actx)) }
         end,
+    },
+    {
+        name = "beside_cowork",
+        title = "Cowork Shell",
+        description = "Opens a shared shell on the left of the calling pane, where you run commands and an agent suggests and follows them.",
+        keywords = "cowork shared shell production deploy",
+        args = { focus = "string?", shell = "string?" },
+        run = function(actx, args)
+            local focus = I.interactive(actx)
+            if args.focus then focus = truthy(args.focus) end
+            local block_id = I.open_cowork(actx, {
+                focus = focus,
+                shell = args.shell and I.decode_argv(args.shell),
+            })
+            return { block_id = block_id }
+        end,
+    },
+    {
+        name = "beside_cowork_suggest",
+        title = "Suggest in the Cowork Shell",
+        description = "Types a command at the cowork shell's empty prompt without running it.",
+        args = { text = "string" },
+        run = function(actx, args) return I.cowork_suggest(actx, args.text) end,
+    },
+    {
+        name = "beside_cowork_next",
+        title = "Check the Cowork Shell",
+        description = "Reports what is new in the cowork shell since the last report, if anything.",
+        run = function(actx) return I.cowork_next(actx) end,
     },
     {
         name = "beside_info",

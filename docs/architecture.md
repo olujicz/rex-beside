@@ -39,6 +39,7 @@ through `require("rex-beside")._internal`.
 | `agents`   | `--agents`: other coding agents and whether they share your checkout.                     |
 | `palette`  | Asking for arguments when an action runs from the palette or a key, and the file pickers. |
 | `review`   | `--review`: review tool adapters, the review record, comment output.                      |
+| `cowork`   | `--cowork`, `--suggest`, `--next`: the shared shell, read from outside.                   |
 
 ## A call from start to end
 
@@ -81,17 +82,21 @@ rex-beside only touches panes it opened. It records them in
 
 The file is a JSON array with one entry per pane:
 
-| Field            | Meaning                                             |
-| ---------------- | --------------------------------------------------- |
-| `session_id`     | The Rex session.                                    |
-| `block_id`       | The pane.                                           |
-| `window_id`      | The tab it was opened in.                           |
-| `place`          | `right` or `below`.                                 |
-| `detail`         | What `--status` shows while the pane has no status. |
-| `editor`         | `nvim` or `plain` for an editor pane.               |
-| `socket`, `nvim` | The Neovim socket and program, for a Neovim pane.   |
-| `file`           | The first file of a `plain` editor pane.            |
-| `review`         | The review a `review` pane shows (see Reviews).     |
+| Field                      | Meaning                                                              |
+| -------------------------- | -------------------------------------------------------------------- |
+| `session_id`               | The Rex session.                                                     |
+| `block_id`                 | The pane.                                                            |
+| `window_id`                | The tab it was opened in.                                            |
+| `place`                    | `right` or `below` (`left` for the cowork shell).                    |
+| `detail`                   | What `--status` shows while the pane has no status.                  |
+| `editor`                   | `nvim` or `plain` for an editor pane.                                |
+| `socket`, `nvim`           | The Neovim socket and program, for a Neovim pane.                    |
+| `file`                     | The first file of a `plain` editor pane.                             |
+| `review`                   | The review a `review` pane shows (see Reviews).                      |
+| `cowork`                   | True for the cowork shell (see Cowork shell).                        |
+| `seen`                     | Byte offset of the cowork shell's text already reported.             |
+| `pending`, `pending_since` | While something runs: the offset that must stay put, and since when. |
+| `ran`, `fullscreen`        | A still-running report was made; a full-screen program was named.    |
 
 Writes go to a temporary file that is renamed over the old one, so a
 reader never sees half a file. Each action reads the file, works out the
@@ -214,6 +219,49 @@ so the command at least finds programs where the caller does.
 `beside --close editor` asks Neovim for unsaved buffers first and refuses
 if there are any or it doesn't answer. It always refuses another editor,
 since it can't check it.
+
+## Cowork shell
+
+`beside --cowork` opens one shared shell per tab, labelled `cowork`, on the
+left of the caller (a split with `side = "before"`, whose ratio is the new
+pane's share). It runs Rex's default terminal, the user's login shell,
+unchanged. `left` is not a stack: one pane, never evened out, ignored by
+`tab_place` and `stack_members`. Like an editor, a command never replaces
+it and a bare `--close` leaves it.
+
+Nothing runs inside the shell for rex-beside. Everything comes from Rex's
+view of the pane:
+
+- **At its prompt or not**: `terminal.process`. The shell is idle when it is
+  the foreground process, or (macOS) the only process between the
+  foreground and `login`. Inside `ssh` or `kubectl exec` it never is.
+- **`--suggest`** also needs `terminal.input_mode` non-canonical (a line
+  editor reading keys, not `read`). It reads the cursor's line from the
+  `vt` format, which holds the scrollback and then one line per screen
+  row, so the cursor's row counts from the end minus the screen's height
+  (`terminal.size`). Escapes are stripped and cursor-forward becomes
+  blanks; columns count wide characters as two and joiners as none. The
+  line is empty when the text before the cursor ends in a prompt
+  character and a space (not `>` after a space or alone, not `read>`) and
+  the cursor's cell holds nothing. What follows further right (a right
+  prompt) doesn't count. It writes with `terminal.write`, as a bracketed
+  paste when mode 2004 is on, never a newline or control character, then
+  reads the line again for a second and returns a warning (exit 4) when it
+  doesn't show the text.
+- **`--next`** polls `beside_cowork_next` every 0.5 s. That reads the
+  trimmed `text` format with `max_bytes`, and when the scrollback is longer
+  than one read, its last 900 KB with `blob_read`. `seen` is a byte offset
+  into that text: the end of the lines already reported. The first look
+  only sets it. The text's last line (no newline) is the cursor's: while
+  the shell is idle it is the prompt, and lines are reported only once it
+  is drawn; while something runs it is output, reported once nothing new
+  came for 3 seconds (`pending` holds the offset that has to stay put). A
+  shorter text than `seen` (after `clear`) is all new; a tail that doesn't
+  reach back to `seen` says earlier lines aren't shown. While
+  `terminal.modes` says the alternate screen is up, it names the program
+  once and reads nothing, so a pager's screen is never taken for output.
+  At most 200 lines are printed. Exit status isn't visible from outside,
+  so it says `exit unknown`.
 
 ## Agents
 

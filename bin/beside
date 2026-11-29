@@ -24,6 +24,9 @@ Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] [--force] LABEL -- CMD [ARGS.
        beside --review-comments [-w [--timeout DUR]] [--all] [--json]
        beside --status [LABEL]
        beside --close [--force] [LABEL]
+       beside --cowork
+       beside --suggest TEXT
+       beside --next [--timeout DUR]
        beside --agents
        beside --features
        beside --doctor | --version | --help
@@ -74,6 +77,20 @@ Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] [--force] LABEL -- CMD [ARGS.
               unsaved changes, and always for other editors)
   --force     replace a pane whose command is still running, stopping it;
               with a bare --close, close those panes too
+  --cowork    open a shared shell on the left of your pane, your normal
+              login shell, where you run commands and an agent follows
+              them; prints its block ID (the tab's existing one if open)
+  --suggest   type TEXT at the cowork shell's prompt without pressing
+              Enter; refuses (exit 3, saying why) when the line isn't
+              empty, a command or remote session runs there, or TEXT has a
+              newline or other control character. Exit 4: typed, but the
+              line doesn't show it as sent (the shell changed it)
+  --next      wait until something happens in the cowork shell and print
+              it: "finished (exit unknown)" and the new output once the
+              shell is back at its prompt (several commands together if
+              they all finished), or "still running: PROGRAM" once a
+              running program's new output has been still for 3 seconds.
+              With --timeout DUR, exit 75 when nothing new came in DUR
   --agents    list the other coding agents in Rex: state, session, folder,
               branch, and SAME CHECKOUT when one works in your git checkout
   --features  list what agents use beside for on their own, and whether
@@ -144,7 +161,7 @@ no_pane() {
 }
 
 mode='' keep='' kflag='' wait='' pos='' run='' focus=1 place='' tmo=''
-watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus='' force=''
+suggestion='' watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus='' force=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
 while [ $# -gt 0 ]; do
@@ -176,8 +193,13 @@ while [ $# -gt 0 ]; do
         --all) all=1; shift ;;
         --json) json=1; shift ;;
         --no-focus) nofocus=1; shift ;;
-        --close | --status | --agents | --features | --doctor | --version | --wait | --review | --review-comments)
+        --close | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --review | --review-comments)
             [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
+        --suggest)
+            { [ -z "$mode" ] && [ $# -ge 2 ]; } || bad_usage
+            mode=suggest suggestion=$2
+            shift 2
+            ;;
         --edit)
             # Its targets are the rest of the arguments. --no-focus and -p
             # may come anywhere among them; after -- every one is a target.
@@ -241,8 +263,8 @@ else
     file=${pos:--}
 fi
 
-# --timeout belongs to -w, --wait and --watch.
-[ -z "$tmo" ] || [ "$mode" = wait ] || [ -n "$watch" ] || [ -n "$wait" ] || bad_usage
+# --timeout belongs to -w, --wait, --next and --watch.
+[ -z "$tmo" ] || [ "$mode" = wait ] || [ "$mode" = next ] || [ -n "$watch" ] || [ -n "$wait" ] || bad_usage
 # A watch needs time to run a round and a pause between rounds.
 if [ "$every" = 0 ] || { [ -n "$watch" ] && [ "$tmo" = 0 ]; }; then
     echo "beside: --every and --watch's --timeout must be at least 1s" >&2
@@ -567,6 +589,43 @@ case $mode in
         fi
         printf '%s\n' "$report" | awk -F '\t' '{ printf "%-9s %-8s %-15s %s  %s  %s\n", $1, $2, $3, $4, $5, $6 }'
         exit 0
+        ;;
+    cowork)
+        rex_call beside_cowork block_id --
+        exit
+        ;;
+    next)
+        nx_end=''
+        [ -z "$tmo" ] || nx_end=$(($(date +%s) + tmo))
+        while :; do
+            out=$(rex_call beside_cowork_next ready header output --) || exit 1
+            case $(printf '%s\n' "$out" | sed -n 1p) in
+                yes)
+                    printf '%s\n' "$out" | sed 1d
+                    exit 0
+                    ;;
+                missing)
+                    echo "beside: no cowork shell in this tab" >&2
+                    exit 1
+                    ;;
+            esac
+            if [ -n "$nx_end" ] && [ "$(date +%s)" -ge "$nx_end" ]; then
+                echo "beside: nothing new in the cowork shell yet; run beside --next again" >&2
+                exit 75
+            fi
+            sleep 0.5
+        done
+        ;;
+    suggest)
+        out=$(rex_call beside_cowork_suggest typed reason warning -- text="$suggestion") || exit 1
+        if [ "$(printf '%s\n' "$out" | sed -n 1p)" = true ]; then
+            warning=$(printf '%s\n' "$out" | sed -n 3p)
+            [ -n "$warning" ] || exit 0
+            printf 'beside: %s\n' "$warning" >&2
+            exit 4
+        fi
+        printf 'beside: %s\n' "$(printf '%s\n' "$out" | sed -n 2p)" >&2
+        exit 3
         ;;
     status)
         set --

@@ -83,11 +83,12 @@ function I.caller_window(ctx, blocks)
     end
 end
 
--- A terminal block method (process, size, program_status); nil on failure.
-function I.terminal_call(method, session_id, block_id)
+-- A terminal block method (process, size, program_status, format, write)
+-- with its args (default none); nil on failure.
+function I.terminal_call(method, session_id, block_id, args)
     return rex.call(
         terminal .. "." .. method,
-        { session_id = session_id, block_id = block_id, args = {} }
+        { session_id = session_id, block_id = block_id, args = args or {} }
     )
 end
 

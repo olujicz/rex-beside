@@ -149,7 +149,7 @@ printf '%s' "$out" | grep -q "^FAIL  not in a Rex pane" || rp_fail "--doctor out
 # --features lists what agents use on their own; setup's agent turns some
 # off, --doctor names those, and the session-start hook passes the list on.
 out=$(cli --features) || rp_fail "--features failed: $out"
-[ "$(printf '%s\n' "$out" | grep -c ' on ')" = 6 ] || rp_fail "--features by default: $out"
+[ "$(printf '%s\n' "$out" | grep -c ' on ')" = 7 ] || rp_fail "--features by default: $out"
 cli --doctor | grep -q "^ok    agent features: all on" || rp_fail "--doctor features line"
 off=$(rp_harness_with features "{ agent = { slow_work = false, agents = false } }")
 fcli() { REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$off "$RP_REPO/bin/beside" "$@"; }

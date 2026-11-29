@@ -226,6 +226,40 @@ beside deploy --watch --every 10s --timeout 1h --fail "grep -q Failed" -w -- mak
 Without `--until`, a round that exits 0 ends the watch. Ctrl+C in the pane
 stops it (exit 130). The pane stays open, so `-k` isn't needed.
 
+### Work together in a shared shell
+
+For a deploy or a production change you may want your own hands on the
+commands, with an agent beside you as a second pair of eyes. `--cowork`
+opens a shared shell on the left of your pane: your normal login shell, one
+per tab. You type and press Enter there. The agent types suggestions at your
+prompt without running them, follows what happens and comments in chat.
+
+```sh
+beside --cowork                         # open it, or get the tab's one: block ID
+beside --suggest 'kubectl get pods'     # type it at your prompt; you press Enter
+beside --next --timeout 90s             # wait for what happens next and print it
+```
+
+- `--suggest` never sends Enter. It types only when the shell is at its
+  prompt reading keys and the line looks empty: text before the cursor
+  ending in a prompt character, nothing of yours under the cursor, not a
+  redirect being typed or a `> ` continuation prompt. It refuses (exit 3,
+  saying why) otherwise, including while a command, `read` or an `ssh`
+  session runs there, or when the text has a newline; the agent then gives
+  the command in chat. It sends a bracketed paste when your shell asks for
+  one, and exits 4 when the line doesn't show the text as sent, so check
+  the line before you press Enter.
+- `--next` prints a header and the new output, at most the last 200 lines:
+  `finished (exit unknown)` once the shell is back at its prompt (several
+  commands together when they all finished meanwhile), `still running:
+PROGRAM` once a running program's output has been still for 3 seconds,
+  or `full-screen program: PROGRAM` while an editor or pager holds the
+  screen. Its first look after opening only notes what is there.
+  `--timeout` exits 75 with nothing new. Exit codes aren't visible from
+  outside the shell, so the agent judges success from the output.
+- A command never replaces it and a bare `--close` leaves it; close it with
+  `beside --close cowork`, or `exit` in it.
+
 ### Where panes go
 
 A tab has up to two places for side panes: a column on the right and a row
@@ -397,6 +431,7 @@ how long ago each changed:
 | `beside_review`   | Review Changes Beside…: asks what to review (uncommitted, staged if your tool can, this branch against main).          |
 | `beside_status`   | Side Panes…: lists the side panes with their state; focuses, zooms or closes one.                                      |
 | `beside_close`    | Close Side Panes…: closes the finished panes, all of them (running ones too), or the one you pick; never editors.      |
+| `beside_cowork`   | Cowork Shell: opens the shared shell on the left and moves focus to it.                                                |
 | `beside_agents`   | Other Agents…: lists the other agents, where they work and whether they share your checkout; focuses the one you pick. |
 | `beside_info`     | Reports the version, Markdown viewer and editor.                                                                       |
 
@@ -558,6 +593,7 @@ agent = {
   plans = true,      -- plans and reports they write in the Markdown pane
   output = true,     -- dev servers, tests and logs in a pane to watch
   slow_work = true,  -- a pane for work that takes a while (-w --timeout, --watch)
+  cowork = true,     -- work with you in a shared shell for deploys and production changes
   files = true,      -- open files for you with --edit
   agents = true,     -- check for other agents before editing; clean up worktrees
 }

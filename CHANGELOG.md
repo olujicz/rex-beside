@@ -75,6 +75,12 @@ First release.
   uncommitted changes, staged ones (when the tool can) or the branch
   against main, and Other Agents… lists the other agents and focuses the
   one you pick.
+- `beside --cowork` opens a shared shell on the left of your pane, your
+  normal login shell, for deploys and production changes you run by hand
+  with an agent beside you. `--suggest TEXT` types a command at your empty
+  prompt without pressing Enter (exit 3 when it isn't safe), and `--next`
+  waits for what happens there and prints it. Agents offer it on their own
+  (agent feature `cowork`).
 - Outside Rex, `beside -- CMD` runs the command in the current terminal;
   everything else says it needs Rex.
 - `setup{}` warns about unknown or invalid options and uses the defaults.
