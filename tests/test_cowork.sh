@@ -64,6 +64,41 @@ cli --suggest "$(printf 'ls\nrm x')" 2>/dev/null
 [ $? = 3 ] || rp_fail "--suggest with a newline didn't refuse"
 rp_wait "cli --status cowork | grep -q '^cowork  *idle '" 10 || rp_fail "sleep never ended"
 
+# --next reports what happened since the last report. First take what is
+# already on screen; after that there's nothing new (75).
+cli --next --timeout 2 >/dev/null 2>&1
+cli --next --timeout 1 >/dev/null 2>&1
+[ $? = 75 ] || rp_fail "--next with nothing new didn't exit 75"
+
+# Two commands that finish between calls come back together.
+user_types 'echo one'
+enter
+user_types 'echo two'
+enter
+rp_wait "screen | grep -qx two" 5 || rp_fail "commands didn't run: $(screen)"
+out=$(cli --next --timeout 5) || rp_fail "--next after two commands: $out"
+printf '%s\n' "$out" | sed -n 1p | grep -q '^finished (exit unknown)$' || rp_fail "header: $out"
+printf '%s\n' "$out" | grep -qx one || rp_fail "missing one: $out"
+printf '%s\n' "$out" | grep -qx two || rp_fail "missing two: $out"
+
+# A command still running is reported once its output has been still for
+# 3 seconds.
+user_types "sh -c 'echo start; sleep 30'"
+enter
+out=$(cli --next --timeout 10) || rp_fail "--next while running: $out"
+printf '%s\n' "$out" | sed -n 1p | grep -q '^still running: ' || rp_fail "running header: $out"
+printf '%s\n' "$out" | grep -qx start || rp_fail "running output: $out"
+rex send-key -s "$RP_SESSION" -b "$id" ctrl+c >/dev/null
+rp_wait "cli --status cowork | grep -q '^cowork  *idle '" 10 || rp_fail "ctrl+c didn't stop it"
+
+# After clear empties the screen, it still reports without error.
+user_types 'clear'
+enter
+user_types 'echo after'
+enter
+out=$(cli --next --timeout 5) || rp_fail "--next after clear: $out"
+printf '%s\n' "$out" | grep -qx after || rp_fail "after clear: $out"
+
 # A command never replaces it.
 cli cowork -- true >/dev/null 2>&1 && rp_fail "a command replaced the cowork shell"
 [ "$(cli --cowork)" = "$id" ] || rp_fail "the cowork shell changed after a command tried its label"
@@ -73,4 +108,16 @@ cli --close >/dev/null 2>&1
 [ "$(rp_count_label cowork)" = 1 ] || rp_fail "a bare --close closed the cowork shell"
 cli --close cowork >/dev/null || rp_fail "--close cowork"
 [ "$(rp_count_label cowork)" = 0 ] || rp_fail "--close cowork left it open"
+
+# When the shell exits, its pane closes: --next says so (1) and --suggest
+# refuses (3).
+id=$(rp_do beside_cowork shell='["/bin/sh"]' | jq -r .block_id) || rp_fail "reopen"
+rp_wait "last_line | grep -q '\\$ *\$'" 10 || rp_fail "no prompt after reopening: $(screen)"
+user_types 'exit'
+enter
+rp_wait "[ \"\$(rp_count_label cowork)\" = 0 ]" 10 || rp_fail "exit didn't close the pane"
+err=$(cli --next --timeout 2 2>&1)
+[ $? = 1 ] || rp_fail "--next after exit: $err"
+cli --suggest ls 2>/dev/null
+[ $? = 3 ] || rp_fail "--suggest without a cowork shell didn't refuse"
 exit 0

@@ -26,6 +26,7 @@ Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] [--force] LABEL -- CMD [ARGS.
        beside --close [--force] [LABEL]
        beside --cowork
        beside --suggest TEXT
+       beside --next [--timeout DUR]
        beside --agents
        beside --features
        beside --doctor | --version | --help
@@ -83,6 +84,12 @@ Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] [--force] LABEL -- CMD [ARGS.
               Enter; refuses (exit 3, saying why) when the line isn't
               empty, a command or remote session runs there, or TEXT has a
               newline or other control character
+  --next      wait until something happens in the cowork shell and print
+              it: "finished (exit unknown)" and the new output once the
+              shell is back at its prompt (several commands together if
+              they all finished), or "still running: PROGRAM" once a
+              running program's new output has been still for 3 seconds.
+              With --timeout DUR, exit 75 when nothing new came in DUR
   --agents    list the other coding agents in Rex: state, session, folder,
               branch, and SAME CHECKOUT when one works in your git checkout
   --features  list what agents use beside for on their own, and whether
@@ -185,7 +192,7 @@ while [ $# -gt 0 ]; do
         --all) all=1; shift ;;
         --json) json=1; shift ;;
         --no-focus) nofocus=1; shift ;;
-        --close | --status | --cowork | --agents | --features | --doctor | --version | --wait | --review | --review-comments)
+        --close | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --review | --review-comments)
             [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
         --suggest)
             { [ -z "$mode" ] && [ $# -ge 2 ]; } || bad_usage
@@ -255,8 +262,8 @@ else
     file=${pos:--}
 fi
 
-# --timeout belongs to -w, --wait and --watch.
-[ -z "$tmo" ] || [ "$mode" = wait ] || [ -n "$watch" ] || [ -n "$wait" ] || bad_usage
+# --timeout belongs to -w, --wait, --next and --watch.
+[ -z "$tmo" ] || [ "$mode" = wait ] || [ "$mode" = next ] || [ -n "$watch" ] || [ -n "$wait" ] || bad_usage
 # A watch needs time to run a round and a pause between rounds.
 if [ "$every" = 0 ] || { [ -n "$watch" ] && [ "$tmo" = 0 ]; }; then
     echo "beside: --every and --watch's --timeout must be at least 1s" >&2
@@ -585,6 +592,28 @@ case $mode in
     cowork)
         rex_call beside_cowork block_id --
         exit
+        ;;
+    next)
+        nx_end=''
+        [ -z "$tmo" ] || nx_end=$(($(date +%s) + tmo))
+        while :; do
+            out=$(rex_call beside_cowork_next ready header output --) || exit 1
+            case $(printf '%s\n' "$out" | sed -n 1p) in
+                yes)
+                    printf '%s\n' "$out" | sed 1d
+                    exit 0
+                    ;;
+                missing)
+                    echo "beside: no cowork shell in this tab" >&2
+                    exit 1
+                    ;;
+            esac
+            if [ -n "$nx_end" ] && [ "$(date +%s)" -ge "$nx_end" ]; then
+                echo "beside: nothing new in the cowork shell yet; run beside --next again" >&2
+                exit 75
+            fi
+            sleep 0.5
+        done
         ;;
     suggest)
         out=$(rex_call beside_cowork_suggest typed reason -- text="$suggestion") || exit 1

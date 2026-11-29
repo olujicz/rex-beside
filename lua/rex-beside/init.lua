@@ -207,6 +207,12 @@ local actions = {
         run = function(actx, args) return I.cowork_suggest(actx, args.text) end,
     },
     {
+        name = "beside_cowork_next",
+        title = "Check the Cowork Shell",
+        description = "Reports what is new in the cowork shell since the last report, if anything.",
+        run = function(actx) return I.cowork_next(actx) end,
+    },
+    {
         name = "beside_info",
         title = "rex-beside Info",
         description = "Reports rex-beside's version, Markdown viewer and editor.",

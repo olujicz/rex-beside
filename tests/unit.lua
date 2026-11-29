@@ -285,6 +285,9 @@ eq({
     I.line_is_empty("~/p ❯ ls"),
     I.line_is_empty(""),
 }, { true, true, false, false }, "line empty")
+eq(I.screen_lines("$ echo a\na\n$ \n\n"), { "$ echo a", "a" }, "complete lines")
+eq(I.screen_lines(""), {}, "no lines")
+eq(I.screen_lines("$ run\nstart\n\n", true), { "$ run", "start" }, "while running, keep the last")
 eq({ I.new_lines({ "a", "b", "c" }, 1) }, { { "b", "c" }, 3 }, "new lines")
 eq({ I.new_lines({ "x" }, 5) }, { { "x" }, 1 }, "cleared screen")
 

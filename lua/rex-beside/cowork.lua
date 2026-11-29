@@ -73,6 +73,21 @@ function I.line_is_empty(before_cursor)
     return false
 end
 
+-- The lines of a screen's text (the text format, trimmed) that are done:
+-- all but the last non-empty line, which is the prompt, unless running
+-- (then the cursor waits on an empty line below the output).
+function I.screen_lines(text, running)
+    local lines = {}
+    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+        lines[#lines + 1] = line
+    end
+    while #lines > 0 and lines[#lines] == "" do
+        lines[#lines] = nil
+    end
+    if not running then lines[#lines] = nil end
+    return lines
+end
+
 -- The lines after the first seen, and how many lines there are now. When
 -- there are fewer than seen (the screen was cleared), all of them are new.
 function I.new_lines(lines, seen)
@@ -177,4 +192,44 @@ function I.cowork_suggest(ctx, text)
         return refuse("couldn't type into the cowork shell")
     end
     return { typed = true }
+end
+
+-- One look at the cowork shell for --next. Returns { ready = "yes", header,
+-- output } when something new is there to report (and marks it reported),
+-- { ready = "no" } when not yet, { ready = "missing" } without a cowork
+-- shell. New lines are reported when the shell is back at its prompt, or,
+-- while something runs (a long command, ssh), once they have been the same
+-- for 3 seconds.
+function I.cowork_next(ctx)
+    local entry, st = I.cowork_entry(ctx)
+    if not entry then return { ready = "missing" } end
+    local process = I.terminal_call("process", ctx.session_id, entry.block_id)
+    local screen = I.terminal_call(
+        "format",
+        ctx.session_id,
+        entry.block_id,
+        { format = "text", trim = true, unwrap = true }
+    )
+    if not (process and screen and type(screen.content) == "string") then
+        return { ready = "no" }
+    end
+    local idle = I.shell_idle(process)
+    local new, count = I.new_lines(I.screen_lines(screen.content, not idle), entry.seen or 0)
+    if #new == 0 then return { ready = "no" } end
+    local text = table.concat(new, "\n")
+    local header = "finished (exit unknown)"
+    if not idle then
+        local now = os.time()
+        if entry.pending ~= text then
+            entry.pending, entry.pending_since = text, now
+            I.write_state(st.entries)
+            return { ready = "no" }
+        end
+        if now - (entry.pending_since or now) < 3 then return { ready = "no" } end
+        local fg = process.foreground or {}
+        header = "still running: " .. (fg.argv0 or fg.name or "?") .. " (no new output for 3s)"
+    end
+    entry.seen, entry.pending, entry.pending_since = count, nil, nil
+    I.write_state(st.entries)
+    return { ready = "yes", header = header, output = text }
 end
