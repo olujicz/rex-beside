@@ -93,24 +93,30 @@ waiting for the condition`, a failed hook). Add `--rollback-on-failure`
 Converges later. After a push to the GitOps repo, the Application syncs to
 the new commit. Watch the Application through kubectl (no Argo CD login
 needed) and require the pushed revision, since the old one was already
-Synced and Healthy:
+Synced and Healthy.
+
+Columns: SYNC, HEALTH and REVISION describe the comparison with the
+revision Argo CD last fetched, which moves to the new commit before any sync
+starts. PHASE is the last sync operation's, and OP-REV and RESULT-REV the
+revision that operation was for, so a failure from the previous sync doesn't
+count:
 
 ```sh
 rev=$(git rev-parse HEAD)
 beside -p below argocd --watch --every 10s --timeout 20m \
-    --until "grep '$rev' | grep -q 'Synced *Healthy'" \
-    --fail "grep '$rev' | grep -Eq 'Degraded|Failed|Error'" \
+    --until "awk -v r='$rev' 'NR > 1 && \$1 == \"Synced\" && \$2 == \"Healthy\" && \$4 == r { ok = 1 } END { exit !ok }'" \
+    --fail "awk -v r='$rev' 'NR > 1 && ((\$3 ~ /^(Failed|Error)\$/ && (\$5 == r || \$6 == r)) || (\$1 == \"Synced\" && \$2 == \"Degraded\" && \$4 == r)) { bad = 1 } END { exit !bad }'" \
     -- kubectl get application api -n argocd -o \
-    custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status,PHASE:.status.operationState.phase,REVISION:.status.sync.revision
+    custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status,PHASE:.status.operationState.phase,REVISION:.status.sync.revision,OP-REV:.status.operationState.operation.sync.revision,RESULT-REV:.status.operationState.syncResult.revision
 ```
 
-Both CHECKs only look at the row with the new revision, so the last sync's
-result doesn't count. Done: exit 0. Failed: exit 1 (Degraded, or the sync
-operation failed) or 124 (Argo CD may not have noticed the commit:
-`argocd app sync api` or a refresh helps). Right after the sync, Argo CD can
-show Healthy for a moment before it has assessed the new pods; to be sure,
-follow a converged watch with the `kubectl rollout status` recipe for the
-app's Deployments. With the Argo CD CLI logged in,
+Done: exit 0 (Synced and Healthy at the new revision). Failed: exit 1 (a
+sync to the new revision failed, or the app is Synced to it but Degraded) or
+124 (Argo CD may not have noticed the commit: `argocd app sync api` or a
+refresh helps). Right after the sync, Argo CD can show Healthy for a moment
+before it has assessed the new pods; to be sure, follow a converged watch
+with the `kubectl rollout status` recipe for the app's Deployments. With
+the Argo CD CLI logged in,
 `beside --after 0 -p below argocd -- argocd app wait api --sync --health --timeout 600`
 is a quieter alternative.
 
