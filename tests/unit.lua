@@ -549,18 +549,23 @@ local function fake_run(list, comments)
     end
 end
 local snap_record = { scope = "worktree", head = "7881787aaaa" }
+-- Literal JSON, as tuicr prints it (the offline stand-in for rex.json
+-- encodes something that isn't JSON).
+local rows_json = '[{"slug":"spike@master/staged-and-unstaged/7881787"},'
+    .. '{"slug":"spike@master/commits/2504a65..2504a65"},'
+    .. '{"slug":"spike@master/staged-and-unstaged/1111111"}]'
 eq(
-    tuicr_tool:snapshot("/r", fake_run(rex.json.encode(rows), '[{"id":"a"}]'), snap_record),
+    tuicr_tool:snapshot("/r", fake_run(rows_json, '[{"id":"a"}]'), snap_record),
     { ["spike@master/staged-and-unstaged/7881787"] = { a = true } },
     "snapshot reads the reusable session"
 )
 eq(
-    { tuicr_tool:snapshot("/r", fake_run(rex.json.encode(rows), '"nope"'), snap_record) },
+    { tuicr_tool:snapshot("/r", fake_run(rows_json, '"nope"'), snap_record) },
     { nil, "tuicr review comments printed no JSON" },
     "snapshot with comments that aren't a list"
 )
 eq(
-    { tuicr_tool:snapshot("/r", fake_run(rex.json.encode(rows), "[3]"), snap_record) },
+    { tuicr_tool:snapshot("/r", fake_run(rows_json, "[3]"), snap_record) },
     { nil, "tuicr printed a comment that isn't a JSON object" },
     "snapshot with a comment that isn't an object"
 )
