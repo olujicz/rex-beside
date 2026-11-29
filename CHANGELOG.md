@@ -37,6 +37,20 @@ First release.
 - Command panes report their state to Rex with the Program Status Protocol
   (working, done, error with the exit status, idle), shown in Rex's tab and
   session indicators. `beside --status` lists them.
+- `beside --after DUR LABEL -- CMD` runs a command detached and waits up to
+  DUR: if it finishes, you get its stdout, stderr and exit status; if not, it
+  is followed in a pane and beside exits 75. `beside --wait LABEL
+[--timeout DUR]` collects the result later. The command outlives the pane
+  and the caller, and its label can't be reused or closed while it runs.
+  `beside --status` shows such a command as `detached` when its pane is
+  closed. If the pane can't be opened, beside waits for the result instead
+  of exiting 1 while the command runs on.
+- `beside LABEL --watch [--every DUR] [--timeout DUR] [--until CHECK]
+[--fail CHECK] -- STATUS-CMD` polls a status command (every 5s, for up to
+  30m) in a pane that shows its latest output, until it succeeds or
+  `--until` does (exit 0), `--fail` matches (1) or the time runs out (124),
+  even in a round that hangs. With `-w` it waits and prints the last output
+  and a closing line; `--wait LABEL` collects it later.
 - `-w` waits for the command, prints what the pane shows and exits with the
   command's status.
 - `beside --close [LABEL]`, `--doctor` and `--version`.
@@ -51,3 +65,7 @@ First release.
 - `demo/run.sh`, a guided tour of the features on a sample project.
 - The `rex-beside` agent skill, a Claude Code and a Codex plugin, and
   `install.sh --skills` for installing it without a marketplace.
+  The skill tells agents to open a progress pane for slow work
+  (infrastructure changes, builds, long tests, migrations, CI), wait for the
+  real end state, and report how it ended; `slow-work.md` holds recipes for
+  common tools and in-house ones.

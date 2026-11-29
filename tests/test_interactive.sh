@@ -36,5 +36,5 @@ out=$(REX_BLOCK=$other_block rex do "$RP_HARNESS" --action beside_close | jq .cl
 # setup registers the actions and binds no keys.
 check() { rex config check "$RP_REPO/tests/fixtures/$1" 2>&1; }
 check init_plain.lua | grep -qx 'bindings: 0' || rp_fail "bindings: $(check init_plain.lua | head -5)"
-check init_plain.lua | grep -qx 'actions: 7' || rp_fail "actions: $(check init_plain.lua | head -7)"
+check init_plain.lua | grep -qx 'actions: 10' || rp_fail "actions: $(check init_plain.lua | head -7)"
 exit 0

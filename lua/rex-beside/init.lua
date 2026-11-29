@@ -7,6 +7,7 @@ for _, part in ipairs({
     "state",
     "layout",
     "panes",
+    "jobs",
     "viewer",
     "markdown",
     "palette",
@@ -120,6 +121,27 @@ local actions = {
         run = function(actx, args)
             return { report = I.agents(actx, args.cwd or I.caller_cwd(actx)) }
         end,
+    },
+    {
+        name = "beside_job_check",
+        title = "Check a Job Label",
+        description = "Checks that a label is free for a new command, without opening anything.",
+        args = { label = "string" },
+        run = function(actx, args) return I.job_check(actx, args.label) end,
+    },
+    {
+        name = "beside_job_show",
+        title = "Show a Job Beside",
+        description = "Shows a detached job's folder in a pane beside the calling pane.",
+        args = { label = "string", job_dir = "string", cwd = "string?", place = "string?" },
+        run = function(actx, args) return I.job_show(actx, args) end,
+    },
+    {
+        name = "beside_job_find",
+        title = "Find a Job",
+        description = "Finds the folder of the newest job with a label in this tab.",
+        args = { label = "string" },
+        run = function(actx, args) return I.job_find(actx, args.label) end,
     },
     {
         name = "beside_info",

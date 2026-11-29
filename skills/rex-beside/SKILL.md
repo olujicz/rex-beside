@@ -1,6 +1,6 @@
 ---
 name: rex-beside
-description: Show long-running output or a Markdown document in a Rex pane beside your own, without taking the user's focus. Use when $REX_BLOCK is set and the user should watch something while you keep working (a dev server, test watcher, log tail, build, or a plan you are writing), or when the user asks to show something "beside" or "in a pane", or to open a file for them to edit. Also before you edit a git repository, to see whether another agent works in the same checkout, and to clean up your worktree after a merge. Not for short commands whose output only you need.
+description: Show long-running output or a Markdown document in a Rex pane beside your own, without taking the user's focus. Use when $REX_BLOCK is set and the user should watch something while you keep working (a dev server, test watcher, log tail, build, or a plan you are writing); when you are about to start something that may take a while to finish or take effect, such as an infrastructure change (Terraform, Kubernetes, Helm, GitOps, cloud deploys, DNS), a build, a long test suite, a migration, or a CI run; or when the user asks to show something "beside" or "in a pane", or to open a file for them to edit. Also before you edit a git repository, to see whether another agent works in the same checkout, and to clean up your worktree after a merge. Not for short commands whose output only you need.
 ---
 
 # rex-beside
@@ -44,17 +44,74 @@ share it evenly. Always pass `-p`, chosen by what the pane holds:
 beside -p below devserver -- npm run dev
 beside -p below logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
 beside -p below tests -w -- npm test    # wait, print its output, exit with its status
+beside --after 30s build -- make all    # output and status if done in 30s, else a pane and exit 75
+beside --wait build [--timeout 5m]      # later: its output and status; 75 if still running
+beside tf --watch [--every 5s] [--timeout 30m] [--until CHECK] [--fail CHECK] [-w] -- STATUS-CMD
 ```
 
 - Without `-w` it prints the new pane's block ID and returns at once, before
   the command has printed anything. Keep the ID to read the pane later.
 - Use `-w` for a one-shot command the user should watch and whose result you
   need, such as a test run or a build. The pane stays open. Don't use `-w`
-  for commands that never exit.
+  for commands that never exit, or that may outlast your shell tool's time
+  limit (see Slow work).
 - Pipes and other shell syntax need `sh -c '…'`.
 - Use one short label per purpose and reuse it. If beside says it can't
   replace a pane with that label (often your own pane), pick another label.
   `markdown` and `editor` are taken by beside itself.
+
+## Slow work
+
+Before you start work that may take more than about 15 seconds to finish or
+to take effect, give the user a pane that shows its progress. Skip this for
+read-only and quick commands.
+
+- **Known slow** (an apply, an image build, a long suite):
+  `beside --after 0 -p below LABEL -- CMD`.
+- **Returns fast but takes effect later** (`kubectl apply`, a git push to a
+  GitOps repo, an API call that starts an operation): run it, then watch
+  the result. Either poll a status command,
+  `beside -p below LABEL --watch --until CHECK --fail CHECK -- STATUS-CMD`,
+  where CHECK is an `sh` command that reads one round's output on stdin, or
+  run a native waiter that prints progress, such as `kubectl rollout status`,
+  under `--after 0`.
+- **Unsure:** `beside --after 15s -p below LABEL -- CMD`. A pane opens only
+  if it is still running then.
+
+The work runs in your environment and folder with stdin at `/dev/null`, so
+a command that asks for confirmation fails. The flags that skip the prompt
+(applying a saved Terraform plan, `--require-approval never`, `--quiet`,
+`-auto-approve`) also skip the user's chance to say no. Use them only for a
+change the user asked for, after you have shown them the plan or diff
+(`terraform plan`, `cdk diff`, `helm diff`) and they approved it. Closing
+its pane never stops the work; never stop an infrastructure change halfway
+yourself.
+
+Watch the real end state, not the command's exit: rollout complete, app
+Synced and Healthy at the new revision, stack `*_COMPLETE`, the record
+resolving to the new value. If the status can still show the old "done"
+state right after the change, make CHECK require something only the new
+state has. Prefer status commands that show progress (events, replica
+counts) over silent waiters such as `aws … wait`.
+
+Your shell tool has a time limit; don't block past it. For work that may
+outlast it, leave out `-w` and collect the result with `beside --wait LABEL --timeout DUR`, with DUR below
+that limit (`90s` under a 2-minute limit). Exit 75 means still running: do
+other work or call it again. `--wait` hands the result back once, and a
+build's output can be long, so redirect it to a file and read what you need.
+`--watch` ends with 0 (done), 1 (`--fail` matched), 124 (timed out) or 130
+(stopped in the pane). `beside --status` lists everything in flight. A label
+can't be reused while its `--after` or `--watch` work runs: collect it with
+`--wait` first, or use another label. If its pane can't be opened, beside
+says so and waits for the result instead.
+
+When it ends, tell the user the outcome. Close the panes of work that
+succeeded; leave failed or timed-out ones open and say so.
+
+Recipes for Terraform, Kubernetes, Helm, Argo CD, Flux, cert-manager, AWS,
+GCP, Azure, DNS, health checks, builds, tests, installs, migrations, CI and
+in-house tools are in [slow-work.md](slow-work.md). Read it before you run or
+watch one of these.
 
 ## Show Markdown
 
@@ -121,8 +178,9 @@ rex capture -b BLOCK-ID --trim --unwrap    # a pane's text
 beside --close LABEL
 ```
 
-- States: a command is `working`, `done`, `error` or `idle`; the Markdown
-  viewer is `running`; the editor is `editing`.
+- States: a command is `working`, `done`, `error` or `idle`; one started
+  with `--after` or `--watch` whose pane is closed is `detached` while it
+  runs; the Markdown viewer is `running`; the editor is `editing`.
 - Between steps, run `beside --status` rather than reading every pane. Read
   a pane by its block ID: labels repeat across tabs.
 - Close by label the panes you no longer need, such as a finished build.

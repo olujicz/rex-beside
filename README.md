@@ -40,8 +40,9 @@ demo/run.sh --step    # waits for Enter before each step
 
 It works like a coding agent on a small project, in panes beside you: a
 live plan, a dev server and a log tail, a test run that fails, a fix and a
-passing rerun in the same pane, a pane refused because rex-beside didn't open
-it, and a summary piped into the Markdown pane. It runs on a copy of
+passing rerun in the same pane, a deploy that turns out slow and moves to a
+pane, a watcher that waits until the change is live, a pane refused because
+rex-beside didn't open it, and a summary piped into the Markdown pane. It runs on a copy of
 `demo/project` and closes its panes when it ends; `--keep` leaves them open.
 
 ## Requirements
@@ -139,6 +140,68 @@ current terminal.
 rex-beside only replaces panes it opened. If a pane you labelled yourself has
 the same label, it refuses and asks for another label.
 
+### Slow commands
+
+When you don't know how long a command takes, `--after` runs it detached and
+waits up to a time you give. If it finishes in time you get its output and
+exit status, as if you had run it yourself. If not, it is followed in a pane
+beside you, the block ID is printed and the exit status is 75 ("still
+running"). The command keeps going whether or not the pane is open; closing
+the pane or `beside --close` never stops it, only Ctrl+C in the pane does.
+
+```sh
+beside --after 30s build -- make all      # fast: output and status; slow: a pane, exit 75
+beside --wait build                       # later: its output, exit with its status
+beside --wait build --timeout 5m          # give up after 5 minutes: exit 75
+beside --after 10s tests -w -- npm test   # keep waiting, then act as if it had finished
+```
+
+| Option          | Meaning                                                                                  |
+| --------------- | ---------------------------------------------------------------------------------------- |
+| `--after DUR`   | Wait up to `DUR` (`30`, `30s`, `5m` or `1h`) before following the command in a pane.     |
+| `-w`            | With `--after`: keep waiting after the pane opens, then print the result and its status. |
+| `--wait LABEL`  | Wait for what `LABEL` started (`--after` or `--watch`), print its output and status.     |
+| `--timeout DUR` | With `--wait`: give up after `DUR`, say so on stderr and exit 75.                        |
+
+The command's stdin is `/dev/null`, and its stdout and stderr come back
+separately. A label whose command is still running can't be reused or closed:
+wait for it first. `beside --status` lists it as `detached` when its pane is
+closed. If the pane can't be opened, beside says so on stderr and waits for
+the result instead, so its exit status is always the command's or 75. Outside
+Rex `--after` just runs the command, and `--wait` fails.
+
+The command runs in its own process group, so Ctrl+C in the pane reaches it
+and a tool that stops your shell's process group doesn't stop it. That needs
+`setsid -f` (util-linux, as on most Linux systems) or a shell with job
+control such as macOS's `sh`. Without either (busybox, as on Alpine, or dash
+when there's no terminal) the command stays in your process group: Ctrl+C in
+the pane may not reach it, and whatever kills your shell's process group
+kills it too.
+
+### Watch until done
+
+`--watch` polls a status command and shows its latest output in a pane until
+the work has settled. It prints the block ID and exits 0 at once; with `-w`
+it waits and exits with the result. `--wait LABEL` collects it later.
+
+```sh
+beside deploy --watch --until "grep -q 'ready'" -- kubectl get pods
+beside deploy --watch --every 10s --timeout 1h --fail "grep -q Failed" -w -- make status
+```
+
+| Option          | Meaning                                                                          |
+| --------------- | -------------------------------------------------------------------------------- |
+| `--watch`       | Run the command after `--` again and again.                                      |
+| `--every DUR`   | The pause between rounds, at least `1s`. Default `5s`.                           |
+| `--timeout DUR` | Give up after `DUR`, even in a round that hangs, and exit 124. Default `30m`.    |
+| `--until CHECK` | An `sh` command that reads the round's output on stdin; exit 0 when it succeeds. |
+| `--fail CHECK`  | The same, but a success means failure: exit 1.                                   |
+| `-w`            | Wait, then print the last output and a closing line.                             |
+
+Without `--until`, a round that exits 0 ends the watch. Ctrl+C in the pane
+stops it (exit 130). `--watch` can't be combined with `--after` or `-k`.
+Outside Rex it polls in the current terminal and prints the last round.
+
 ### Where panes go
 
 A tab has up to two places for side panes: a column on the right and a row
@@ -221,7 +284,9 @@ rex capture -b BLOCK-ID --trim --unwrap  # a pane's text
 ```
 
 Use the block ID with `rex capture`: labels are only unique within a tab.
-Rex keeps a pane open when its command fails, so you can read it.
+Rex keeps a pane open when its command fails, so you can read it. A command
+started with `--after` whose pane you closed shows as `detached` while it
+runs, then as `done` or `error` until you collect it with `beside --wait`.
 
 ### Close, check
 
@@ -345,7 +410,20 @@ and to use one label per purpose (`devserver`, `tests`, `logs`). It
 teaches it to arrange the tab for the work: documents and the editor in the
 column on the right, logs, servers and test runs in the row below. It leaves
 your viewer choice alone and doesn't open panes for output only the agent
-needs to read. Read it in [skills/rex-beside/SKILL.md](skills/rex-beside/SKILL.md).
+needs to read.
+
+It also tells the agent to notice when something it starts will take a
+while, an infrastructure change, a deploy, a build, a long test suite, a
+migration or a CI run, and to give you a pane that shows its progress:
+`--after` for a slow command, `--watch` for a change that takes effect after
+the command returns. The agent waits for the real end state (a finished
+rollout, a synced app, a record with the new value), collects the result
+without running past its own time limits, and tells you how it ended. It
+closes the panes of work that succeeded and leaves failed ones open.
+[skills/rex-beside/slow-work.md](skills/rex-beside/slow-work.md) has its
+recipes for Terraform, Kubernetes, Helm, Argo CD, Flux, cert-manager, AWS,
+GCP, Azure, DNS, builds, tests, migrations and CI, and a pattern for your own
+tools. Read the skill in [skills/rex-beside/SKILL.md](skills/rex-beside/SKILL.md).
 
 ## Development
 

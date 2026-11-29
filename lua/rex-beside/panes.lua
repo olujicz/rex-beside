@@ -13,6 +13,36 @@ function I.wrap_command(label, argv)
     return wrapped
 end
 
+-- The panes a new pane labelled label replaces: only ones rex-beside
+-- opened, never one the user labelled, the pane the caller runs in, or an
+-- editor (it may hold unsaved changes). Raises when there is such a pane.
+function I.replace_ids(st, label)
+    local replace = {}
+    for _, block in pairs(st.blocks) do
+        if block.window_id == st.window and block.label == label then
+            if not st.tab[block.block_id] then
+                error(
+                    ("a pane labelled %q that rex-beside can't replace is already in this tab"):format(
+                        label
+                    )
+                        .. " (one it didn't open, or the one you're running in); use another label",
+                    0
+                )
+            end
+            if st.tab[block.block_id].editor then
+                error(
+                    ("the %s pane is an editor, which rex-beside never replaces; use another label"):format(
+                        label
+                    ),
+                    0
+                )
+            end
+            replace[#replace + 1] = block.block_id
+        end
+    end
+    return replace
+end
+
 -- Opens argv in a new pane beside the caller and returns its block ID.
 -- opts: label, argv (list), place? (right or below), keep? (boolean),
 -- wrap? (report status), cwd?, focus? (move focus to it), detail?, fields?
@@ -21,33 +51,9 @@ end
 function I.open_beside(ctx, opts)
     local config = M.config or {}
     local st = I.tab_state(ctx)
+    I.check_label_free(st, opts.label)
 
-    -- Replace only panes rex-beside opened; never one the user labelled, nor
-    -- the pane the caller runs in.
-    local replace = {}
-    for _, block in pairs(st.blocks) do
-        if block.window_id == st.window and block.label == opts.label then
-            if not st.tab[block.block_id] then
-                error(
-                    ("a pane labelled %q that rex-beside can't replace is already in this tab"):format(
-                        opts.label
-                    )
-                        .. " (one it didn't open, or the one you're running in); use another label",
-                    0
-                )
-            end
-            -- An editor may hold unsaved changes: never replace it.
-            if st.tab[block.block_id].editor then
-                error(
-                    ("the %s pane is an editor, which rex-beside never replaces; use another label"):format(
-                        opts.label
-                    ),
-                    0
-                )
-            end
-            replace[#replace + 1] = block.block_id
-        end
-    end
+    local replace = I.replace_ids(st, opts.label)
 
     -- Which stack: the one asked for, else the replaced pane's, else the
     -- one the tab used last, else the one that suits the caller's size.
@@ -128,6 +134,7 @@ function I.open_beside(ctx, opts)
         session_id = ctx.session_id,
         block_id = block_id,
         place = place,
+        window_id = st.window,
         detail = opts.detail,
     }
     for k, v in pairs(opts.fields or {}) do
@@ -180,6 +187,14 @@ function I.pane_list(ctx, label)
         panes[#panes + 1] =
             { label = st.blocks[id].label or "", state = state, detail = detail, id = id }
     end
+    -- Jobs whose pane is closed.
+    for _, entry in ipairs(st.jobs) do
+        if label == nil or entry.label == label then
+            local state, detail = I.job_pane_state(entry)
+            panes[#panes + 1] =
+                { label = entry.label or "", state = state, detail = detail, id = "-" }
+        end
+    end
     return panes
 end
 
@@ -199,9 +214,13 @@ end
 -- count.
 function I.close_side_panes(ctx, label)
     local st = I.tab_state(ctx)
+    if label then I.check_label_free(st, label) end
     local ids = {}
     for id, entry in pairs(st.tab) do
-        if label == nil and not entry.editor or label ~= nil and st.blocks[id].label == label then
+        if
+            label == nil and not entry.editor and not I.job_running(entry)
+            or label ~= nil and st.blocks[id].label == label
+        then
             if label and entry.editor == "plain" then
                 error(
                     "the editor pane runs an editor rex-beside can't check for unsaved changes;"
