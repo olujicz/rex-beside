@@ -52,7 +52,7 @@ share it evenly. Always pass `-p`, chosen by what the pane holds:
 beside -p below devserver -- npm run dev
 beside -p below logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
 beside -p below tests -w -- npm test    # wait, print its output, exit with its status
-beside --after 30s build -- make all    # output and status if done in 30s, else a pane and exit 75
+beside -w --timeout 30s build -- make all   # output and status if done in 30s, else exit 75
 beside --wait build [--timeout 5m]      # later: its output and status; 75 if still running
 beside tf --watch [--every 5s] [--timeout 30m] [--until CHECK] [--fail CHECK] [-w] -- STATUS-CMD
 ```
@@ -64,6 +64,8 @@ beside tf --watch [--every 5s] [--timeout 30m] [--until CHECK] [--fail CHECK] [-
   for commands that never exit, or that may outlast your shell tool's time
   limit (see Slow work).
 - Pipes and other shell syntax need `sh -c '…'`.
+- The pane gets Rex's environment, not your shell's. Put variables in the
+  command: `beside apply -- env AWS_PROFILE=prod terraform apply plan.out`.
 - Use one short label per purpose and reuse it. If beside says it can't
   replace a pane with that label (often your own pane), pick another label.
   `markdown` and `editor` are taken by beside itself.
@@ -75,25 +77,25 @@ to take effect, give the user a pane that shows its progress. Skip this for
 read-only and quick commands.
 
 - **Known slow** (an apply, an image build, a long suite):
-  `beside --after 0 -p below LABEL -- CMD`.
+  `beside -k -p below LABEL -- CMD`.
 - **Returns fast but takes effect later** (`kubectl apply`, a git push to a
   GitOps repo, an API call that starts an operation): run it, then watch
   the result. Either poll a status command,
   `beside -p below LABEL --watch --until CHECK --fail CHECK -- STATUS-CMD`,
   where CHECK is an `sh` command that reads one round's output on stdin, or
   run a native waiter that prints progress, such as `kubectl rollout status`,
-  under `--after 0`.
-- **Unsure:** `beside --after 15s -p below LABEL -- CMD`. A pane opens only
-  if it is still running then.
+  with `-k`.
+- **Unsure:** `beside -w --timeout 15s -p below LABEL -- CMD`. You get the
+  result if it is done in time, else exit 75 and it keeps running.
 
-The work runs in your environment and folder with stdin at `/dev/null`, so
-a command that asks for confirmation fails. The flags that skip the prompt
+The work runs in your folder but in its own pane, so a command that asks
+for confirmation waits there for the user. The flags that skip the prompt
 (applying a saved Terraform plan, `--require-approval never`, `--quiet`,
 `-auto-approve`) also skip the user's chance to say no. Use them only for a
 change the user asked for, after you have shown them the plan or diff
 (`terraform plan`, `cdk diff`, `helm diff`) and they approved it. Closing
-its pane never stops the work; never stop an infrastructure change halfway
-yourself.
+its pane or reusing its label stops the work: never do either while an
+infrastructure change runs.
 
 Watch the real end state, not the command's exit: rollout complete, app
 Synced and Healthy at the new revision, stack `*_COMPLETE`, the record
@@ -103,15 +105,14 @@ state has. Prefer status commands that show progress (events, replica
 counts) over silent waiters such as `aws … wait`.
 
 Your shell tool has a time limit; don't block past it. For work that may
-outlast it, leave out `-w` and collect the result with `beside --wait LABEL --timeout DUR`, with DUR below
-that limit (`90s` under a 2-minute limit). Exit 75 means still running: do
-other work or call it again. `--wait` hands the result back once, and a
-build's output can be long, so redirect it to a file and read what you need.
-`--watch` ends with 0 (done), 1 (`--fail` matched), 124 (timed out) or 130
-(stopped in the pane). `beside --status` lists everything in flight. A label
-can't be reused while its `--after` or `--watch` work runs: collect it with
-`--wait` first, or use another label. If its pane can't be opened, beside
-says so and waits for the result instead.
+outlast it, start it with `-k` (or `-w --timeout DUR`) and collect the
+result with `beside --wait LABEL --timeout DUR`, with DUR below that limit
+(`90s` under a 2-minute limit). Exit 75 means still running: do other work
+or call it again. `--wait` reads the pane, so it needs the pane open; ask as
+often as you like. A build's output can be long, so redirect it to a file and
+read what you need. `--watch` ends with 0 (done), 1 (`--fail` matched), 124
+(timed out) or 130 (stopped in the pane). `beside --status` lists everything
+in flight.
 
 When it ends, tell the user the outcome. Close the panes of work that
 succeeded; leave failed or timed-out ones open and say so.
@@ -216,9 +217,8 @@ rex capture -b BLOCK-ID --trim --unwrap    # a pane's text
 beside --close LABEL
 ```
 
-- States: a command is `working`, `done`, `error` or `idle`; one started
-  with `--after` or `--watch` whose pane is closed is `detached` while it
-  runs; the Markdown viewer is `running`; the editor is `editing`.
+- States: a command is `working`, `done`, `error` or `idle`; the Markdown
+  viewer is `running`; the editor is `editing`.
 - Between steps, run `beside --status` rather than reading every pane. Read
   a pane by its block ID: labels repeat across tabs.
 - Close by label the panes you no longer need, such as a finished build.

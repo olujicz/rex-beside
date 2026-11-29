@@ -8,11 +8,11 @@ examples: use the real ones. Collect results with
 The two cases:
 
 - **Slow command.** The command itself takes long and its exit status is
-  the result. Run it with `beside --after 0` (known slow) or `--after 15s`
-  (unsure).
+  the result. Run it with `beside -k` (known slow) or `beside -w --timeout
+15s` (unsure).
 - **Converges later.** The command returns quickly, but the change goes on
   after it. Run it as usual, then watch the end state with `--watch` (or a
-  native waiter under `--after 0`).
+  native waiter under `-k`).
 
 A `--watch` round's stdout and stderr both go to the CHECK on stdin. Without
 `--until`, a round that exits 0 ends the watch; with `--until`, the status
@@ -27,13 +27,13 @@ ends; give network calls their own short limit (`kubectl
 ### Terraform / OpenTofu
 
 Slow command. Make a saved plan and show it to the user. Apply it only
-after they approve it: applying a saved plan doesn't prompt (stdin is
-`/dev/null`), so their approval of the plan is the only confirmation.
+after they approve it: applying a saved plan doesn't prompt, so their
+approval of the plan is the only confirmation.
 
 ```sh
 terraform plan -input=false -out=tfplan
 # show the plan; wait for the user's approval
-beside --after 0 -p below tf -- terraform apply -input=false tfplan
+beside -k -p below tf -- terraform apply -input=false tfplan
 ```
 
 Done: exit 0 and `Apply complete!`. Failed: non-zero exit and `Error:` in
@@ -48,7 +48,7 @@ objects; the rollout goes on. `kubectl rollout status` prints progress
 
 ```sh
 kubectl apply -f deploy.yaml
-beside --after 0 -p below rollout -- kubectl rollout status deployment/api -n prod --timeout=10m
+beside -k -p below rollout -- kubectl rollout status deployment/api -n prod --timeout=10m
 ```
 
 Done: exit 0, `successfully rolled out`. Failed: non-zero exit, such as
@@ -83,7 +83,7 @@ resources are ready, but prints little while it waits. Give the user the pods
 too, in a pane you close when Helm ends:
 
 ```sh
-beside --after 0 -p below helm -- helm upgrade --install api ./chart -n prod --wait --timeout 10m
+beside -k -p below helm -- helm upgrade --install api ./chart -n prod --wait --timeout 10m
 beside -p below pods -- kubectl get pods -n prod -l app.kubernetes.io/instance=api --watch
 ```
 
@@ -120,7 +120,7 @@ refresh helps). Right after the sync, Argo CD can show Healthy for a moment
 before it has assessed the new pods; to be sure, follow a converged watch
 with the `kubectl rollout status` recipe for the app's Deployments. With
 the Argo CD CLI logged in,
-`beside --after 0 -p below argocd -- argocd app wait api --sync --health --timeout 600`
+`beside -k -p below argocd -- argocd app wait api --sync --health --timeout 600`
 is a quieter alternative.
 
 ### Flux
@@ -129,7 +129,7 @@ Slow command. `flux reconcile` makes Flux fetch the source and apply now,
 prints progress, and waits until it is done:
 
 ```sh
-beside --after 0 -p below flux -- flux reconcile kustomization apps --with-source --timeout 10m
+beside -k -p below flux -- flux reconcile kustomization apps --with-source --timeout 10m
 ```
 
 Done: exit 0 and `applied revision`. Failed: non-zero exit with the
@@ -162,7 +162,7 @@ Slow command. CDK prints stack events as it deploys. Show the user
 ```sh
 npx cdk diff api-stack
 # show the diff; wait for the user's approval
-beside --after 0 -p below cdk -- npx cdk deploy api-stack --require-approval never --progress events
+beside -k -p below cdk -- npx cdk deploy api-stack --require-approval never --progress events
 ```
 
 `aws cloudformation deploy` waits too, but prints only `Waiting for stack
@@ -173,7 +173,7 @@ accept only a status with a newer one:
 
 ```sh
 before=$(aws cloudformation describe-stacks --stack-name api --query 'Stacks[0].LastUpdatedTime' --output text 2>/dev/null)
-beside --after 0 -p below cfn -- aws cloudformation deploy --stack-name api --template-file stack.yaml --no-fail-on-empty-changeset
+beside -k -p below cfn -- aws cloudformation deploy --stack-name api --template-file stack.yaml --no-fail-on-empty-changeset
 beside -p below cfn-events --watch --every 10s --timeout 1h \
     --until "awk -v b='$before' 'NR == 1 && \$2 != b && \$1 ~ /^(CREATE|UPDATE|IMPORT)_COMPLETE\$/ { ok = 1 } END { exit !ok }'" \
     --fail "awk -v b='$before' 'NR == 1 && \$2 != b && \$1 ~ /FAILED\$|ROLLBACK_COMPLETE\$/ { bad = 1 } END { exit !bad }'" \
@@ -247,8 +247,8 @@ and print progress unless given `--async`. Run them without `--async`, with
 run it only for a change the user has approved:
 
 ```sh
-beside --after 0 -p below gke -- gcloud container clusters upgrade prod --location europe-west1 --quiet
-beside --after 0 -p below run -- gcloud run deploy api --image "$image" --region europe-west1 --quiet
+beside -k -p below gke -- gcloud container clusters upgrade prod --location europe-west1 --quiet
+beside -k -p below run -- gcloud run deploy api --image "$image" --region europe-west1 --quiet
 ```
 
 Done: exit 0. Failed: non-zero exit and `ERROR:`.
@@ -319,8 +319,8 @@ Done: exit 0. Failed: 124; the pane shows the last response or error.
 Slow command. Ask for plain progress so the pane shows each step:
 
 ```sh
-beside --after 0 -p below image -- docker build --progress=plain -t api:dev .
-beside --after 0 -p below image -- podman build -t api:dev .
+beside -k -p below image -- docker build --progress=plain -t api:dev .
+beside -k -p below image -- podman build -t api:dev .
 ```
 
 Done: exit 0. Failed: non-zero exit; the failing step is near the end.
@@ -330,8 +330,8 @@ Done: exit 0. Failed: non-zero exit; the failing step is near the end.
 Slow command if it builds from scratch, unsure for an incremental build:
 
 ```sh
-beside --after 15s -p below build -- make -j8
-beside --after 15s -p below build -- cargo build --release
+beside -w --timeout 15s -p below build -- make -j8
+beside -w --timeout 15s -p below build -- cargo build --release
 ```
 
 Done: exit 0. Failed: non-zero exit; collect the output with `--wait` into a
@@ -343,7 +343,7 @@ Slow command. A suite the user wants to watch that may outlast your shell
 tool's limit:
 
 ```sh
-beside --after 0 -p below tests -- npm test
+beside -k -p below tests -- npm test
 beside --wait tests --timeout 90s >"${TMPDIR:-/tmp}/tests.out" 2>&1; echo "exit $?"
 ```
 
@@ -356,9 +356,9 @@ simpler.
 Unsure: a warm cache makes it quick.
 
 ```sh
-beside --after 15s -p below deps -- npm ci
-beside --after 15s -p below deps -- pnpm install --frozen-lockfile
-beside --after 15s -p below deps -- uv sync --locked
+beside -w --timeout 15s -p below deps -- npm ci
+beside -w --timeout 15s -p below deps -- pnpm install --frozen-lockfile
+beside -w --timeout 15s -p below deps -- uv sync --locked
 ```
 
 Done: exit 0. Failed: non-zero exit; a lockfile mismatch is the usual cause.
@@ -369,9 +369,9 @@ Unsure: most migrations are quick, a data migration on a big table is not.
 Never interrupt one.
 
 ```sh
-beside --after 15s -p below migrate -- npx prisma migrate deploy
-beside --after 15s -p below migrate -- alembic upgrade head
-beside --after 15s -p below migrate -- bin/rails db:migrate
+beside -w --timeout 15s -p below migrate -- npx prisma migrate deploy
+beside -w --timeout 15s -p below migrate -- alembic upgrade head
+beside -w --timeout 15s -p below migrate -- bin/rails db:migrate
 ```
 
 Done: exit 0, then confirm the schema version (`alembic current`,
@@ -405,7 +405,7 @@ GitLab: `glab ci status --wait` waits for the current branch's pipeline and
 prints each job:
 
 ```sh
-beside --after 0 -p below ci -- glab ci status --wait
+beside -k -p below ci -- glab ci status --wait
 ```
 
 Read the final status in its output rather than trusting the exit status.
@@ -441,4 +441,4 @@ beside -p below LABEL --watch --every 10s --timeout 30m \
 - Give `--fail` for every failure state you know; otherwise a failure only
   shows up as a timeout.
 - For a slow script that waits for itself and exits with the result,
-  `beside --after 15s -p below LABEL -- ./deploy.sh` is enough.
+  `beside -w --timeout 15s -p below LABEL -- ./deploy.sh` is enough.

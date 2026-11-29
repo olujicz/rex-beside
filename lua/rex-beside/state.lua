@@ -52,10 +52,8 @@ end
 
 -- Live state for the caller's tab: the entries to save (other sessions'
 -- kept, as they may belong to another Rex server sharing the file; this
--- session's dead ones dropped), the caller's window, and this tab's live
--- rex-beside panes as block_id -> entry (never the caller), and its jobs:
--- entries whose pane is gone but whose job folder still exists (kept in
--- entries, until the folder is removed).
+-- session's dead ones dropped, except reviews), the caller's window, and
+-- this tab's live rex-beside panes as block_id -> entry (never the caller).
 function I.tab_state(ctx)
     I.require_pane(ctx)
     local blocks = list_blocks(ctx.session_id)
@@ -63,21 +61,14 @@ function I.tab_state(ctx)
     for _, block in ipairs(blocks) do
         live[block.block_id] = block
     end
-    local entries, tab, jobs = {}, {}, {}
+    local entries, tab = {}, {}
     for _, e in ipairs(I.read_state()) do
         if e.session_id ~= ctx.session_id then
             entries[#entries + 1] = e
         elseif not live[e.block_id] then
-            -- A job outlives its pane: keep its record while its folder
-            -- exists, and list it as this tab's when the window matches.
-            if I.job_known(e) then
-                entries[#entries + 1] = e
-                if e.window_id == window then jobs[#jobs + 1] = e end
-            elseif type(e.review) == "table" then
-                -- A review is read after its pane closes; the next review
-                -- in the same repository replaces its record.
-                entries[#entries + 1] = e
-            end
+            -- A review is read after its pane closes; the next review in
+            -- the same repository replaces its record.
+            if type(e.review) == "table" then entries[#entries + 1] = e end
         else
             entries[#entries + 1] = e
             if live[e.block_id].window_id == window and e.block_id ~= ctx.block_id then
@@ -85,7 +76,7 @@ function I.tab_state(ctx)
             end
         end
     end
-    return { entries = entries, tab = tab, jobs = jobs, blocks = live, window = window }
+    return { entries = entries, tab = tab, blocks = live, window = window }
 end
 
 -- Closes blocks and drops them from the state. Returns how many closed.
@@ -100,10 +91,7 @@ function I.close_blocks(ctx, st, ids)
     end
     local kept = {}
     for _, e in ipairs(st.entries) do
-        -- A job's record stays until its folder is removed (--wait).
-        if not gone[e.block_id] or I.job_known(e) or type(e.review) == "table" then
-            kept[#kept + 1] = e
-        end
+        if not gone[e.block_id] or type(e.review) == "table" then kept[#kept + 1] = e end
     end
     st.entries = kept
     return closed

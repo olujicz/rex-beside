@@ -7,7 +7,6 @@ for _, part in ipairs({
     "state",
     "layout",
     "panes",
-    "jobs",
     "viewer",
     "markdown",
     "palette",
@@ -31,13 +30,18 @@ local actions = {
     {
         name = "beside_run",
         title = "Run Command Beside…",
-        description = "Runs a command in a pane beside the calling pane without taking focus.",
+        description = "Runs a command in a pane beside the calling pane without taking focus; with watch=1, again and again until it settles.",
         args = {
             label = "string?",
             argv = "string?",
             keep = "string?",
             cwd = "string?",
             place = "string?",
+            watch = "string?",
+            every = "string?",
+            timeout = "string?",
+            until_check = "string?",
+            fail_check = "string?",
         },
         run = function(actx, args)
             if not args.argv then
@@ -45,10 +49,16 @@ local actions = {
                 error("label and argv are required", 0)
             end
             if not args.label or args.label == "" then error("label is required", 0) end
+            local argv, keep, message = I.decode_argv(args.argv), truthy(args.keep), nil
+            if truthy(args.watch) then
+                argv, message = I.watch_argv(args.label, argv, args)
+                keep = true
+            end
             local block_id, note = I.open_beside(actx, {
                 label = args.label,
-                argv = I.decode_argv(args.argv),
-                keep = truthy(args.keep),
+                argv = argv,
+                message = message,
+                keep = keep,
                 wrap = true,
                 cwd = args.cwd,
                 place = args.place,
@@ -150,27 +160,6 @@ local actions = {
         run = function(actx, args)
             return { report = I.agents(actx, args.cwd or I.caller_cwd(actx)) }
         end,
-    },
-    {
-        name = "beside_job_check",
-        title = "Check a Job Label",
-        description = "Checks that a label is free for a new command, without opening anything.",
-        args = { label = "string" },
-        run = function(actx, args) return I.job_check(actx, args.label) end,
-    },
-    {
-        name = "beside_job_show",
-        title = "Show a Job Beside",
-        description = "Shows a detached job's folder in a pane beside the calling pane.",
-        args = { label = "string", job_dir = "string", cwd = "string?", place = "string?" },
-        run = function(actx, args) return I.job_show(actx, args) end,
-    },
-    {
-        name = "beside_job_find",
-        title = "Find a Job",
-        description = "Finds the folder of the newest job with a label in this tab.",
-        args = { label = "string" },
-        run = function(actx, args) return I.job_find(actx, args.label) end,
     },
     {
         name = "beside_info",

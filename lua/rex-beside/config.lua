@@ -13,7 +13,7 @@ local agent_features = {
     { "changes", "show your changes and diffs with --review" },
     { "plans", "plans and reports you write in the Markdown pane" },
     { "output", "dev servers, tests and logs in a pane to watch" },
-    { "slow_work", "a pane for work that takes a while (--after, --watch)" },
+    { "slow_work", "a pane for work that takes a while (-w --timeout, --watch)" },
     { "files", "open files for the user with --edit" },
     { "agents", "check for other agents before editing; clean up worktrees" },
 }

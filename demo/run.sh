@@ -165,16 +165,16 @@ git -c user.name=demo -c user.email=demo@example.com commit -qam "Fix add: sum i
 pause
 
 step "A deploy that turns out slow"
-say "When an agent can't tell how long a command takes, --after gives it a moment."
-say "A quick command just returns its output. This one is still running, so it"
-say "moves to a pane and beside exits 75 (still running)."
-shown "beside --after 1 -p below deploy -- sh deploy.sh"
+say "When an agent can't tell how long a command takes, it waits with a limit."
+say "A quick command just returns its output. This one is still running, so"
+say "beside exits 75 (still running) and the deploy goes on in its pane."
+shown "beside -w --timeout 1 -p below deploy -- sh deploy.sh"
 cat >deploy.sh <<'EOF'
 echo "building release"; sleep 0.8
 echo "uploading"; sleep 0.8
 echo "deployed v2"
 EOF
-"$rp" --after 1 -p below deploy -- sh deploy.sh >/dev/null 2>&1
+"$rp" -w --timeout 1 -p below deploy -- sh deploy.sh >/dev/null 2>&1
 say "exit status: $?"
 say "The agent works on, and collects the result when it is done:"
 shown "beside --wait deploy"

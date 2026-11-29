@@ -12,11 +12,10 @@ version=0.1.0
 
 usage() {
     cat <<'EOF'
-Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
-       beside --after DUR [-p PLACE] [-w] LABEL -- CMD [ARGS...]
-       beside --wait LABEL [--timeout DUR]
+Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] LABEL -- CMD [ARGS...]
        beside [-p PLACE] [-w] LABEL --watch [--every DUR] [--timeout DUR]
               [--until CHECK] [--fail CHECK] -- STATUS-CMD [ARGS...]
+       beside --wait LABEL [--timeout DUR]
        beside [-p PLACE] FILE.md
        CMD | beside [-p PLACE] [-]
        beside --edit [-p PLACE] [--no-focus] FILE[:LINE[:COL]]...
@@ -38,18 +37,11 @@ Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
   -k          keep the pane open after CMD exits (Rex already keeps it
               when CMD fails)
   -w          wait for CMD to exit, print what the pane shows and exit with
-              CMD's status; the pane stays open (implies -k)
-  --after DUR run CMD detached and wait up to DUR (30, 30s, 5m, 1h). If it
-              finishes, print its stdout and stderr and exit with its status,
-              as if you had run it yourself. If not, follow it in a pane
-              beside you, print the pane's block ID and exit 75 (still
-              running); the command keeps going whether or not the pane is
-              open. With -w, keep waiting instead and then act as if it
-              had finished at once
-  --wait      wait for what LABEL started with --after or --watch, print its
-              output (a watch's last output and closing line) and exit with
-              its status. With --timeout DUR it gives up after DUR, says so
-              on stderr and exits 75
+              CMD's status; the pane stays open (implies -k). With
+              --timeout DUR (30, 30s, 5m or 1h), give up after DUR while
+              CMD still runs: say so on stderr and exit 75
+  --wait      wait for the command in the pane labelled LABEL as -w does,
+              also with --timeout; ask again as often as you like
   --watch     run STATUS-CMD every --every (default 5s, at least 1s) in a
               pane beside you and show its latest output, until it
               succeeds, --until (an sh command that reads the output on
@@ -87,14 +79,13 @@ Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
   --doctor    check that rex-beside is set up and show what it would use
   With -- it runs CMD; without, it shows FILE.md (created if missing) or
   Markdown piped on stdin. For pipes or shell syntax in CMD use sh -c '...'.
-  One pane per LABEL per tab; Markdown uses the label "markdown" and the
-  editor "editor". The first pane in a place takes a share of your pane
-  (setup's ratio, 45%); later ones share that space evenly and yours keeps
-  its size. Command panes report working, done, error or idle to Rex's tab
-  and session indicators. --after and --watch refuse a LABEL whose command
-  is still running; if their pane can't be opened, they say so and wait
-  for the result here.
-Outside Rex it runs CMD, your editor or $PAGER in the current terminal.
+  One pane per LABEL per tab: running a LABEL again replaces its pane and
+  stops what runs there. Markdown uses the label "markdown" and the editor
+  "editor". The first pane in a place takes a share of your pane (setup's
+  ratio, 45%); later ones share that space evenly and yours keeps its size.
+  Command panes report working, done, error or idle to Rex's tab and
+  session indicators.
+Outside Rex, beside -- CMD runs CMD here; everything else needs Rex.
 Needs require("rex-beside").setup{} in the Rex init.lua.
 EOF
 }
@@ -106,10 +97,7 @@ set_place() { # set_place -p PLACE ...
     esac
 }
 
-# ---- Detached jobs ----------------------------------------------------------
-# Internal; not in usage. `beside --_job` is the detached runner that
-# start_job launches. A job's state lives in a folder of files; see "The job
-# folder" in docs/architecture.md.
+# ---- Helpers ----------------------------------------------------------------
 
 # The per-user folder under $TMPDIR, created and checked: a folder someone
 # else made, others can write to, or a link would let them read or redirect
@@ -144,253 +132,12 @@ dur_secs() {
     esac
 }
 
-# fmt_secs N: 45s, 2m13s or 1h02m.
-fmt_secs() {
-    if [ "$1" -lt 60 ]; then printf '%ds\n' "$1"
-    elif [ "$1" -lt 3600 ]; then printf '%dm%02ds\n' $(($1 / 60)) $(($1 % 60))
-    else printf '%dh%02dm\n' $(($1 / 3600)) $(($1 % 3600 / 60))
-    fi
-}
-
-# detach CMD...: runs CMD in the background, stdin from /dev/null and no
-# output, in its own process group where the system allows. CMD then leads
-# the group, so its PID is the group ID. setsid -f (util-linux, as on Linux)
-# gives CMD a new session and, unlike & in a shell without job control,
-# leaves SIGINT working; macOS's sh has no setsid but job control (set -m)
-# does the same. dash without a terminal (and busybox) has neither: CMD then
-# stays in the caller's group, so its PID is not a group ID, and the job
-# runner (job_gone, follow.sh) checks for that.
-detach() {
-    if command -v setsid >/dev/null 2>&1 && setsid -f true 2>/dev/null; then
-        setsid -f "$@" </dev/null >/dev/null 2>&1
-    else
-        (
-            set -m
-            "$@" </dev/null >/dev/null 2>&1 &
-        )
-    fi
-}
-
-# start_job DIR KIND LABEL -- ARGS...: starts the runner detached and returns
-# at once. For KIND run, ARGS is the command; for watch it is
-# EVERY TIMEOUT UNTIL FAIL -- CMD.... Detaching means closing a pane or
-# killing this script doesn't reach the runner, and Ctrl+C can be sent to
-# its group alone. The kind is written twice: type stays, and kind marks the
-# job as not yet collected (job_result removes it).
-start_job() {
-    sj_dir=$1 sj_kind=$2 sj_label=$3
-    shift 4
-    printf '%s\n' "$sj_kind" >"$sj_dir/type"
-    printf '%s\n' "$sj_kind" >"$sj_dir/kind"
-    printf '%s\n' "$sj_label" >"$sj_dir/label"
-    if [ "$sj_kind" = run ]; then
-        detach sh "$0" --_job run "$sj_dir" -- "$@"
-    else
-        detach sh "$0" --_job watch "$sj_dir" "$sj_label" "$@"
-    fi
-}
-
-# job_cleanup DIR: removes the job folders in DIR whose status is over a
-# day old.
-job_cleanup() {
-    find "$1" -path "$1/job-*/status" -mtime +0 2>/dev/null | while IFS= read -r jc_status; do
-        rm -rf "${jc_status%/status}"
-    done
-}
-
-# new_job LABEL: checks LABEL is free and sets job to a new job folder.
-new_job() {
-    rex_action beside_job_check label="$1" >/dev/null || exit
-    nj_base=$(user_dir) || exit 1
-    job_cleanup "$nj_base"
-    job=$(mktemp -d "$nj_base/job-XXXXXX") || exit 1
-}
-
-# follow_or_wait CODE: without -w, prints the job pane's block ID and exits
-# CODE; with -w, waits for the job and exits with its result.
-follow_or_wait() {
-    if [ -z "$wait" ]; then
-        printf '%s\n' "$block"
-        exit "$1"
-    fi
-    wait_status "$job"
-    job_result "$job"
-}
-
-need_rex() { in_rex || { echo "beside: not in a Rex pane" >&2; exit 1; }; }
-
 no_pane() {
     echo "beside: no pane labelled $1 that rex-beside opened in this tab" >&2
     exit 1
 }
 
-now() { date +%s; }
-
-# job_finish DIR STATUS: status is written last, atomically.
-job_finish() {
-    printf '%s\n' "$2" >"$1/status.tmp" && mv "$1/status.tmp" "$1/status"
-}
-
-job_run() { # job_run DIR -- CMD...
-    dir=$1
-    shift 2
-    now >"$dir/started"
-    echo $$ >"$dir/pgid"
-    "$@" </dev/null >"$dir/out" 2>"$dir/err"
-    rc=$?
-    job_finish "$dir" "$rc"
-    exit "$rc"
-}
-
-# job_view DIR HEADER [CLOSING]: replaces view with the header, the round's
-# output (round.tmp), the status command's exit line, then the closing line.
-job_view() {
-    {
-        printf '%s\n' "$2"
-        cat "$1/round.tmp" 2>/dev/null
-        [ "${rc:-0}" -eq 0 ] || printf '(status command exited %s)\n' "$rc"
-        [ -z "${3:-}" ] || printf '%s\n' "$3"
-    } >"$1/view.tmp" && mv "$1/view.tmp" "$1/view"
-}
-
-# kill_round PID: ends the round's command PID and what it started. When this
-# runner leads its process group (see detach), that is the whole group but
-# the runner, which ignores the TERM it sends; else PID and its children.
-# A command that ignores TERM gets KILL.
-kill_round() {
-    if kill -0 "-$$" 2>/dev/null; then
-        trap '' TERM
-        kill -TERM "-$$" 2>/dev/null
-        trap - TERM
-    else
-        # The children are found first: they go to init once PID has gone.
-        kr_kids=$(pgrep -P "$1" 2>/dev/null)
-        kill -TERM "$1" 2>/dev/null
-        # shellcheck disable=SC2086 # a list of PIDs
-        [ -z "$kr_kids" ] || kill -TERM $kr_kids 2>/dev/null
-    fi
-    sleep 0.1
-    kill -KILL "$1" 2>/dev/null
-}
-
-# timed IN OUT CMD...: runs CMD with stdin IN and its output in OUT and
-# returns its status. Ctrl+C (stopped) or the end of --timeout (alarm, sent by
-# a timer that sleeps out the time left) ends it at once, and sets cut. In the background
-# CMD ignores SIGINT, so a Ctrl+C reaches it through kill_round.
-timed() {
-    t_in=$1 t_out=$2
-    shift 2
-    "$@" <"$t_in" >"$t_out" 2>&1 &
-    t_pid=$!
-    t_left=$((timeout - ($(now) - start)))
-    [ "$t_left" -ge 0 ] || t_left=0
-    (
-        s=''
-        trap '[ -z "$s" ] || kill "$s" 2>/dev/null; exit 0' TERM
-        sleep "$t_left" &
-        s=$!
-        wait "$s" && kill -ALRM "$$" 2>/dev/null
-    ) >/dev/null 2>&1 &
-    # No output: a TERM that lands before s is set leaves the sleep behind,
-    # and if it held our stdout, a caller reading it (beside --watch outside
-    # Rex in $(...)) would wait for the whole timeout.
-    t_timer=$!
-    wait "$t_pid"
-    t_rc=$?
-    cut=''
-    if [ -n "$stopped$alarm" ]; then
-        cut=1
-        # 2>/dev/null: no shell notice that it was killed.
-        {
-            kill_round "$t_pid"
-            wait "$t_pid"
-        } 2>/dev/null
-    fi
-    kill "$t_timer" 2>/dev/null
-    wait "$t_timer" 2>/dev/null
-    return "$t_rc"
-}
-
-job_watch() { # job_watch DIR LABEL EVERY TIMEOUT UNTIL FAIL -- CMD...
-    dir=$1 label=$2 every=$3 timeout=$4 until_cmd=$5 fail_cmd=$6
-    shift 7
-    start=$(now)
-    echo "$start" >"$dir/started"
-    echo $$ >"$dir/pgid"
-    stopped='' rc=0 round=0 head='' alarm='' cut=''
-    trap 'stopped=1' INT
-    trap 'alarm=1' ALRM
-    trap '' HUP
-    : >"$dir/round.tmp"
-    # end DIR STATUS CLOSING: the last view and the status; never returns.
-    end() {
-        job_view "$dir" "$head" "beside: $3"
-        job_finish "$dir" "$2"
-        exit "$2"
-    }
-    # Sets head, the view's first line.
-    set_head() {
-        elapsed=$(($(now) - start))
-        left=$((timeout - elapsed))
-        [ "$left" -ge 0 ] || left=0
-        head="$label · round $round · $(fmt_secs "$elapsed") elapsed · $(fmt_secs "$left") left"
-    }
-    # A Ctrl+C or the end of --timeout is acted on at once, wherever the loop
-    # is, even while a round's command or check runs.
-    stop_check() {
-        [ -z "$stopped" ] || end "$dir" 130 "stopped after $(fmt_secs $(($(now) - start)))"
-        [ -n "$alarm" ] || return 0
-        set_head
-        if [ -n "$cut" ]; then
-            rc=0
-            end "$dir" 124 "timed out after $(fmt_secs "$elapsed") (round $round did not finish)"
-        fi
-        end "$dir" 124 "timed out after $(fmt_secs "$elapsed")"
-    }
-    while :; do
-        elapsed=$(($(now) - start))
-        [ "$elapsed" -lt "$timeout" ] || end "$dir" 124 "timed out after $(fmt_secs "$elapsed")"
-        round=$((round + 1))
-        timed /dev/null "$dir/round.tmp" "$@"
-        rc=$?
-        stop_check
-        set_head
-        if [ -n "$fail_cmd" ] && timed "$dir/round.tmp" /dev/null sh -c "$fail_cmd"; then
-            end "$dir" 1 "failed after $(fmt_secs "$elapsed"): the --fail check matched"
-        fi
-        stop_check
-        if [ -n "$until_cmd" ]; then
-            timed "$dir/round.tmp" /dev/null sh -c "$until_cmd" && ok=1 || ok=''
-        else
-            [ "$rc" -eq 0 ] && ok=1 || ok=''
-        fi
-        stop_check
-        [ -z "$ok" ] || end "$dir" 0 "converged after $(fmt_secs "$elapsed") ($round rounds)"
-        job_view "$dir" "$head"
-        nap=$every
-        [ "$nap" -le "$left" ] || nap=$left
-        # wait, not sleep, so a signal ends the nap at once; the sleep
-        # ignores INT in the background, so it is killed.
-        sleep "$nap" &
-        nap_pid=$!
-        wait "$nap_pid"
-        kill "$nap_pid" 2>/dev/null
-        stop_check
-    done
-}
-
-if [ "${1:-}" = --_job ]; then
-    # trap : INT, not '', so CMD keeps default signal handling.
-    trap : INT
-    trap '' HUP
-    case ${2:-} in
-        run) shift 2; job_run "$@" ;;
-        watch) shift 2; job_watch "$@" ;;
-        *) bad_usage ;;
-    esac
-fi
-
-mode='' keep='' kflag='' wait='' pos='' run='' focus=1 place='' after='' tmo=''
+mode='' keep='' kflag='' wait='' pos='' run='' focus=1 place='' tmo=''
 watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
@@ -398,11 +145,6 @@ while [ $# -gt 0 ]; do
     case $1 in
         --) run=1; shift; break ;;
         -k) keep=1 kflag=1; shift ;;
-        --after)
-            [ $# -ge 2 ] || bad_usage
-            after=$(dur_secs "$2") || exit
-            shift 2
-            ;;
         --timeout)
             [ $# -ge 2 ] || bad_usage
             tmo=$(dur_secs "$2") || exit
@@ -466,7 +208,7 @@ case $mode in review | review-comments) review=1 ;; esac
 
 if [ -n "$mode" ]; then
     # --close and --status take an optional label; nothing takes options.
-    { [ -z "$run$kflag$after$watch$every$until_cmd$fail_cmd" ] && [ "$pos" != - ]; } || bad_usage
+    { [ -z "$run$kflag$watch$every$until_cmd$fail_cmd" ] && [ "$pos" != - ]; } || bad_usage
     [ -z "$wait" ] || [ -n "$review" ] || bad_usage
     [ -z "$place" ] || [ "$mode" = edit ] || [ "$mode" = review ] || bad_usage
     case $mode in
@@ -477,13 +219,12 @@ if [ -n "$mode" ]; then
     label=$pos
 elif [ -n "$run" ]; then
     { [ -n "$pos" ] && [ "$pos" != - ] && [ $# -ge 1 ]; } || bad_usage
-    [ -z "$after" ] || [ -z "$kflag" ] || bad_usage
-    # --watch takes neither --after nor -k; its options need --watch.
-    [ -z "$watch" ] || { [ -z "$after" ] && [ -z "$kflag" ]; } || bad_usage
+    # A watch keeps its pane anyway; its options need --watch.
+    [ -z "$watch" ] || [ -z "$kflag" ] || bad_usage
     [ -n "$watch" ] || [ -z "$every$until_cmd$fail_cmd" ] || bad_usage
     label=$pos
 else
-    [ -z "$after$watch$every$until_cmd$fail_cmd" ] || bad_usage
+    [ -z "$watch$every$until_cmd$fail_cmd" ] || bad_usage
     # Markdown: the positional is the file; no file and a terminal on stdin
     # means the user forgot something.
     [ -z "$keep" ] || bad_usage
@@ -491,18 +232,30 @@ else
     file=${pos:--}
 fi
 
-# --timeout belongs to --wait, --watch and a review's -w.
-[ -z "$tmo" ] || [ "$mode" = wait ] || [ -n "$watch" ] || { [ -n "$review" ] && [ -n "$wait" ]; } || bad_usage
+# --timeout belongs to -w, --wait and --watch.
+[ -z "$tmo" ] || [ "$mode" = wait ] || [ -n "$watch" ] || [ -n "$wait" ] || bad_usage
 # A watch needs time to run a round and a pause between rounds.
 if [ "$every" = 0 ] || { [ -n "$watch" ] && [ "$tmo" = 0 ]; }; then
     echo "beside: --every and --watch's --timeout must be at least 1s" >&2
     exit 2
 fi
 
+in_rex() { [ -n "${REX_BLOCK:-}" ] && command -v rex >/dev/null 2>&1; }
+
+# Outside Rex a command runs here; the rest needs Rex (--doctor says why).
+if ! in_rex; then
+    case $mode in
+        version | doctor) ;;
+        *)
+            [ -z "$run" ] || [ -n "$watch" ] || exec "$@"
+            echo "beside: not in a Rex pane" >&2
+            exit 1
+            ;;
+    esac
+fi
+
 tab=$(printf '\t') cr=$(printf '\r') nl='
 '
-
-in_rex() { [ -n "${REX_BLOCK:-}" ] && command -v rex >/dev/null 2>&1; }
 
 # One argument as a JSON string. Plain text needs no escaping, so it skips
 # awk; otherwise the trailing "." keeps trailing newlines.
@@ -592,75 +345,49 @@ rex_action() {
     printf '%s\n' "$out"
 }
 
-# wait_status DIR [SECS]: succeeds once the job in DIR has a status, fails
-# after SECS seconds (no limit without SECS).
-# A job whose runner was killed never writes its status, so about once a
-# second the job's process group is checked; if it is gone and still has no
-# status, one is written (1) after a lost marker, which job_result reports
-# (the pane that follows the job may get there first).
-wait_status() {
-    ws_i=0
-    until [ -f "$1/status" ]; do
-        [ -z "${2:-}" ] || [ "$ws_i" -lt $(($2 * 10)) ] || return 1
-        sleep 0.1
-        ws_i=$((ws_i + 1))
-        if [ $((ws_i % 10)) -eq 0 ] && job_gone "$1"; then
-            : >"$1/lost"
-            job_finish "$1" 1
-        fi
+# pane_line LABEL: the status line ("label TAB state TAB detail TAB block
+# ID") of this tab's pane labelled LABEL, or nothing.
+pane_line() {
+    pl_result=$(rex_action beside_status label="$1") || exit 1
+    json_field report "$pl_result" | sed -n 1p
+}
+
+# wait_pane LABEL BLOCK: waits for the command in BLOCK (at most $tmo
+# seconds when set), prints what the pane shows and exits with the
+# command's status; exits 75 when it still runs after $tmo.
+wait_pane() {
+    if [ -n "$tmo" ]; then
+        # --for must be more than 0; with 0 it only looks.
+        [ "$tmo" = 0 ] || rex wait --for "${tmo}s" "$2" >/dev/null 2>&1
+        case $(pane_line "$1" | awk -F '\t' -v b="$2" '$4 == b { print $2 }') in
+            working | running)
+                printf 'beside: %s is still running in pane %s; collect it with beside --wait %s\n' \
+                    "$1" "$2" "$1" >&2
+                exit 75
+                ;;
+        esac
+    fi
+    # rex wait returns the command's exit status (at once when it has
+    # ended), and 1 when the pane closes first; tell the two apart.
+    rex wait "$2" >/dev/null 2>&1
+    wp_status=$?
+    if ! rex block inspect "$2" >/dev/null 2>&1; then
+        echo "beside: the $1 pane was closed before the command finished" >&2
+        exit 1
+    fi
+    # The terminal may still be drawing the last output: capture until two
+    # captures agree, for at most about a second.
+    wp_prev=$(rex capture -b "$2" --trim --unwrap 2>/dev/null)
+    wp_i=0
+    while [ $wp_i -lt 5 ]; do
+        sleep 0.2
+        wp_cur=$(rex capture -b "$2" --trim --unwrap 2>/dev/null)
+        [ "$wp_cur" = "$wp_prev" ] && break
+        wp_prev=$wp_cur
+        wp_i=$((wp_i + 1))
     done
-}
-
-# job_gone DIR: the job has started (its pgid file exists), its runner
-# and the process group it leads are gone, and it left no status. The status
-# is looked at again after the check, since a job that just finished is gone
-# too.
-job_gone() {
-    jg_pgid=$(cat "$1/pgid" 2>/dev/null)
-    case $jg_pgid in '' | *[!0-9]*) return 1 ;; esac
-    # The runner, and its group while one is left: a runner killed alone
-    # leaves the command running in it. Without job control (dash, no tty)
-    # the runner leads no group, so there is only the runner to check.
-    kill -0 "$jg_pgid" 2>/dev/null && return 1
-    kill -0 "-$jg_pgid" 2>/dev/null && return 1
-    [ ! -f "$1/status" ]
-}
-
-# show_job LABEL DIR: opens the pane that follows the job in DIR and sets
-# block. The job is already running, so a failure must not look like one of
-# the command's: it says so, waits for the job here and exits with its result.
-show_job() {
-    sj_label=$1 sj_dir=$2
-    set -- label="$sj_label" job_dir="$sj_dir" cwd="$PWD"
-    [ -z "$place" ] || set -- "$@" place="$place"
-    if ! result=$(rex_action beside_job_show "$@"); then
-        printf 'beside: %s is running without a pane (it could not be opened); waiting for it here\n' "$sj_label" >&2
-        wait_status "$sj_dir"
-        job_result "$sj_dir" alone
-    fi
-    say_note "$result"
-    block=$(json_field block_id "$result")
-}
-
-# job_result DIR: prints the finished job's result (for run, stdout and
-# stderr unchanged; for watch, the last view) and exits with its status.
-# It removes kind, so the job is no longer known, and the folder too once the
-# pane that follows it has finished (it touches followed, and removes the
-# folder itself when kind is gone first).
-job_result() { # job_result DIR [ALONE]: ALONE when no pane ever followed it
-    read -r jr_status <"$1/status"
-    if [ -f "$1/lost" ]; then
-        printf 'beside: the %s command ended without reporting its status\n' "$(cat "$1/label" 2>/dev/null)" >&2
-    fi
-    if [ "$(cat "$1/type" 2>/dev/null)" = watch ]; then
-        cat "$1/view" 2>/dev/null
-    else
-        cat "$1/out" 2>/dev/null
-        cat "$1/err" >&2 2>/dev/null
-    fi
-    rm -f "$1/kind"
-    if [ -n "${2:-}" ] || [ -f "$1/followed" ]; then rm -rf "$1"; fi
-    exit "${jr_status:-1}"
+    [ -z "$wp_prev" ] || printf '%s\n' "$wp_prev"
+    exit "$wp_status"
 }
 
 # review_comments ARGS...: the comments action's result for this repository.
@@ -705,21 +432,6 @@ review_wait() {
 
 case $mode in
     review)
-        if ! in_rex; then
-            # Outside Rex: tuicr here (setup's review_tool lives in Rex).
-            if ! command -v tuicr >/dev/null 2>&1; then
-                echo "beside: no review tool found; install tuicr (brew install tuicr) or set review_tool" >&2
-                exit 1
-            fi
-            case $scope in
-                staged) echo "beside: tuicr can't review staged changes" >&2; exit 1 ;;
-                commits) tuicr --no-update-check -r "$revset" ;;
-                *) tuicr --no-update-check -w ;;
-            esac
-            rc=$?
-            echo "beside: review finished; read the comments with tuicr"
-            exit "$rc"
-        fi
         set -- cwd="$PWD" search_path="$PATH"
         [ -z "$scope" ] || set -- "$@" scope="$scope"
         [ -z "$revset" ] || set -- "$@" revset="$revset"
@@ -735,7 +447,6 @@ case $mode in
         review_wait "$block"
         ;;
     review-comments)
-        need_rex
         if [ -n "$wait" ]; then
             result=$(review_comments if_closed=1) || exit 1
             case $result in *'"open":true'*) review_wait "$(json_field block_id "$result")" ;; esac
@@ -745,47 +456,11 @@ case $mode in
         print_review "$result"
         ;;
     wait)
-        need_rex
-        result=$(rex_action beside_job_find label="$label") || exit
-        job=$(json_field job_dir "$result")
-        [ -n "$job" ] || { echo "beside: no folder for $label" >&2; exit 1; }
-        if ! wait_status "$job" "$tmo"; then
-            echo "beside: $label is still running" >&2
-            exit 75
-        fi
-        job_result "$job"
+        block=$(pane_line "$label" | cut -f 4)
+        [ -n "$block" ] || no_pane "$label"
+        wait_pane "$label" "$block"
         ;;
     edit)
-        if ! in_rex; then
-            editor=${VISUAL:-${EDITOR:-}}
-            if [ -z "$editor" ]; then
-                if command -v nvim >/dev/null 2>&1; then editor="nvim"; else editor="vi"; fi
-            fi
-            # FILE:LINE[:COL] as in compiler output: the path, opened at the
-            # first target's line, unless a file has that very name.
-            line='' first=1 n=$#
-            while [ $n -gt 0 ]; do
-                t=$1; shift; n=$((n - 1))
-                l='' p=''
-                if [ ! -e "$t" ]; then
-                    for re in '\(.*[^:]\):\([0-9][0-9]*\):[0-9][0-9]*' '\(.*[^:]\):\([0-9][0-9]*\)'; do
-                        l=$(printf '%s\n' "$t" | sed -n "s/^$re\$/\\2/p")
-                        p=$(printf '%s\n' "$t" | sed -n "s/^$re\$/\\1/p")
-                        [ -z "$l" ] || break
-                    done
-                fi
-                if [ -n "$l" ]; then
-                    t=$p
-                    [ -z "$first" ] || line=$l
-                fi
-                first=''
-                set -- "$@" "$t"
-            done
-            [ -z "$line" ] || set -- "+$line" "$@"
-            set -f
-            # shellcheck disable=SC2086 # the editor is words, as $EDITOR is
-            exec $editor "$@"
-        fi
         set -- targets="$(json_argv "$@")" cwd="$PWD" search_path="$PATH"
         [ -n "$focus" ] || set -- "$@" focus=0
         [ -z "$place" ] || set -- "$@" place="$place"
@@ -870,7 +545,6 @@ case $mode in
         exit
         ;;
     features)
-        need_rex
         result=$(rex_action beside_info search_path="$PATH") || exit
         features=$(json_field features "$result")
         if [ -z "$features" ]; then
@@ -881,7 +555,6 @@ case $mode in
         exit 0
         ;;
     agents)
-        need_rex
         result=$(rex_action beside_agents cwd="$PWD") || exit
         report=$(json_field report "$result")
         if [ -z "$report" ]; then
@@ -892,7 +565,6 @@ case $mode in
         exit 0
         ;;
     status)
-        need_rex
         set --
         [ -z "$label" ] || set -- label="$label"
         result=$(rex_action beside_status "$@") || exit
@@ -906,7 +578,6 @@ case $mode in
         exit 0
         ;;
     close)
-        in_rex || exit 0
         set --
         [ -z "$label" ] || set -- label="$label"
         result=$(rex_action beside_close "$@") || exit
@@ -918,40 +589,18 @@ esac
 # ---- Run a command ----------------------------------------------------------
 
 if [ -n "$run" ]; then
-    if [ -n "$watch" ]; then
-        # --watch: the runner polls detached; a pane follows its view.
-        [ -n "$every" ] || every=5
-        [ -n "$tmo" ] || tmo=1800
-        if ! in_rex; then
-            # Outside Rex: run the watcher here, then show its last view.
-            job=$(mktemp -d "${TMPDIR:-/tmp}/beside-watch.XXXXXX") || exit 1
-            trap 'rm -rf "$job"' EXIT
-            trap : INT
-            sh "$0" --_job watch "$job" "$label" "$every" "$tmo" "$until_cmd" "$fail_cmd" -- "$@"
-            rc=$?
-            cat "$job/view" 2>/dev/null
-            exit "$rc"
-        fi
-        new_job "$label"
-        start_job "$job" watch "$label" -- "$every" "$tmo" "$until_cmd" "$fail_cmd" -- "$@"
-        show_job "$label" "$job"
-        follow_or_wait 0
-    fi
-    in_rex || exec "$@"
-    if [ -n "$after" ]; then
-        # --after: run detached, give it $after seconds, then either hand
-        # back its result or follow it in a pane.
-        new_job "$label"
-        start_job "$job" run "$label" -- "$@"
-        if wait_status "$job" "$after"; then job_result "$job" alone; fi
-        show_job "$label" "$job"
-        printf 'beside: still running after %s; following it in pane %s %s (%s)\n' \
-            "$(fmt_secs "$after")" "$label" "${place:-beside}" "$block" >&2
-        follow_or_wait 75
-    fi
     set -- label="$label" argv="$(json_argv "$@")" cwd="$PWD"
     [ -z "$keep" ] || set -- "$@" keep=1
     [ -z "$place" ] || set -- "$@" place="$place"
+    if [ -n "$watch" ]; then
+        set -- "$@" watch=1
+        [ -z "$every" ] || set -- "$@" every="$every"
+        [ -z "$tmo" ] || set -- "$@" timeout="$tmo"
+        [ -z "$until_cmd" ] || set -- "$@" until_check="$until_cmd"
+        [ -z "$fail_cmd" ] || set -- "$@" fail_check="$fail_cmd"
+        # A watch ends by its own --timeout; -w waits for that.
+        tmo=''
+    fi
     result=$(rex_action beside_run "$@") || exit
     say_note "$result"
     block=$(json_field block_id "$result")
@@ -959,43 +608,11 @@ if [ -n "$run" ]; then
         [ -z "$block" ] || printf '%s\n' "$block"
         exit 0
     fi
-
-    # -w: rex wait returns the command's exit status. The pane stays open
-    # (-w implies -k) so the user can still read it.
     [ -n "$block" ] || { echo "beside: Rex returned no pane" >&2; exit 1; }
-    rex wait "$block" >/dev/null 2>&1
-    status=$?
-    # rex wait also returns 1 when the pane closes first; tell the two apart.
-    if ! rex block inspect "$block" >/dev/null 2>&1; then
-        echo "beside: the $label pane was closed before the command finished" >&2
-        exit 1
-    fi
-    # The terminal may still be drawing the last output: capture until two
-    # captures agree, for at most about a second.
-    prev=$(rex capture -b "$block" --trim --unwrap 2>/dev/null)
-    i=0
-    while [ $i -lt 5 ]; do
-        sleep 0.2
-        cur=$(rex capture -b "$block" --trim --unwrap 2>/dev/null)
-        [ "$cur" = "$prev" ] && break
-        prev=$cur
-        i=$((i + 1))
-    done
-    [ -z "$prev" ] || printf '%s\n' "$prev"
-    exit "$status"
+    wait_pane "$label" "$block"
 fi
 
 # ---- Show Markdown ----------------------------------------------------------
-
-if ! in_rex; then
-    set -f
-    # shellcheck disable=SC2086 # the pager is words, as $PAGER is
-    set -- ${PAGER:-less}
-    set +f
-    [ "$file" = - ] && exec "$@"
-    [ -e "$file" ] || : >"$file" || exit 1
-    exec "$@" "$file"
-fi
 
 if [ "$file" = - ]; then
     # One stdin file per calling pane, so piping again reuses it (and a live

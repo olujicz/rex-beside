@@ -4,13 +4,47 @@ local core = require("rex-beside.core")
 local M, I = core.M, core.I
 local call, terminal = core.call, core.terminal
 
--- argv wrapped in run.sh, which reports its state to Rex.
-function I.wrap_command(label, argv)
+-- argv wrapped in run.sh, which reports its state to Rex, with message
+-- as what it shows while it runs, when given.
+function I.wrap_command(label, argv, message)
     local wrapped = { "/bin/sh", I.run_script, label }
+    if message then
+        wrapped[#wrapped + 1] = "-m"
+        wrapped[#wrapped + 1] = message
+    end
     for _, arg in ipairs(argv) do
         wrapped[#wrapped + 1] = arg
     end
     return wrapped
+end
+
+-- argv run again and again by watch.sh, and what its pane reports while it
+-- runs. opts: every and timeout (whole seconds, at least 1; default 5 and
+-- 1800), until_check and fail_check (sh commands, or empty).
+function I.watch_argv(label, argv, opts)
+    local function seconds(name, default)
+        local v = opts[name]
+        if v == nil or v == "" then return default end
+        if not tostring(v):match("^%d+$") or tonumber(v) < 1 then
+            error(name .. " must be a whole number of seconds, at least 1", 0)
+        end
+        return tonumber(v)
+    end
+    local every, timeout = seconds("every", 5), seconds("timeout", 1800)
+    local watched = {
+        "/bin/sh",
+        I.watch_script,
+        label,
+        tostring(every),
+        tostring(timeout),
+        opts.until_check or "",
+        opts.fail_check or "",
+        "--",
+    }
+    for _, arg in ipairs(argv) do
+        watched[#watched + 1] = arg
+    end
+    return watched, "Watching " .. table.concat(argv, " ")
 end
 
 -- The panes a new pane labelled label replaces: only ones rex-beside
@@ -45,14 +79,13 @@ end
 
 -- Opens argv in a new pane beside the caller and returns its block ID.
 -- opts: label, argv (list), place? (right or below), keep? (boolean),
--- wrap? (report status), cwd?, focus? (move focus to it), detail?, fields?
+-- wrap? (report status), message? (what it reports while it runs), cwd?,
+-- focus? (move focus to it), detail?, fields?
 -- (merged into its state entry). Returns the block ID and, when the pane
 -- went elsewhere for lack of room, a note saying so.
 function I.open_beside(ctx, opts)
     local config = M.config or {}
     local st = I.tab_state(ctx)
-    I.check_label_free(st, opts.label)
-
     local replace = I.replace_ids(st, opts.label)
 
     -- Which stack: the one asked for, else the replaced pane's, else the
@@ -110,7 +143,7 @@ function I.open_beside(ctx, opts)
     end
 
     local argv = opts.argv
-    if opts.wrap then argv = I.wrap_command(opts.label, opts.argv) end
+    if opts.wrap then argv = I.wrap_command(opts.label, opts.argv, opts.message) end
     local options = { command = argv, cwd = opts.cwd or I.caller_cwd(ctx) }
     if opts.keep then options.exit = { on_completion = false } end
     local created = call("session.new_split", {
@@ -184,14 +217,6 @@ function I.pane_list(ctx, label)
         panes[#panes + 1] =
             { label = st.blocks[id].label or "", state = state, detail = detail, id = id }
     end
-    -- Jobs whose pane is closed.
-    for _, entry in ipairs(st.jobs) do
-        if label == nil or entry.label == label then
-            local state, detail = I.job_pane_state(entry)
-            panes[#panes + 1] =
-                { label = entry.label or "", state = state, detail = detail, id = "-" }
-        end
-    end
     return panes
 end
 
@@ -211,7 +236,6 @@ end
 -- count.
 function I.close_side_panes(ctx, label)
     local st = I.tab_state(ctx)
-    if label and I.label_job_running(st, label) then error(I.job_running_message(label), 0) end
     local ids = {}
     for id, entry in pairs(st.tab) do
         local wanted
@@ -219,7 +243,7 @@ function I.close_side_panes(ctx, label)
             wanted = st.blocks[id].label == label
             if wanted and entry.editor then I.check_editor_closable(entry) end
         else
-            wanted = not entry.editor and not I.job_running(entry)
+            wanted = not entry.editor
         end
         if wanted then ids[#ids + 1] = id end
     end

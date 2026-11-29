@@ -13,7 +13,7 @@ Rex server.
 | `bin/beside`            | the caller's pane | Parses options, reads stdin, `$PWD` and `PATH`, blocks for `-w`, exits. |
 | `lua/rex-beside/*.lua`  | the Rex server    | Decides where panes go, opens and closes them, keeps the state file.    |
 | `lua/rex-beside/run.sh` | a side pane       | Runs a pane's command and reports its state to Rex.                     |
-| `follow.sh`             | a side pane       | Shows a detached job's output until the job ends.                       |
+| `watch.sh`              | a side pane       | Runs a `--watch` status command until it settles, under `run.sh`.       |
 | `skills/rex-beside/`    | the agent         | Tells coding agents when and how to use `beside`.                       |
 
 The shell side only does what needs the caller's shell. Everything about
@@ -33,7 +33,6 @@ through `require("rex-beside")._internal`.
 | `state`    | The state file and the caller's tab as rex-beside sees it.            |
 | `layout`   | Where a new pane goes and how stacks are evened out.                  |
 | `panes`    | Opening, listing and closing side panes.                              |
-| `jobs`     | Detached jobs (`--after`, `--watch`) and their labels.                |
 | `viewer`   | Finding the Markdown viewer.                                          |
 | `markdown` | Showing Markdown and the Markdown file picker.                        |
 | `editor`   | `--edit`: the shared Neovim, or one pane for any other editor.        |
@@ -60,8 +59,8 @@ through `require("rex-beside")._internal`.
 With `-w`, `bin/beside` then runs `rex wait` on the block, captures the
 pane's text and exits with the command's status.
 
-Outside Rex (no `REX_BLOCK`), `bin/beside` runs the command, viewer or
-editor in the current terminal instead.
+Outside Rex (no `REX_BLOCK`), `bin/beside` runs a `-- CMD` in the current
+terminal; everything else says it needs Rex.
 
 ## The state file
 
@@ -71,18 +70,17 @@ rex-beside only touches panes it opened. It records them in
 
 The file is a JSON array with one entry per pane:
 
-| Field              | Meaning                                                  |
-| ------------------ | -------------------------------------------------------- |
-| `session_id`       | The Rex session.                                         |
-| `block_id`         | The pane.                                                |
-| `window_id`        | The tab it was opened in.                                |
-| `place`            | `right` or `below`.                                      |
-| `detail`           | What `--status` shows while the pane has no status.      |
-| `editor`           | `nvim` or `plain` for an editor pane.                    |
-| `socket`, `nvim`   | The Neovim socket and program, for a Neovim pane.        |
-| `file`             | The first file of a `plain` editor pane.                 |
-| `job_dir`, `label` | The job folder and label, for a pane that follows a job. |
-| `review`           | The review a `review` pane shows (see Reviews).          |
+| Field            | Meaning                                             |
+| ---------------- | --------------------------------------------------- |
+| `session_id`     | The Rex session.                                    |
+| `block_id`       | The pane.                                           |
+| `window_id`      | The tab it was opened in.                           |
+| `place`          | `right` or `below`.                                 |
+| `detail`         | What `--status` shows while the pane has no status. |
+| `editor`         | `nvim` or `plain` for an editor pane.               |
+| `socket`, `nvim` | The Neovim socket and program, for a Neovim pane.   |
+| `file`           | The first file of a `plain` editor pane.            |
+| `review`         | The review a `review` pane shows (see Reviews).     |
 
 Writes go to a temporary file that is renamed over the old one, so a
 reader never sees half a file. Each action reads the file, works out the
@@ -90,10 +88,9 @@ caller's tab (`I.tab_state`) and writes it back:
 
 - Entries from other sessions are kept, since another Rex server may share
   the file.
-- Entries of this session whose pane is gone are dropped, unless a job
-  folder still holds their result, or they record a review, whose
-  comments are read after its pane closes. The next review in the same
-  repository replaces that record.
+- Entries of this session whose pane is gone are dropped, unless they
+  record a review, whose comments are read after its pane closes. The next
+  review in the same repository replaces that record.
 
 rex-beside never replaces or closes a pane missing from the state file.
 Asking for a pane with its label is an error.
@@ -152,81 +149,36 @@ pane needs at least 30 columns and 6 rows. When it would get less, it goes
 in the other stack if that one has room, and the action returns a note that
 `bin/beside` prints on stderr. A replaced pane keeps its place.
 
-## Detached jobs
+## Waiting and watching
 
-`--after` and `--watch` start a command that outlives the pane showing it.
-Closing the pane or ending `beside` never stops it; only Ctrl+C in the pane
-does.
+Everything runs in a pane; nothing is detached. A command's pane is its
+only record, so closing the pane stops the command.
 
-### Starting one
+- **`-w`** runs `rex wait` on the pane, which returns the command's exit
+  status (`run.sh` exits with it), then captures the pane's text until two
+  captures agree. `rex wait` also exits 1 when the pane closes first, so
+  `bin/beside` checks the pane still exists.
+- **`-w --timeout DUR`** runs `rex wait --for DUR` first. That exits 1 on a
+  timeout too, so `bin/beside` asks `beside_status` for the pane's state:
+  while it is `working` (or `running`, before `run.sh` has reported), it
+  exits 75. Otherwise it goes on as `-w`.
+- **`--wait LABEL`** finds the pane's block ID with `beside_status` and does
+  the same. It reads the pane, so the pane must still be open.
+- **`--watch`** is `beside_run` with `watch=1`: Lua runs `watch.sh` under
+  `run.sh` and keeps the pane. `watch.sh` runs the status command each
+  round in the background and polls it, so it can cut off a round that
+  runs past `--timeout`; it redraws the pane with a header, the round's
+  output and, at the end, a closing line. `-w` then waits as above.
 
-1. `bin/beside` asks the `beside_job_check` action whether the label is
-   free, then makes a job folder.
-2. It starts `beside --_job run|watch` detached, in its own process group
-   where the system allows (`setsid -f`, or `set -m`).
-3. That runner runs the command (`run`), or polls it until it settles
-   (`watch`), writing to the job folder.
-4. A pane running `follow.sh DIR` shows the folder's output. For `--after`
-   it opens only if the command is still running when the time is up.
+| Status | Meaning                                               |
+| ------ | ----------------------------------------------------- |
+| 75     | Still running (`--timeout` passed for `-w`/`--wait`). |
+| 124    | A watch timed out.                                    |
+| 130    | A watch was stopped with Ctrl+C.                      |
+| 1      | A watch's `--fail` check matched.                     |
 
-### The job folder
-
-Job folders live in `$TMPDIR/rex-beside-UID/job-XXXXXX`. `bin/beside`
-creates the parent with mode 700 and refuses one that another user owns,
-that others can write to, or that is a link.
-
-The folder is the only channel between the runner, `follow.sh`,
-`bin/beside` and the Lua module. Each file has one meaning:
-
-| File        | Written by                | Meaning                                                                    |
-| ----------- | ------------------------- | -------------------------------------------------------------------------- |
-| `type`      | `bin/beside`              | `run` or `watch`. Never removed.                                           |
-| `kind`      | `bin/beside`              | The same; present until the result is collected.                           |
-| `label`     | `bin/beside`              | The job's label.                                                           |
-| `started`   | runner                    | Start time, in seconds since the epoch.                                    |
-| `pgid`      | runner                    | The runner's PID, which is its process group's ID when it leads one.       |
-| `out`/`err` | runner (`run`)            | The command's stdout and stderr.                                           |
-| `view`      | runner (`watch`)          | What the pane shows: a header, the last round's output and a closing line. |
-| `status`    | runner                    | The exit status. Written last, by renaming `status.tmp`.                   |
-| `lost`      | `bin/beside`, `follow.sh` | The runner died without writing `status`; `status` is then `1`.            |
-| `followed`  | `follow.sh`               | A pane showed the job to its end.                                          |
-
-From these files:
-
-- **Running** means `kind` exists and `status` doesn't (`I.job_running`).
-  A running job's label can't be reused or closed.
-- **Known** means `kind` exists (`I.job_known`). The state file keeps the
-  job's entry while it is known, so `beside --wait LABEL` can find it after
-  its pane is closed.
-- **Lost:** `bin/beside` (while waiting) and `follow.sh` check about once a
-  second whether the runner's process and group are gone while `status` is
-  missing. Either may write `lost` and `status` first.
-
-### Collecting the result
-
-`beside --wait LABEL`, or `-w`, waits for `status`, prints the output
-(`out` and `err`, or `view` for a watch) and exits with the status. Then it
-removes `kind`.
-
-The folder itself is removed by whichever side finishes last. `bin/beside`
-removes it if no pane followed the job or `followed` exists. `follow.sh`
-removes it if `kind` is already gone. Folders whose `status` is more than a
-day old are removed when the next job starts.
-
-### Exit statuses
-
-| Status | Meaning                                                   |
-| ------ | --------------------------------------------------------- |
-| 75     | Still running (`--after` time passed, or `--timeout`).    |
-| 124    | A watch timed out.                                        |
-| 130    | A watch was stopped with Ctrl+C.                          |
-| 1      | A watch's `--fail` check matched, or the runner was lost. |
-
-Any other status is the command's own.
-
-`fmt_secs` and the lost-runner check exist in both `bin/beside` and
-`follow.sh`. `follow.sh` runs from the module folder and `bin/beside` may
-be installed alone, so they can't share a file. Change both together.
+Any other status is the command's own. A pane gets Rex's environment, not
+the caller's: Rex can't pass one to a new terminal.
 
 ## Editors
 
