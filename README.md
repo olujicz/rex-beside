@@ -352,7 +352,7 @@ that host instead.
 
 ```lua
 require("rex-beside").setup{
-  ratio = 45,              -- size of a new column or row, in percent
+  ratio = 45,              -- size of a new column or row, in percent (1-99)
   markdown_viewer = nil,   -- see below; nil picks one for you
 }
 ```
@@ -360,6 +360,47 @@ require("rex-beside").setup{
 With Amber, put the same table in `opts`. An unknown or invalid option is
 logged as a warning and the default is used, so a typo never stops the rest
 of `init.lua` from loading.
+
+### A full example
+
+An `init.lua` that sets every option and puts the palette actions on keys:
+
+```lua
+require("rex-beside").setup{
+  -- New side panes take 40% of the column or row they split.
+  ratio = 40,
+  -- Use glow with a fixed width instead of the first viewer found.
+  markdown_viewer = { "glow", "-p", "-w", "100", "{file}" },
+}
+
+rex.bind("ctrl+cmd+r", "beside_run")      -- asks for a command, runs it beside you
+rex.bind("ctrl+cmd+m", "beside_markdown") -- picks a Markdown file in this repository
+rex.bind("ctrl+cmd+s", "beside_status")   -- lists side panes, focuses one
+rex.bind("ctrl+cmd+w", "beside_close")    -- closes side panes, keeps editors
+```
+
+With Amber, the same options go in `opts`, and the `rex.bind` lines stay in
+`init.lua`:
+
+```lua
+amber.setup({
+  plugins = {
+    {
+      "olujicz/rex-beside",
+      version = "^0.1.0",
+      opts = {
+        ratio = 40,
+        markdown_viewer = { "glow", "-p", "-w", "100", "{file}" },
+      },
+      build = "./install.sh --bin-only",
+    },
+  },
+})
+```
+
+The editor isn't a `setup{}` option: `beside --edit` uses `$VISUAL`, then
+`$EDITOR`, then `nvim`, then `vi` (see [Edit files](#edit-files)). Run `beside --doctor` after a
+`rex config reload` to see the ratio, viewer and editor it picked up.
 
 ## Markdown viewers
 
