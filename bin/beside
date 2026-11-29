@@ -59,6 +59,170 @@ set_place() { # set_place -p PLACE ...
     esac
 }
 
+# ---- Detached jobs ----------------------------------------------------------
+# Internal; not in usage. `beside --_job` is the detached runner that
+# start_job launches. A job's state lives in a folder of files (see the plan).
+
+# The per-user folder under $TMPDIR, created and checked: a folder someone
+# else made, others can write to, or a link would let them read or redirect
+# what is kept here.
+user_dir() {
+    d=${TMPDIR:-/tmp}/rex-beside-$(id -u)
+    mkdir -m 700 "$d" 2>/dev/null || [ -d "$d" ] || return 1
+    if [ -L "$d" ] || [ -z "$(find "$d" -prune -user "$(id -u)" ! -perm -020 ! -perm -002 2>/dev/null)" ]; then
+        echo "beside: $d isn't yours; remove it or set TMPDIR" >&2
+        return 1
+    fi
+    printf '%s\n' "$d"
+}
+
+# dur_secs DUR: whole seconds for N, Ns, Nm or Nh.
+dur_secs() {
+    n=${1%[smh]}
+    case $n in '' | *[!0-9]*) n='' ;; esac
+    if [ -z "$n" ]; then
+        echo "beside: bad duration: $1 (use 30, 30s, 5m or 1h)" >&2
+        exit 2
+    fi
+    case $1 in
+        *m) echo $((n * 60)) ;;
+        *h) echo $((n * 3600)) ;;
+        *) echo "$n" ;;
+    esac
+}
+
+# fmt_secs N: 45s, 2m13s or 1h02m.
+fmt_secs() {
+    if [ "$1" -lt 60 ]; then printf '%ds\n' "$1"
+    elif [ "$1" -lt 3600 ]; then printf '%dm%02ds\n' $(($1 / 60)) $(($1 % 60))
+    else printf '%dh%02dm\n' $(($1 / 3600)) $(($1 % 3600 / 60))
+    fi
+}
+
+# start_job DIR KIND LABEL -- ARGS...: starts the runner detached and returns
+# at once. For KIND run, ARGS is the command; for watch it is
+# EVERY TIMEOUT UNTIL FAIL -- CMD.... set -m gives the runner its own process
+# group, so closing a pane or killing this script doesn't reach it, and
+# Ctrl+C can be sent to the group alone.
+start_job() {
+    sj_dir=$1 sj_kind=$2 sj_label=$3
+    shift 4
+    printf '%s\n' "$sj_kind" >"$sj_dir/kind"
+    printf '%s\n' "$sj_label" >"$sj_dir/label"
+    (
+        set -m
+        # Each is its own background job, so the runner's PID is its group ID.
+        if [ "$sj_kind" = run ]; then
+            sh "$0" --_job run "$sj_dir" -- "$@" </dev/null >/dev/null 2>&1 &
+        else
+            sh "$0" --_job watch "$sj_dir" "$sj_label" "$@" </dev/null >/dev/null 2>&1 &
+        fi
+    )
+}
+
+# job_cleanup: removes job folders whose status is over a day old.
+job_cleanup() {
+    jc_dir=$(user_dir) || return 1
+    for j in "$jc_dir"/job-*; do
+        [ -d "$j" ] || continue
+        [ -z "$(find "$j/status" -mtime +0 2>/dev/null)" ] || rm -rf "$j"
+    done
+}
+
+now() { date +%s; }
+
+# job_finish DIR STATUS: status is written last, atomically.
+job_finish() {
+    printf '%s\n' "$2" >"$1/status.tmp" && mv "$1/status.tmp" "$1/status"
+}
+
+job_run() { # job_run DIR -- CMD...
+    dir=$1
+    shift 2
+    echo $$ >"$dir/pgid"
+    "$@" </dev/null >"$dir/out" 2>"$dir/err"
+    rc=$?
+    job_finish "$dir" "$rc"
+    exit "$rc"
+}
+
+# job_view DIR HEADER [CLOSING]: replaces view with the header, the round's
+# output (round.tmp), the status command's exit line, then the closing line.
+job_view() {
+    {
+        printf '%s\n' "$2"
+        cat "$1/round.tmp" 2>/dev/null
+        [ "${rc:-0}" -eq 0 ] || printf '(status command exited %s)\n' "$rc"
+        [ -z "${3:-}" ] || printf '%s\n' "$3"
+    } >"$1/view.tmp" && mv "$1/view.tmp" "$1/view"
+}
+
+job_watch() { # job_watch DIR LABEL EVERY TIMEOUT UNTIL FAIL -- CMD...
+    dir=$1 label=$2 every=$3 timeout=$4 until_cmd=$5 fail_cmd=$6
+    shift 7
+    echo $$ >"$dir/pgid"
+    stopped='' rc=0 round=0 start=$(now)
+    trap 'stopped=1' INT
+    trap '' HUP
+    : >"$dir/round.tmp"
+    while :; do
+        elapsed=$(($(now) - start))
+        if [ "$elapsed" -ge "$timeout" ]; then
+            job_view "$dir" "$head" "beside: timed out after $(fmt_secs "$elapsed")"
+            job_finish "$dir" 124
+            exit 0
+        fi
+        round=$((round + 1))
+        "$@" </dev/null >"$dir/round.tmp" 2>&1
+        rc=$?
+        elapsed=$(($(now) - start))
+        left=$((timeout - elapsed))
+        [ "$left" -ge 0 ] || left=0
+        head="$label · round $round · $(fmt_secs "$elapsed") elapsed · $(fmt_secs "$left") left"
+        if [ -n "$stopped" ]; then
+            job_view "$dir" "$head" "beside: stopped after $(fmt_secs "$elapsed")"
+            job_finish "$dir" 130
+            exit 0
+        fi
+        if [ -n "$fail_cmd" ] && sh -c "$fail_cmd" <"$dir/round.tmp" >/dev/null 2>&1; then
+            job_view "$dir" "$head" "beside: failed after $(fmt_secs "$elapsed"): the --fail check matched"
+            job_finish "$dir" 1
+            exit 0
+        fi
+        if [ -n "$until_cmd" ]; then
+            sh -c "$until_cmd" <"$dir/round.tmp" >/dev/null 2>&1 && ok=1 || ok=''
+        else
+            [ "$rc" -eq 0 ] && ok=1 || ok=''
+        fi
+        if [ -n "$ok" ]; then
+            job_view "$dir" "$head" "beside: converged after $(fmt_secs "$elapsed") ($round rounds)"
+            job_finish "$dir" 0
+            exit 0
+        fi
+        job_view "$dir" "$head"
+        nap=$every
+        [ "$nap" -le "$left" ] || nap=$left
+        sleep "$nap"
+        if [ -n "$stopped" ]; then
+            elapsed=$(($(now) - start))
+            job_view "$dir" "$head" "beside: stopped after $(fmt_secs "$elapsed")"
+            job_finish "$dir" 130
+            exit 0
+        fi
+    done
+}
+
+if [ "${1:-}" = --_job ]; then
+    # trap : INT, not '', so CMD keeps default signal handling.
+    trap : INT
+    trap '' HUP
+    case ${2:-} in
+        run) shift 2; job_run "$@" ;;
+        watch) shift 2; job_watch "$@" ;;
+        *) bad_usage ;;
+    esac
+fi
+
 mode='' keep='' wait='' pos='' run='' focus=1 place=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
@@ -396,14 +560,7 @@ if [ "$file" = - ]; then
     # One stdin file per calling pane, so piping again reuses it (and a live
     # viewer reloads) instead of leaving a new temp file behind each time.
     # Ones untouched for a day are removed.
-    dir=${TMPDIR:-/tmp}/rex-beside-$(id -u)
-    mkdir -m 700 "$dir" 2>/dev/null || [ -d "$dir" ] || exit 1
-    # A folder someone else made, others can write to, or a link would let
-    # them read or redirect what is piped here.
-    if [ -L "$dir" ] || [ -z "$(find "$dir" -prune -user "$(id -u)" ! -perm -020 ! -perm -002 2>/dev/null)" ]; then
-        echo "beside: $dir isn't yours; remove it or set TMPDIR" >&2
-        exit 1
-    fi
+    dir=$(user_dir) || exit 1
     find "$dir" -name 'stdin-*.md' -mtime +0 -exec rm -f {} + 2>/dev/null
     name=$(printf '%s' "$REX_BLOCK" | tr -c 'A-Za-z0-9-' '_')
     file=$dir/stdin-$name.md

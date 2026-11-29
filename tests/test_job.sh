@@ -1,0 +1,101 @@
+#!/bin/sh
+# The detached job runner (beside --_job): output files, exit status,
+# watching until a check passes, failing, timing out and Ctrl+C. Needs no Rex.
+set -u
+. "$(dirname "$0")/lib.sh"
+mkdir -p "$RP_TMP"
+# shellcheck disable=SC2329 # runs from the trap
+cleanup() {
+    for f in "$RP_TMP"/*/pgid; do
+        [ -f "$f" ] && kill -KILL -- "-$(cat "$f")" 2>/dev/null
+    done
+    rm -rf "$RP_TMP"
+}
+trap cleanup EXIT
+cd "$RP_TMP" || rp_fail "cd"
+job() { sh "$RP_REPO/bin/beside" --_job "$@"; }
+done_in() { rp_wait "[ -f $1/status ]" "$2"; }
+last() { tail -n 1 "$1/view"; }
+
+# run: stdout and stderr byte-exact in separate files, status, pgid.
+mkdir D1
+job run D1 -- sh -c 'printf "a\nb"; printf e >&2; exit 3'
+[ $? -eq 3 ] || rp_fail "run did not exit with the command's status"
+printf 'a\nb' | cmp -s - D1/out || rp_fail "out is not byte-exact"
+[ "$(cat D1/err)" = e ] || rp_fail "err is $(cat D1/err)"
+[ "$(cat D1/status)" = 3 ] || rp_fail "status is $(cat D1/status)"
+case $(cat D1/pgid) in '' | *[!0-9]*) rp_fail "pgid is '$(cat D1/pgid)'" ;; esac
+
+# stdin is /dev/null.
+mkdir D2
+job run D2 -- cat &
+done_in D2 2 || rp_fail "cat did not finish: stdin is not /dev/null"
+[ ! -s D2/out ] || rp_fail "cat printed something"
+
+# Arguments arrive unchanged.
+mkdir D3
+job run D3 -- sh "$RP_REPO/tests/argv_dump.sh" F 'a b' '"q"' "it's" || rp_fail "argv run"
+[ "$(jq -c . F)" = '["a b","\"q\"","it'"'"'s"]' ] || rp_fail "argv got $(jq -c . F)"
+
+# Detached: killing the starter's process group leaves the runner running.
+mkdir D4
+set -m
+( set -m; sh "$RP_REPO/bin/beside" --_job run D4 -- sh -c 'sleep 2; echo late' </dev/null >/dev/null 2>&1 & wait ) &
+sub=$!
+set +m
+rp_wait "[ -f D4/pgid ]" || rp_fail "detached runner did not start"
+kill -KILL -- "-$sub" 2>/dev/null
+wait "$sub" 2>/dev/null
+done_in D4 6 || rp_fail "detached job did not finish after its starter was killed"
+[ "$(cat D4/out)" = late ] && [ "$(cat D4/status)" = 0 ] || rp_fail "detached job output/status wrong"
+
+# watch converges when UNTIL matches.
+cat >count.sh <<'SH'
+n=$(cat C 2>/dev/null || echo 0)
+n=$((n + 1))
+echo "$n" >C
+echo "step $n"
+SH
+mkdir W1
+job watch W1 w1 1 30 "grep -q 'step 3'" '' -- sh count.sh || rp_fail "watch did not converge"
+[ "$(cat W1/status)" = 0 ] || rp_fail "converged status is $(cat W1/status)"
+last W1 | grep -Eq '^beside: converged after [0-9]+s \(3 rounds\)$' || rp_fail "closing line: $(last W1)"
+sed -n 1p W1/view | grep -q '^w1 · round 3 · ' || rp_fail "header: $(sed -n 1p W1/view)"
+
+# Without UNTIL the status command's own success ends it.
+mkdir W2
+( sleep 2; : >W2/flag ) &
+job watch W2 w2 1 30 '' '' -- test -f W2/flag
+[ "$(cat W2/status)" = 0 ] || rp_fail "no-UNTIL status is $(cat W2/status)"
+
+# FAIL matching stops it with 1.
+mkdir W3
+job watch W3 w3 1 30 'false' "grep -q Degraded" -- echo Degraded
+[ "$(cat W3/status)" = 1 ] || rp_fail "FAIL status is $(cat W3/status)"
+last W3 | grep -Eq '^beside: failed after .*: the --fail check matched$' || rp_fail "fail line: $(last W3)"
+
+# Timeout gives 124.
+mkdir W4
+job watch W4 w4 1 2 'false' '' -- echo nope
+[ "$(cat W4/status)" = 124 ] || rp_fail "timeout status is $(cat W4/status)"
+last W4 | grep -q '^beside: timed out after' || rp_fail "timeout line: $(last W4)"
+
+# A flaky status command is shown and the job keeps going.
+mkdir W5
+job watch W5 w5 1 2 'false' '' -- sh -c 'exit 7'
+grep -q '^(status command exited 7)$' W5/view || rp_fail "exit line missing: $(cat W5/view)"
+[ "$(cat W5/status)" = 124 ] || rp_fail "flaky status is $(cat W5/status)"
+
+# Ctrl+C in the pane (SIGINT to the group) stops a watch with 130.
+mkdir W6
+set -m
+( set -m; sh "$RP_REPO/bin/beside" --_job watch W6 w6 1 60 'false' '' -- echo hi </dev/null >/dev/null 2>&1 & wait ) &
+sub=$!
+set +m
+rp_wait "[ -f W6/view ]" || rp_fail "watch did not start"
+kill -INT -- "-$(cat W6/pgid)"
+done_in W6 5 || rp_fail "watch did not stop on SIGINT"
+[ "$(cat W6/status)" = 130 ] || rp_fail "SIGINT status is $(cat W6/status)"
+wait "$sub" 2>/dev/null
+last W6 | grep -q '^beside: stopped after' || rp_fail "stop line: $(last W6)"
+exit 0
