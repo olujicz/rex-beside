@@ -8,8 +8,23 @@ local call, exec_ok = core.call, core.exec_ok
 -- A target as typed: FILE, FILE:LINE or FILE:LINE:COL, relative to cwd.
 -- A name that exists as given wins over reading a line from it.
 -- exists(path) says whether a file is there.
+-- path made absolute against cwd, with "." and ".." resolved (as names,
+-- without following links), so one file always has one spelling.
+local function normalize(path, cwd)
+    if path:sub(1, 1) ~= "/" then path = cwd .. "/" .. path end
+    local parts = {}
+    for part in path:gmatch("[^/]+") do
+        if part == ".." then
+            parts[#parts] = nil
+        elseif part ~= "." then
+            parts[#parts + 1] = part
+        end
+    end
+    return "/" .. table.concat(parts, "/")
+end
+
 function I.parse_target(spec, cwd, exists)
-    local function absolute(p) return p:sub(1, 1) == "/" and p or (cwd .. "/" .. p) end
+    local function absolute(p) return normalize(p, cwd) end
     if exists(absolute(spec)) then return { path = absolute(spec) } end
     local file, line, col = spec:match("^(.+):(%d+):(%d+)$")
     if not file then
@@ -122,7 +137,7 @@ local function short_name(path) return path:match("[^/]+$") or path end
 
 -- Opens files in the tab's shared Neovim, starting it beside the caller
 -- when there is none (or it no longer answers).
-local function edit_nvim(ctx, editor, targets, focus, place)
+local function edit_nvim(ctx, editor, targets, focus, place, cwd)
     local nvim = editor.argv[1]
     local st = I.tab_state(ctx)
     -- A live editor pane is used, never replaced, even when it doesn't
@@ -142,7 +157,19 @@ local function edit_nvim(ctx, editor, targets, focus, place)
             return { id }
         end
     end
+    -- Sockets of editors that are gone (Neovim leaves them behind when its
+    -- pane is closed): any in the folder that no recorded pane uses.
     local socket = new_socket()
+    local dir = socket:match("^(.*)/[^/]+$")
+    local used = {}
+    for _, entry in ipairs(st.entries) do
+        if entry.socket then used[entry.socket] = true end
+    end
+    local ok, listing = exec_ok({ "/bin/ls", dir })
+    for name in (ok and listing.stdout or ""):gmatch("[^\n]+") do
+        local path = dir .. "/" .. name
+        if name:match("^nvim%-%d+%-%d+%.sock$") and not used[path] then os.remove(path) end
+    end
     os.remove(socket)
     local block_id, note = I.open_beside(ctx, {
         label = "editor",
@@ -150,6 +177,7 @@ local function edit_nvim(ctx, editor, targets, focus, place)
         wrap = false,
         focus = focus,
         place = place,
+        cwd = cwd,
         detail = "Editing " .. short_name(targets[1].path),
         fields = { editor = "nvim", socket = socket, nvim = nvim },
     })
@@ -170,7 +198,7 @@ end
 
 -- Any other editor: one pane labelled editor, opened with every file. It
 -- can't be reached once it runs, so while it is open beside refuses.
-local function edit_plain(ctx, editor, targets, focus, place)
+local function edit_plain(ctx, editor, targets, focus, place, cwd)
     for _, entry in pairs(I.tab_state(ctx).tab) do
         if entry.editor then
             error("the editor pane is open; finish there and quit it, then try again", 0)
@@ -182,6 +210,7 @@ local function edit_plain(ctx, editor, targets, focus, place)
         wrap = false,
         focus = focus,
         place = place,
+        cwd = cwd,
         detail = "Editing " .. short_name(targets[1].path),
         fields = { editor = "plain", file = targets[1].path },
     })
@@ -208,7 +237,9 @@ function I.edit(ctx, args)
     if editor.nvim then
         edit, name = edit_nvim, "nvim"
     end
-    local ids, note = edit(ctx, editor, targets, args.focus, args.place)
+    -- The editor starts in the caller's folder, so its relative names and
+    -- :e work from where you are.
+    local ids, note = edit(ctx, editor, targets, args.focus, args.place, cwd)
     return { block_ids = ids, editor = name, note = note }
 end
 

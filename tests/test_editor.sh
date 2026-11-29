@@ -51,6 +51,7 @@ touch "$old"
 edit targets="$(targets a.txt:4)" >/dev/null || rp_fail "reopen after close"
 [ "$(rp_count_label editor)" = 1 ] || rp_fail "no new editor pane"
 rp_wait "[ \"\$(here)\" = a.txt:4 ]" 5 || rp_fail "new editor not at a.txt:4: $(here 2>&1)"
+[ ! -e "$old" ] || rp_fail "the closed editor's socket file was left behind"
 
 # Closing: a bare close leaves editors alone; closing the editor refuses
 # while Neovim has unsaved changes.
@@ -85,6 +86,18 @@ rp_do beside_status | jq -r .report | grep -q "^editor	editing	a.txt	" ||
 ask 'execute("w")' >/dev/null
 rp_do beside_close label=editor >/dev/null || rp_fail "close a saved editor"
 rp_wait "[ \"\$(rp_count_label editor)\" = 0 ]" 5 || rp_fail "saved editor didn't close"
+
+# Neovim starts in the caller's folder, so status names files from there.
+mkdir -p "$RP_TMP/sub"
+printf 'b\n' >"$RP_TMP/sub/b.txt"
+rp_do beside_edit visual="$nvim_editor" cwd="$RP_TMP/sub" search_path="$PATH" \
+    targets="$(targets ./b.txt)" focus=0 >/dev/null || rp_fail "open from sub"
+rp_wait "[ \"\$(here)\" = b.txt:1 ]" 5 || rp_fail "not at b.txt: $(here 2>&1)"
+[ "$(ask 'getcwd()')" = "$RP_TMP/sub" ] || rp_fail "Neovim's folder: $(ask 'getcwd()')"
+rp_do beside_status | jq -r .report | grep -q "^editor	editing	b.txt	" ||
+    rp_fail "status from sub: $(rp_do beside_status)"
+rp_do beside_close label=editor >/dev/null || rp_fail "close the sub editor"
+rp_wait "[ \"\$(rp_count_label editor)\" = 0 ]" 5 || rp_fail "sub editor didn't close"
 
 # Any other editor: one pane labelled editor, started once with every
 # file; another --edit refuses while it is open.

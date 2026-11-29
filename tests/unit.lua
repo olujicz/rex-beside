@@ -286,4 +286,8 @@ eq(
     "drop with fnameescape"
 )
 
+eq(I.parse_target("./x.txt:2", "/p", no), { line = 2, path = "/p/x.txt" }, "./ is dropped")
+eq(I.parse_target("a/../b/./x", "/p/", no), { path = "/p/b/x" }, ".. and . are resolved")
+eq(I.parse_target("../x", "/p/q", no), { path = "/p/x" }, ".. above cwd")
+
 return "ok"
