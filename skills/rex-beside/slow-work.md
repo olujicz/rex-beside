@@ -24,11 +24,13 @@ doesn't exist yet) just waits for the next one. `--fail` is checked before
 
 ### Terraform / OpenTofu
 
-Slow command. Make a saved plan first and show it to the user; applying a
-saved plan doesn't prompt, which matters because stdin is `/dev/null`.
+Slow command. Make a saved plan and show it to the user. Apply it only
+after they approve it: applying a saved plan doesn't prompt (stdin is
+`/dev/null`), so their approval of the plan is the only confirmation.
 
 ```sh
 terraform plan -input=false -out=tfplan
+# show the plan; wait for the user's approval
 beside --after 0 -p below tf -- terraform apply -input=false tfplan
 ```
 
@@ -64,9 +66,12 @@ beside -p below migrate-job --watch --every 5s --timeout 20m \
     -- sh -c 'kubectl get job migrate -n prod && kubectl get pods -l job-name=migrate -n prod'
 ```
 
-Done: exit 0. Failed: exit 1 (the Job failed) or 124 (timed out). Other
-conditions: `--for=condition=Available deployment/NAME`,
-`--for=jsonpath='{.status.loadBalancer.ingress}' service/NAME`.
+Done: exit 0. Failed: exit 1 (the Job failed) or 124 (timed out). Another
+condition: `--for=jsonpath='{.status.loadBalancer.ingress}' service/NAME`.
+Don't use `--for=condition=Available` for a Deployment you changed: it stays
+True through a rolling update, so it reports success at once. Use
+`kubectl rollout status` (above); `Available` only fits a newly created
+Deployment.
 
 ### Helm
 
@@ -94,14 +99,18 @@ Synced and Healthy:
 rev=$(git rev-parse HEAD)
 beside -p below argocd --watch --every 10s --timeout 20m \
     --until "grep '$rev' | grep -q 'Synced *Healthy'" \
-    --fail "grep -Eq 'Degraded|Failed|Error'" \
+    --fail "grep '$rev' | grep -Eq 'Degraded|Failed|Error'" \
     -- kubectl get application api -n argocd -o \
     custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status,PHASE:.status.operationState.phase,REVISION:.status.sync.revision
 ```
 
-Done: exit 0. Failed: exit 1 (Degraded, or the sync operation failed) or 124
-(Argo CD may not have noticed the commit: `argocd app sync api` or a refresh
-helps). With the Argo CD CLI logged in,
+Both CHECKs only look at the row with the new revision, so the last sync's
+result doesn't count. Done: exit 0. Failed: exit 1 (Degraded, or the sync
+operation failed) or 124 (Argo CD may not have noticed the commit:
+`argocd app sync api` or a refresh helps). Right after the sync, Argo CD can
+show Healthy for a moment before it has assessed the new pods; to be sure,
+follow a converged watch with the `kubectl rollout status` recipe for the
+app's Deployments. With the Argo CD CLI logged in,
 `beside --after 0 -p below argocd -- argocd app wait api --sync --health --timeout 600`
 is a quieter alternative.
 
@@ -137,9 +146,13 @@ reachability). A renewed certificate was already Ready: check its
 
 ### AWS CloudFormation and CDK
 
-Slow command. CDK prints stack events as it deploys:
+Slow command. CDK prints stack events as it deploys. Show the user
+`cdk diff` first and deploy only after they approve it, because
+`--require-approval never` skips CDK's own confirmation:
 
 ```sh
+npx cdk diff api-stack
+# show the diff; wait for the user's approval
 beside --after 0 -p below cdk -- npx cdk deploy api-stack --require-approval never --progress events
 ```
 
@@ -219,16 +232,30 @@ Done: exit 0. Failed: exit 1 or 124.
 
 Slow command. Most `gcloud` commands that start a long operation wait for it
 and print progress unless given `--async`. Run them without `--async`, with
-`--quiet` so they don't prompt:
+`--quiet` so they don't prompt; `--quiet` accepts the prompt's default, so
+run it only for a change the user has approved:
 
 ```sh
 beside --after 0 -p below gke -- gcloud container clusters upgrade prod --location europe-west1 --quiet
 beside --after 0 -p below run -- gcloud run deploy api --image "$image" --region europe-west1 --quiet
 ```
 
-Done: exit 0. Failed: non-zero exit and `ERROR:`. For an operation started
-elsewhere, `gcloud container operations list --location L --filter='status!=DONE'`
-in a `--watch` with `--until "! grep -Eq 'RUNNING|PENDING'"` shows it.
+Done: exit 0. Failed: non-zero exit and `ERROR:`.
+
+For a GKE operation started elsewhere (or with `--async`), set `op` to its ID
+from
+`gcloud container operations list --location europe-west1 --filter='status!=DONE'`
+and watch that operation. An operation can end `DONE` with an error, so
+"done" needs both:
+
+```sh
+beside -p below gke-op --watch --every 15s --timeout 1h \
+    --until "awk '/^status: DONE\$/ { done = 1 } /^error:/ { err = 1 } END { exit !(done && !err) }'" \
+    --fail "grep -q '^error:'" \
+    -- gcloud container operations describe "$op" --location europe-west1
+```
+
+Done: exit 0. Failed: exit 1; the `error:` block says why.
 
 ### Azure
 
@@ -342,23 +369,26 @@ exit; report the failing migration and leave the pane open.
 
 ### CI run
 
-Converges later: the push returns at once. GitHub Actions: find the run for
-the commit, then watch its jobs. `gh run view --exit-status` exits 0 while a
-run is pending, so the CHECKs read the first line, the run's status and
-conclusion:
+Converges later: the push returns at once. GitHub Actions: a push often
+starts several workflows, so watch every run for the commit, one line each
+(status, conclusion, workflow, run ID). Done means at least one run and every run
+completed with `success` (or `skipped`/`neutral`); failed means any completed
+run with another conclusion:
 
 ```sh
-run=$(gh run list --commit "$(git rev-parse HEAD)" --limit 1 --json databaseId --jq '.[0].databaseId')
+sha=$(git rev-parse HEAD)
 beside -p below ci --watch --every 20s --timeout 1h \
-    --until "head -1 | grep -qx 'completed success'" \
-    --fail "awk 'NR == 1 && \$1 == \"completed\" && \$2 != \"success\" { bad = 1 } END { exit !bad }'" \
-    -- gh run view "$run" --json status,conclusion,jobs \
-    --jq '"\(.status) \(.conclusion)", (.jobs[] | "\(.status)\t\(.conclusion)\t\(.name)")'
+    --until "awk '{ n++ } \$1 != \"completed\" || \$2 !~ /^(success|skipped|neutral)\$/ { bad = 1 } END { exit !(n && !bad) }'" \
+    --fail "awk '\$1 == \"completed\" && \$2 !~ /^(success|skipped|neutral)\$/ { bad = 1 } END { exit !bad }'" \
+    -- gh run list --commit "$sha" --json status,conclusion,workflowName,databaseId \
+    --jq '.[] | "\(.status) \(.conclusion) \(.workflowName) \(.databaseId)"'
 ```
 
-The run may take a few seconds to appear after the push: if `run` is empty,
-list again. Done: exit 0. Failed: exit 1; `gh run view "$run" --log-failed`
-shows why.
+Runs take a few seconds to appear after the push. Before you start the
+watch, run the `gh run list` command until the workflows you expect are
+listed; if you know how many there are, make the `--until` require them
+(`n >= 3` instead of `n`). Done: exit 0. Failed: exit 1;
+`gh run view RUN-ID --log-failed` (the last column) shows why.
 
 GitLab: `glab ci status --wait` waits for the current branch's pipeline and
 prints each job:

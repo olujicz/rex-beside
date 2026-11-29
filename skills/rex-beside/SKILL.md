@@ -79,9 +79,13 @@ read-only and quick commands.
   if it is still running then.
 
 The work runs in your environment and folder with stdin at `/dev/null`, so
-pass the flags that skip prompts (a saved Terraform plan, `--quiet`,
-`--require-approval never`). Closing its pane never stops it; never stop an
-infrastructure change halfway yourself.
+a command that asks for confirmation fails. The flags that skip the prompt
+(applying a saved Terraform plan, `--require-approval never`, `--quiet`,
+`-auto-approve`) also skip the user's chance to say no. Use them only for a
+change the user asked for, after you have shown them the plan or diff
+(`terraform plan`, `cdk diff`, `helm diff`) and they approved it. Closing
+its pane never stops the work; never stop an infrastructure change halfway
+yourself.
 
 Watch the real end state, not the command's exit: rollout complete, app
 Synced and Healthy at the new revision, stack `*_COMPLETE`, the record
