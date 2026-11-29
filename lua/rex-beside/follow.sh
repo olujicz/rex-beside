@@ -44,6 +44,7 @@ new_bytes() {
 out_off=0
 err_off=0
 seen=
+tick=0
 while :; do
     # Read the status first: output written before it is then all visible.
     finished=
@@ -62,11 +63,35 @@ while :; do
         err_off=$size
     fi
     [ -n "$finished" ] && break
+    [ -d "$dir" ] || {
+        echo "follow.sh: the job folder is gone: $dir" >&2
+        exit 1
+    }
     sleep 0.2
+    # About once a second: a runner that was killed never writes its status.
+    tick=$((tick + 1))
+    if [ $((tick % 5)) -eq 0 ]; then
+        pgid=$(cat "$dir/pgid" 2>/dev/null)
+        case $pgid in
+            '' | *[!0-9]*) ;;
+            *)
+                if ! kill -0 "-$pgid" 2>/dev/null && [ ! -f "$dir/status" ]; then
+                    printf 'beside: the %s command ended without reporting its status\n' "$(cat "$dir/label" 2>/dev/null)"
+                    : >"$dir/lost"
+                    printf '1\n' >"$dir/status.tmp" && mv "$dir/status.tmp" "$dir/status"
+                fi
+                ;;
+        esac
+    fi
 done
 
-status=$(cat "$dir/status")
+status=$(cat "$dir/status" 2>/dev/null)
+status=${status:-1}
 if [ "$kind" != watch ] && [ "$status" != 0 ]; then
     printf '\nbeside: exit %s after %s\n' "$status" "$(fmt_secs $(($(date +%s) - start)))"
 fi
+# Tell the CLI the folder may go; if it already took the job (kind) away,
+# the folder is ours to remove.
+: >"$dir/followed"
+[ -f "$dir/kind" ] || rm -rf "$dir"
 exit "$status"

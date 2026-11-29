@@ -410,27 +410,51 @@ rex_action() {
 
 # wait_status DIR [SECS]: succeeds once the job in DIR has a status, fails
 # after SECS seconds (no limit without SECS).
+# A job whose runner was killed never writes its status, so about once a
+# second the job's process group is checked; if it is gone and still has no
+# status, one is written (1) after a lost marker, which job_result reports
+# (the pane that follows the job may get there first).
 wait_status() {
     ws_i=0
     until [ -f "$1/status" ]; do
         [ -z "${2:-}" ] || [ "$ws_i" -lt $(($2 * 10)) ] || return 1
         sleep 0.1
         ws_i=$((ws_i + 1))
+        if [ $((ws_i % 10)) -eq 0 ] && job_gone "$1"; then
+            : >"$1/lost"
+            job_finish "$1" 1
+        fi
     done
 }
 
+# job_gone DIR: the job has started (its pgid file exists), its process
+# group is dead and it left no status. The status is looked at again after
+# the group check, since a job that just finished is dead too.
+job_gone() {
+    jg_pgid=$(cat "$1/pgid" 2>/dev/null)
+    case $jg_pgid in '' | *[!0-9]*) return 1 ;; esac
+    kill -0 "-$jg_pgid" 2>/dev/null && return 1
+    [ ! -f "$1/status" ]
+}
+
 # job_result DIR: prints the finished job's result (for run, stdout and
-# stderr unchanged; for watch, the last view), removes its folder and exits
-# with its status.
-job_result() {
+# stderr unchanged; for watch, the last view) and exits with its status.
+# It removes kind, so the job is no longer known, and the folder too once the
+# pane that follows it has finished (it touches followed, and removes the
+# folder itself when kind is gone first).
+job_result() { # job_result DIR [ALONE]: ALONE when no pane ever followed it
     read -r jr_status <"$1/status"
+    if [ -f "$1/lost" ]; then
+        printf 'beside: the %s command ended without reporting its status\n' "$(cat "$1/label" 2>/dev/null)" >&2
+    fi
     if [ "$(cat "$1/kind" 2>/dev/null)" = watch ]; then
         cat "$1/view" 2>/dev/null
     else
         cat "$1/out" 2>/dev/null
         cat "$1/err" >&2 2>/dev/null
     fi
-    rm -rf "$1"
+    rm -f "$1/kind"
+    if [ -n "${2:-}" ] || [ -f "$1/followed" ]; then rm -rf "$1"; fi
     exit "${jr_status:-1}"
 }
 
@@ -592,7 +616,7 @@ if [ -n "$run" ]; then
         base=$(user_dir) || exit 1
         job=$(mktemp -d "$base/job-XXXXXX") || exit 1
         start_job "$job" run "$label" -- "$@"
-        if wait_status "$job" "$after"; then job_result "$job"; fi
+        if wait_status "$job" "$after"; then job_result "$job" alone; fi
         set -- label="$label" job_dir="$job" cwd="$PWD"
         [ -z "$place" ] || set -- "$@" place="$place"
         result=$(rex_action beside_job_show "$@") || exit

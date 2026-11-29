@@ -38,7 +38,7 @@ out=$(cli --wait s)
 [ "$out" = "$(printf 'start\nend')" ] || rp_fail "--wait: output is $out"
 err=$(cli --wait s 2>&1) && rp_fail "second --wait succeeded"
 case $err in *"no command labelled s"*) ;; *) rp_fail "second --wait: $err" ;; esac
-[ -z "$(jobs_left)" ] || rp_fail "--wait left a job folder"
+rp_wait "[ -z \"\$(jobs_left)\" ]" 10 || rp_fail "--wait left a job folder: $(jobs_left)"
 
 # --wait --timeout gives up with 75.
 cli --after 0 t -- sleep 5 >/dev/null 2>&1
@@ -51,6 +51,12 @@ cli --wait t >/dev/null || rp_fail "--wait t after the timeout"
 out=$(cli --after 1 -w s2 -- sh -c 'sleep 2; echo ok' 2>/dev/null) || rp_fail "-w: exit status"
 [ "$out" = ok ] || rp_fail "-w: output is $out"
 [ "$(rp_count_label s2)" = 1 ] || rp_fail "-w: the pane did not stay open"
+rp_wait "cli --status s2 | grep -q '^s2  *done'" 10 || rp_fail "-w: the pane never reported done: $(cli --status s2)"
+rp_wait "[ -z \"\$(jobs_left)\" ]" 10 || rp_fail "-w: left a job folder: $(jobs_left)"
+cli --after 1 -w s6 -- sh -c 'sleep 2; exit 3' >/dev/null 2>&1
+[ $? -eq 3 ] || rp_fail "-w failing: exit status"
+rp_wait "cli --status s6 | grep -q '^s6  *error'" 10 || rp_fail "-w failing: the pane never reported error: $(cli --status s6)"
+rp_wait "[ -z \"\$(jobs_left)\" ]" 10 || rp_fail "-w failing: left a job folder: $(jobs_left)"
 
 # The caller being killed while -w waits doesn't stop the job.
 (
@@ -72,6 +78,10 @@ rp_wait "[ \"\$(rp_count_label s4)\" = 0 ]" || rp_fail "s4 pane still there"
 cli --status | grep -q '^s4  *detached' || rp_fail "status: $(cli --status)"
 out=$(cli --wait s4)
 [ "$out" = late ] || rp_fail "closed pane: --wait gave '$out'"
+# No pane followed it to the end, so its folder is left for job_cleanup.
+for d in "$RP_TMP"/rex-beside-*/job-*; do
+    [ "$(cat "$d/label" 2>/dev/null)" = s4 ] && [ ! -f "$d/kind" ] && rm -rf "$d"
+done
 
 # A running job's label can't be reused or closed.
 cli --after 0 s5 -- sleep 3 >/dev/null 2>&1
@@ -87,6 +97,24 @@ cli --after 0 b -- sh -c 'sleep 1; echo BBB' >/dev/null 2>&1
 [ "$(cli --wait b)" = BBB ] || rp_fail "concurrency: b"
 [ "$(cli --wait a)" = AAA ] || rp_fail "concurrency: a"
 
+# Output without a trailing newline comes back byte-exact from --wait.
+cli --after 0 n -- sh -c 'sleep 1; printf "x\ny"' >/dev/null 2>&1
+cli --wait n >"$RP_TMP/n.out" || rp_fail "--wait n"
+printf 'x\ny' | cmp -s - "$RP_TMP/n.out" || rp_fail "--wait is not byte-exact"
+
+# A runner killed outright: --wait says so and returns 1.
+cli --after 0 k -- sleep 30 >/dev/null 2>&1
+pg=''
+for d in "$RP_TMP"/rex-beside-*/job-*; do
+    [ "$(cat "$d/label" 2>/dev/null)" = k ] && pg=$(cat "$d/pgid")
+done
+[ -n "$pg" ] || rp_fail "killed: no pgid"
+kill -KILL "-$pg"
+cli --wait k >/dev/null 2>"$RP_TMP/k.err"
+[ $? -eq 1 ] || rp_fail "killed: exit status"
+grep -q 'the k command ended without reporting its status' "$RP_TMP/k.err" || rp_fail "killed: stderr is $(cat "$RP_TMP/k.err")"
+rp_wait "[ -z \"\$(jobs_left)\" ]" 10 || rp_fail "killed: left a job folder: $(jobs_left)"
+
 # Usage errors.
 err=$(cli --after 5x l -- true 2>&1)
 [ $? -eq 2 ] || rp_fail "bad duration: exit status"
@@ -96,5 +124,5 @@ cli --after 5 -k l -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--after wit
 cli --timeout 5 l >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--timeout without --wait"
 cli --wait >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--wait without a label"
 
-[ -z "$(jobs_left)" ] || rp_fail "left job folders: $(jobs_left)"
+rp_wait "[ -z \"\$(jobs_left)\" ]" 10 || rp_fail "left job folders: $(jobs_left)"
 exit 0
