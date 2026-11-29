@@ -100,7 +100,10 @@ that limit (`90s` under a 2-minute limit). Exit 75 means still running: do
 other work or call it again. `--wait` hands the result back once, and a
 build's output can be long, so redirect it to a file and read what you need.
 `--watch` ends with 0 (done), 1 (`--fail` matched), 124 (timed out) or 130
-(stopped in the pane). `beside --status` lists everything in flight.
+(stopped in the pane). `beside --status` lists everything in flight. A label
+can't be reused while its `--after` or `--watch` work runs: collect it with
+`--wait` first, or use another label. If its pane can't be opened, beside
+says so and waits for the result instead.
 
 When it ends, tell the user the outcome. Close the panes of work that
 succeeded; leave failed or timed-out ones open and say so.
@@ -143,8 +146,9 @@ rex capture -b BLOCK-ID --trim --unwrap    # a pane's text
 beside --close LABEL
 ```
 
-- States: a command is `working`, `done`, `error` or `idle`; the Markdown
-  viewer is `running`; the editor is `editing`.
+- States: a command is `working`, `done`, `error` or `idle`; one started
+  with `--after` or `--watch` whose pane is closed is `detached` while it
+  runs; the Markdown viewer is `running`; the editor is `editing`.
 - Between steps, run `beside --status` rather than reading every pane. Read
   a pane by its block ID: labels repeat across tabs.
 - Close by label the panes you no longer need, such as a finished build.

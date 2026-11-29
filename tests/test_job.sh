@@ -132,13 +132,36 @@ kill -INT "-$(cat W7/pgid)"
 done_in W7 3 || rp_fail "watch with EVERY=30 did not stop within 3s of SIGINT"
 [ "$(cat W7/status)" = 130 ] || rp_fail "long-every SIGINT status is $(cat W7/status)"
 
+# A status command that hangs is cut off at --timeout: 124 in time, with its
+# partial output and a closing line. Once as a runner that leads its own
+# group (the CLI's case), once as one that doesn't (dash without a tty).
+mkdir W8
+start=$(date +%s)
+job watch W8 w8 1 2 '' '' -- sh -c 'echo partial; sleep 30'
+[ $? -eq 124 ] || rp_fail "hung round: exit code"
+[ $(($(date +%s) - start)) -le 4 ] || rp_fail "hung round: took $(($(date +%s) - start))s"
+grep -q '^partial$' W8/view || rp_fail "hung round: view is $(cat W8/view)"
+last W8 | grep -q '^beside: timed out after .* (round 1 did not finish)$' || rp_fail "hung round: $(last W8)"
+mkdir W9
+own_group sh starter.sh watch W9 w9 1 2 '' '' -- sleep 30
+done_in W9 4 || rp_fail "hung round in its own group: not cut off in time"
+[ "$(cat W9/status)" = 124 ] || rp_fail "hung round in its own group: status $(cat W9/status)"
+mkdir W10
+job watch W10 w10 1 2 'sleep 30' '' -- echo hi
+[ $? -eq 124 ] || rp_fail "hung --until check: exit code"
+last W10 | grep -q '^beside: timed out after' || rp_fail "hung --until check: $(last W10)"
+
+# The runner writes when it started.
+[ "$(cat D1/started)" -le "$(date +%s)" ] || rp_fail "started is '$(cat D1/started)'"
+
 # follow.sh: shows a job in the pane and exits with its status.
 FOLLOW=$RP_REPO/lua/rex-beside/follow.sh
 # detached DIR KIND ARGS...: starts a runner in its own group, as the CLI does.
 detached() {
     d=$1
     shift
-    echo "$1" >"$d/kind" # written by start_job in the CLI
+    echo "$1" >"$d/type" # written by start_job in the CLI
+    echo "$1" >"$d/kind"
     own_group sh "$RP_REPO/bin/beside" --_job "$@"
     rp_wait "[ -f $d/pgid ]" || rp_fail "runner for $d did not start"
 }
@@ -181,4 +204,20 @@ own_group sh "$FOLLOW" F5
 kill -KILL "-$sub" 2>/dev/null
 done_in F5 6 || rp_fail "job did not finish after follow was killed"
 [ "$(cat F5/status)" = 0 ] || rp_fail "job status after follow was killed is $(cat F5/status)"
+# A watch the CLI collected before follow.sh started (kind gone): the pane
+# still shows its view and closing line.
+mkdir F6
+echo watch >F6/type
+job watch F6 f6 1 30 '' '' -- echo ready
+sh "$FOLLOW" F6 >F6.txt || rp_fail "follow exit code for a collected watch"
+grep -q '^ready$' F6.txt || rp_fail "collected watch: no output: $(cat -v F6.txt)"
+grep -q '^beside: converged after ' F6.txt || rp_fail "collected watch: no closing line: $(cat -v F6.txt)"
+
+# The time in "exit N after T" counts from the job's start, not the pane's.
+mkdir F7
+echo run >F7/type
+echo $(($(date +%s) - 100)) >F7/started
+echo 5 >F7/status
+sh "$FOLLOW" F7 >F7.txt
+tail -n 1 F7.txt | grep -q '^beside: exit 5 after 1m4[01]s$' || rp_fail "exit time: $(tail -n 1 F7.txt)"
 exit 0

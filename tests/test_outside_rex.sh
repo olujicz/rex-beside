@@ -23,6 +23,17 @@ w=$(out w --watch --every 1 --until 'grep -q go' -- echo go) || rp_fail "--watch
 printf '%s\n' "$w" | tail -n 1 | grep -Eq '^beside: converged after [0-9]+s \(1 rounds\)$' || rp_fail "--watch outside Rex: $w"
 [ -z "$(find "$RP_TMP" -name 'beside-watch.*')" ] || rp_fail "--watch left a folder"
 
+# Durations with leading zeros are decimal, not octal.
+out --after 08m x -- true || rp_fail "--after 08m"
+out w --watch --every 01 --timeout 09 -- true >/dev/null || rp_fail "--watch --every 01 --timeout 09"
+
+# A watch needs at least a second between rounds and to run.
+for bad in '--every 0' '--timeout 0' '--every 0s'; do
+    # shellcheck disable=SC2086 # an option and its value
+    out w --watch $bad -- true >/dev/null 2>&1
+    [ $? -eq 2 ] || rp_fail "--watch $bad was accepted"
+done
+
 # Markdown opens in $PAGER, which may have arguments; piped Markdown too.
 PAGER="sh $dump $RP_TMP/p1.json --flag" out "a b.md" || rp_fail "pager failed"
 [ "$(jq -c . p1.json)" = '["--flag","a b.md"]' ] || rp_fail "pager got $(jq -c . p1.json)"

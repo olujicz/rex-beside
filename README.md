@@ -160,13 +160,23 @@ beside --after 10s tests -w -- npm test   # keep waiting, then act as if it had 
 | --------------- | ---------------------------------------------------------------------------------------- |
 | `--after DUR`   | Wait up to `DUR` (`30`, `30s`, `5m` or `1h`) before following the command in a pane.     |
 | `-w`            | With `--after`: keep waiting after the pane opens, then print the result and its status. |
-| `--wait LABEL`  | Wait for the command that `LABEL` started, print its output and exit with its status.    |
+| `--wait LABEL`  | Wait for what `LABEL` started (`--after` or `--watch`), print its output and status.     |
 | `--timeout DUR` | With `--wait`: give up after `DUR`, say so on stderr and exit 75.                        |
 
 The command's stdin is `/dev/null`, and its stdout and stderr come back
 separately. A label whose command is still running can't be reused or closed:
 wait for it first. `beside --status` lists it as `detached` when its pane is
-closed. Outside Rex `--after` just runs the command, and `--wait` fails.
+closed. If the pane can't be opened, beside says so on stderr and waits for
+the result instead, so its exit status is always the command's or 75. Outside
+Rex `--after` just runs the command, and `--wait` fails.
+
+The command runs in its own process group, so Ctrl+C in the pane reaches it
+and a tool that stops your shell's process group doesn't stop it. That needs
+`setsid -f` (util-linux, as on most Linux systems) or a shell with job
+control such as macOS's `sh`. Without either (busybox, as on Alpine, or dash
+when there's no terminal) the command stays in your process group: Ctrl+C in
+the pane may not reach it, and whatever kills your shell's process group
+kills it too.
 
 ### Watch until done
 
@@ -182,8 +192,8 @@ beside deploy --watch --every 10s --timeout 1h --fail "grep -q Failed" -w -- mak
 | Option          | Meaning                                                                          |
 | --------------- | -------------------------------------------------------------------------------- |
 | `--watch`       | Run the command after `--` again and again.                                      |
-| `--every DUR`   | The pause between rounds. Default `5s`.                                          |
-| `--timeout DUR` | Give up after `DUR` and exit 124. Default `30m`.                                 |
+| `--every DUR`   | The pause between rounds, at least `1s`. Default `5s`.                           |
+| `--timeout DUR` | Give up after `DUR`, even in a round that hangs, and exit 124. Default `30m`.    |
 | `--until CHECK` | An `sh` command that reads the round's output on stdin; exit 0 when it succeeds. |
 | `--fail CHECK`  | The same, but a success means failure: exit 1.                                   |
 | `-w`            | Wait, then print the last output and a closing line.                             |

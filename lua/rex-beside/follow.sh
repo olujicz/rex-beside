@@ -11,7 +11,9 @@ dir=$1
     echo "follow.sh: no job folder: $dir" >&2
     exit 2
 }
-kind=$(cat "$dir/kind" 2>/dev/null)
+# type, not kind: the CLI removes kind once it has the result, which can be
+# before this script starts (a watch that ends on its first round).
+kind=$(cat "$dir/type" 2>/dev/null || cat "$dir/kind" 2>/dev/null)
 start=$(date +%s)
 
 # fmt_secs N: 45s, 2m13s or 1h02m (a copy of the one in bin/beside).
@@ -77,7 +79,10 @@ while :; do
         case $pgid in
             '' | *[!0-9]*) ;;
             *)
-                if ! kill -0 "$pgid" 2>/dev/null && [ ! -f "$dir/status" ]; then
+                # As job_gone in bin/beside: the runner, and the group it may
+                # lead, where a killed runner leaves the command running.
+                if ! kill -0 "$pgid" 2>/dev/null && ! kill -0 "-$pgid" 2>/dev/null &&
+                    [ ! -f "$dir/status" ]; then
                     printf 'beside: the %s command ended without reporting its status\n' "$(cat "$dir/label" 2>/dev/null)"
                     : >"$dir/lost"
                     printf '1\n' >"$dir/status.tmp" && mv "$dir/status.tmp" "$dir/status"
@@ -90,6 +95,10 @@ done
 status=$(cat "$dir/status" 2>/dev/null)
 status=${status:-1}
 if [ "$kind" != watch ] && [ "$status" != 0 ]; then
+    # From the job's start when the runner wrote it (--after starts this
+    # pane later), else from this script's.
+    started=$(cat "$dir/started" 2>/dev/null)
+    case $started in '' | *[!0-9]*) ;; *) start=$started ;; esac
     printf '\nbeside: exit %s after %s\n' "$status" "$(fmt_secs $(($(date +%s) - start)))"
 fi
 # Tell the CLI the folder may go; if it already took the job (kind) away,

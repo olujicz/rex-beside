@@ -41,16 +41,18 @@ Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
               running); the command keeps going whether or not the pane is
               open. With -w, keep waiting instead and then act as if it
               had finished at once
-  --wait      wait for the command that LABEL started with --after, print its
-              output and exit with its status. With --timeout DUR it gives
-              up after DUR, says so on stderr and exits 75
-  --watch     run STATUS-CMD every --every (default 5s) in a pane beside you
-              and show its latest output, until it succeeds, --until (an sh
-              command that reads the output on stdin) succeeds, --fail
-              matches (exit 1) or --timeout (default 30m) runs out (exit
-              124). Prints the block ID and exits 0; with -w, waits and
-              prints the last output and a closing line, then exits with
-              the result. Ctrl+C in the pane stops it (exit 130)
+  --wait      wait for what LABEL started with --after or --watch, print its
+              output (a watch's last output and closing line) and exit with
+              its status. With --timeout DUR it gives up after DUR, says so
+              on stderr and exits 75
+  --watch     run STATUS-CMD every --every (default 5s, at least 1s) in a
+              pane beside you and show its latest output, until it
+              succeeds, --until (an sh command that reads the output on
+              stdin) succeeds, --fail matches (exit 1) or --timeout (default
+              30m, at least 1s; it also cuts off a round that hangs) runs
+              out (exit 124). Prints the block ID and exits 0; with -w,
+              waits and prints the last output and a closing line, then
+              exits with the result. Ctrl+C in the pane stops it (exit 130)
   --edit      open files in your editor ($VISUAL, $EDITOR, nvim, else vi)
               beside you, at LINE (and COL), and move focus there
               (--no-focus keeps it here). Neovim is shared: later files open
@@ -67,7 +69,9 @@ Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
   editor "editor". The first pane in a place takes a share of your pane
   (setup's ratio, 45%); later ones share that space evenly and yours keeps
   its size. Command panes report working, done, error or idle to Rex's tab
-  and session indicators.
+  and session indicators. --after and --watch refuse a LABEL whose command
+  is still running; if their pane can't be opened, they say so and wait
+  for the result here.
 Outside Rex it runs CMD, your editor or $PAGER in the current terminal.
 Needs require("rex-beside").setup{} in the Rex init.lua.
 EOF
@@ -105,6 +109,10 @@ dur_secs() {
         echo "beside: bad duration: $1 (use 30, 30s, 5m or 1h)" >&2
         exit 2
     fi
+    # Leading zeros would make shell arithmetic read it as octal.
+    while :; do
+        case $n in 0?*) n=${n#0} ;; *) break ;; esac
+    done
     case $1 in
         *m) echo $((n * 60)) ;;
         *h) echo $((n * 3600)) ;;
@@ -120,12 +128,14 @@ fmt_secs() {
     fi
 }
 
-# detach CMD...: runs CMD in the background in its own process group, stdin
-# from /dev/null and no output. CMD is then the group leader, so its PID is
-# its group ID. setsid -f (util-linux, as on Linux) gives CMD a new session
-# and, unlike & in a shell without job control, leaves SIGINT working; macOS's
-# sh has no setsid but job control (set -m) does the same. dash, without a
-# terminal, has neither.
+# detach CMD...: runs CMD in the background, stdin from /dev/null and no
+# output, in its own process group where the system allows. CMD then leads
+# the group, so its PID is the group ID. setsid -f (util-linux, as on Linux)
+# gives CMD a new session and, unlike & in a shell without job control,
+# leaves SIGINT working; macOS's sh has no setsid but job control (set -m)
+# does the same. dash without a terminal (and busybox) has neither: CMD then
+# stays in the caller's group, so its PID is not a group ID, and the job
+# runner (job_gone, follow.sh) checks for that.
 detach() {
     if command -v setsid >/dev/null 2>&1 && setsid -f true 2>/dev/null; then
         setsid -f "$@" </dev/null >/dev/null 2>&1
@@ -141,10 +151,12 @@ detach() {
 # at once. For KIND run, ARGS is the command; for watch it is
 # EVERY TIMEOUT UNTIL FAIL -- CMD.... Detaching means closing a pane or
 # killing this script doesn't reach the runner, and Ctrl+C can be sent to
-# its group alone.
+# its group alone. The kind is written twice: type stays, and kind marks the
+# job as not yet collected (job_result removes it).
 start_job() {
     sj_dir=$1 sj_kind=$2 sj_label=$3
     shift 4
+    printf '%s\n' "$sj_kind" >"$sj_dir/type"
     printf '%s\n' "$sj_kind" >"$sj_dir/kind"
     printf '%s\n' "$sj_label" >"$sj_dir/label"
     if [ "$sj_kind" = run ]; then
@@ -173,6 +185,7 @@ job_finish() {
 job_run() { # job_run DIR -- CMD...
     dir=$1
     shift 2
+    now >"$dir/started"
     echo $$ >"$dir/pgid"
     "$@" </dev/null >"$dir/out" 2>"$dir/err"
     rc=$?
@@ -191,12 +204,70 @@ job_view() {
     } >"$1/view.tmp" && mv "$1/view.tmp" "$1/view"
 }
 
+# kill_round PID: ends the round's command PID and what it started. When this
+# runner leads its process group (see detach), that is the whole group but
+# the runner, which ignores the TERM it sends; else PID and its children.
+# A command that ignores TERM gets KILL.
+kill_round() {
+    if kill -0 "-$$" 2>/dev/null; then
+        trap '' TERM
+        kill -TERM "-$$" 2>/dev/null
+        trap - TERM
+    else
+        # The children are found first: they go to init once PID has gone.
+        kr_kids=$(pgrep -P "$1" 2>/dev/null)
+        kill -TERM "$1" 2>/dev/null
+        # shellcheck disable=SC2086 # a list of PIDs
+        [ -z "$kr_kids" ] || kill -TERM $kr_kids 2>/dev/null
+    fi
+    sleep 0.1
+    kill -KILL "$1" 2>/dev/null
+}
+
+# timed IN OUT CMD...: runs CMD with stdin IN and its output in OUT and
+# returns its status. Ctrl+C (stopped) or the end of --timeout (alarm, sent by
+# a timer that sleeps out the time left) ends it at once, and sets cut. In the background
+# CMD ignores SIGINT, so a Ctrl+C reaches it through kill_round.
+timed() {
+    t_in=$1 t_out=$2
+    shift 2
+    "$@" <"$t_in" >"$t_out" 2>&1 &
+    t_pid=$!
+    t_left=$((timeout - ($(now) - start)))
+    [ "$t_left" -ge 0 ] || t_left=0
+    (
+        s=''
+        trap '[ -z "$s" ] || kill "$s" 2>/dev/null; exit 0' TERM
+        sleep "$t_left" &
+        s=$!
+        wait "$s" && kill -ALRM "$$" 2>/dev/null
+    ) &
+    t_timer=$!
+    wait "$t_pid"
+    t_rc=$?
+    cut=''
+    if [ -n "$stopped$alarm" ]; then
+        cut=1
+        # 2>/dev/null: no shell notice that it was killed.
+        {
+            kill_round "$t_pid"
+            wait "$t_pid"
+        } 2>/dev/null
+    fi
+    kill "$t_timer" 2>/dev/null
+    wait "$t_timer" 2>/dev/null
+    return "$t_rc"
+}
+
 job_watch() { # job_watch DIR LABEL EVERY TIMEOUT UNTIL FAIL -- CMD...
     dir=$1 label=$2 every=$3 timeout=$4 until_cmd=$5 fail_cmd=$6
     shift 7
+    start=$(now)
+    echo "$start" >"$dir/started"
     echo $$ >"$dir/pgid"
-    stopped='' rc=0 round=0 head='' start=$(now)
+    stopped='' rc=0 round=0 head='' alarm='' cut=''
     trap 'stopped=1' INT
+    trap 'alarm=1' ALRM
     trap '' HUP
     : >"$dir/round.tmp"
     # end DIR STATUS CLOSING: the last view and the status; never returns.
@@ -205,27 +276,39 @@ job_watch() { # job_watch DIR LABEL EVERY TIMEOUT UNTIL FAIL -- CMD...
         job_finish "$dir" "$2"
         exit "$2"
     }
-    # A Ctrl+C is acted on at once, wherever the loop is.
+    # Sets head, the view's first line.
+    set_head() {
+        elapsed=$(($(now) - start))
+        left=$((timeout - elapsed))
+        [ "$left" -ge 0 ] || left=0
+        head="$label · round $round · $(fmt_secs "$elapsed") elapsed · $(fmt_secs "$left") left"
+    }
+    # A Ctrl+C or the end of --timeout is acted on at once, wherever the loop
+    # is, even while a round's command or check runs.
     stop_check() {
         [ -z "$stopped" ] || end "$dir" 130 "stopped after $(fmt_secs $(($(now) - start)))"
+        [ -n "$alarm" ] || return 0
+        set_head
+        if [ -n "$cut" ]; then
+            rc=0
+            end "$dir" 124 "timed out after $(fmt_secs "$elapsed") (round $round did not finish)"
+        fi
+        end "$dir" 124 "timed out after $(fmt_secs "$elapsed")"
     }
     while :; do
         elapsed=$(($(now) - start))
         [ "$elapsed" -lt "$timeout" ] || end "$dir" 124 "timed out after $(fmt_secs "$elapsed")"
         round=$((round + 1))
-        "$@" </dev/null >"$dir/round.tmp" 2>&1
+        timed /dev/null "$dir/round.tmp" "$@"
         rc=$?
-        elapsed=$(($(now) - start))
-        left=$((timeout - elapsed))
-        [ "$left" -ge 0 ] || left=0
-        head="$label · round $round · $(fmt_secs "$elapsed") elapsed · $(fmt_secs "$left") left"
         stop_check
-        if [ -n "$fail_cmd" ] && sh -c "$fail_cmd" <"$dir/round.tmp" >/dev/null 2>&1; then
+        set_head
+        if [ -n "$fail_cmd" ] && timed "$dir/round.tmp" /dev/null sh -c "$fail_cmd"; then
             end "$dir" 1 "failed after $(fmt_secs "$elapsed"): the --fail check matched"
         fi
         stop_check
         if [ -n "$until_cmd" ]; then
-            sh -c "$until_cmd" <"$dir/round.tmp" >/dev/null 2>&1 && ok=1 || ok=''
+            timed "$dir/round.tmp" /dev/null sh -c "$until_cmd" && ok=1 || ok=''
         else
             [ "$rc" -eq 0 ] && ok=1 || ok=''
         fi
@@ -341,6 +424,11 @@ fi
 
 # --timeout belongs to --wait and --watch.
 [ -z "$tmo" ] || [ "$mode" = wait ] || [ -n "$watch" ] || bad_usage
+# A watch needs time to run a round and a pause between rounds.
+if [ "$every" = 0 ] || { [ -n "$watch" ] && [ "$tmo" = 0 ]; }; then
+    echo "beside: --every and --watch's --timeout must be at least 1s" >&2
+    exit 2
+fi
 
 tab=$(printf '\t') cr=$(printf '\r') nl='
 '
@@ -449,15 +537,34 @@ wait_status() {
 }
 
 # job_gone DIR: the job has started (its pgid file exists), its runner
-# is dead and it left no status. The status is looked at again after
-# the group check, since a job that just finished is dead too.
+# and the process group it leads are gone, and it left no status. The status
+# is looked at again after the check, since a job that just finished is gone
+# too.
 job_gone() {
     jg_pgid=$(cat "$1/pgid" 2>/dev/null)
     case $jg_pgid in '' | *[!0-9]*) return 1 ;; esac
-    # The runner itself, not its group: without job control (dash, no tty) it
-    # shares its starter's group, and it writes the status before it exits.
+    # The runner, and its group while one is left: a runner killed alone
+    # leaves the command running in it. Without job control (dash, no tty)
+    # the runner leads no group, so there is only the runner to check.
     kill -0 "$jg_pgid" 2>/dev/null && return 1
+    kill -0 "-$jg_pgid" 2>/dev/null && return 1
     [ ! -f "$1/status" ]
+}
+
+# show_job LABEL DIR: opens the pane that follows the job in DIR and sets
+# block. The job is already running, so a failure must not look like one of
+# the command's: it says so, waits for the job here and exits with its result.
+show_job() {
+    sj_label=$1 sj_dir=$2
+    set -- label="$sj_label" job_dir="$sj_dir" cwd="$PWD"
+    [ -z "$place" ] || set -- "$@" place="$place"
+    if ! result=$(rex_action beside_job_show "$@"); then
+        printf 'beside: %s is running without a pane (it could not be opened); waiting for it here\n' "$sj_label" >&2
+        wait_status "$sj_dir"
+        job_result "$sj_dir" alone
+    fi
+    say_note "$result"
+    block=$(json_field block_id "$result")
 }
 
 # job_result DIR: prints the finished job's result (for run, stdout and
@@ -470,7 +577,7 @@ job_result() { # job_result DIR [ALONE]: ALONE when no pane ever followed it
     if [ -f "$1/lost" ]; then
         printf 'beside: the %s command ended without reporting its status\n' "$(cat "$1/label" 2>/dev/null)" >&2
     fi
-    if [ "$(cat "$1/kind" 2>/dev/null)" = watch ]; then
+    if [ "$(cat "$1/type" 2>/dev/null)" = watch ]; then
         cat "$1/view" 2>/dev/null
     else
         cat "$1/out" 2>/dev/null
@@ -649,11 +756,7 @@ if [ -n "$run" ]; then
         base=$(user_dir) || exit 1
         job=$(mktemp -d "$base/job-XXXXXX") || exit 1
         start_job "$job" watch "$label" -- "$every" "$tmo" "$until_cmd" "$fail_cmd" -- "$@"
-        set -- label="$label" job_dir="$job" cwd="$PWD"
-        [ -z "$place" ] || set -- "$@" place="$place"
-        result=$(rex_action beside_job_show "$@") || exit
-        say_note "$result"
-        block=$(json_field block_id "$result")
+        show_job "$label" "$job"
         if [ -z "$wait" ]; then
             printf '%s\n' "$block"
             exit 0
@@ -671,11 +774,7 @@ if [ -n "$run" ]; then
         job=$(mktemp -d "$base/job-XXXXXX") || exit 1
         start_job "$job" run "$label" -- "$@"
         if wait_status "$job" "$after"; then job_result "$job" alone; fi
-        set -- label="$label" job_dir="$job" cwd="$PWD"
-        [ -z "$place" ] || set -- "$@" place="$place"
-        result=$(rex_action beside_job_show "$@") || exit
-        say_note "$result"
-        block=$(json_field block_id "$result")
+        show_job "$label" "$job"
         printf 'beside: still running after %s; following it in pane %s %s (%s)\n' \
             "$(fmt_secs "$after")" "$label" "${place:-beside}" "$block" >&2
         if [ -z "$wait" ]; then

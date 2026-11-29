@@ -18,7 +18,9 @@ A `--watch` round's stdout and stderr both go to the CHECK on stdin. Without
 `--until`, a round that exits 0 ends the watch; with `--until`, the status
 command's exit status is ignored, so a round that fails (say, the resource
 doesn't exist yet) just waits for the next one. `--fail` is checked before
-`--until`.
+`--until`. `--timeout` also cuts off a round that hangs, but the watch then
+ends; give network calls their own short limit (`kubectl
+--request-timeout=10s`, as below) so one slow round only skips a beat.
 
 ## Infrastructure
 
@@ -63,7 +65,8 @@ CHECK. Here a migration Job:
 beside -p below migrate-job --watch --every 5s --timeout 20m \
     --until 'kubectl wait --for=condition=Complete job/migrate -n prod --timeout=0' \
     --fail 'kubectl wait --for=condition=Failed job/migrate -n prod --timeout=0' \
-    -- sh -c 'kubectl get job migrate -n prod && kubectl get pods -l job-name=migrate -n prod'
+    -- sh -c 'kubectl get job migrate -n prod --request-timeout=10s &&
+        kubectl get pods -l job-name=migrate -n prod --request-timeout=10s'
 ```
 
 Done: exit 0. Failed: exit 1 (the Job failed) or 124 (timed out). Another
@@ -106,7 +109,7 @@ rev=$(git rev-parse HEAD)
 beside -p below argocd --watch --every 10s --timeout 20m \
     --until "awk -v r='$rev' 'NR > 1 && \$1 == \"Synced\" && \$2 == \"Healthy\" && \$4 == r { ok = 1 } END { exit !ok }'" \
     --fail "awk -v r='$rev' 'NR > 1 && ((\$3 ~ /^(Failed|Error)\$/ && (\$5 == r || \$6 == r)) || (\$1 == \"Synced\" && \$2 == \"Degraded\" && \$4 == r)) { bad = 1 } END { exit !bad }'" \
-    -- kubectl get application api -n argocd -o \
+    -- kubectl get application api -n argocd --request-timeout=10s -o \
     custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status,PHASE:.status.operationState.phase,REVISION:.status.sync.revision,OP-REV:.status.operationState.operation.sync.revision,RESULT-REV:.status.operationState.syncResult.revision
 ```
 
@@ -142,7 +145,7 @@ orders and challenges that issue it:
 ```sh
 beside -p below cert --watch --every 10s --timeout 15m \
     --until 'kubectl wait --for=condition=Ready certificate/api-tls -n prod --timeout=0' \
-    -- kubectl get certificate,certificaterequest,order,challenge -n prod
+    -- kubectl get certificate,certificaterequest,order,challenge -n prod --request-timeout=10s
 ```
 
 Done: exit 0. Failed: 124; `cmctl status certificate api-tls -n prod` or
@@ -205,15 +208,17 @@ is the only deployment.
 ### AWS EKS node group
 
 Converges later. `aws eks update-nodegroup-version` (or
-`update-nodegroup-config`) prints an update ID. Watch the update and the
-nodes:
+`update-nodegroup-config`) prints an update ID. Keep it, then watch the
+update and the nodes:
 
 ```sh
+update_id=$(aws eks update-nodegroup-version --cluster-name prod --nodegroup-name workers \
+    --query update.id --output text)
 beside -p below nodegroup --watch --every 30s --timeout 1h \
     --until "head -1 | grep -qx Successful" \
     --fail "head -1 | grep -Eqx 'Failed|Cancelled'" \
     -- sh -c 'aws eks describe-update --name prod --nodegroup-name workers --update-id "$1" --query update.status --output text &&
-        kubectl get nodes -L eks.amazonaws.com/nodegroup' sh "$update_id"
+        kubectl get nodes -L eks.amazonaws.com/nodegroup --request-timeout=10s' sh "$update_id"
 ```
 
 Done: exit 0. Failed: exit 1; `aws eks describe-update` shows `errors`.

@@ -119,6 +119,32 @@ cli --wait k >/dev/null 2>"$RP_TMP/k.err"
 grep -q 'the k command ended without reporting its status' "$RP_TMP/k.err" || rp_fail "killed: stderr is $(cat "$RP_TMP/k.err")"
 rp_wait "[ -z \"\$(jobs_left)\" ]" 10 || rp_fail "killed: left a job folder: $(jobs_left)"
 
+# Only the runner killed: the command goes on in its group, so the job is
+# still running (its label taken), and is lost only once the group is gone.
+cli --after 0 k2 -- sh -c 'sleep 4; echo never' >/dev/null 2>&1
+rp_wait "job_pgid k2" || rp_fail "runner killed: no pgid file"
+kill -0 "-$(job_pgid k2)" 2>/dev/null || rp_fail "runner killed: the runner leads no group"
+kill -KILL "$(job_pgid k2)"
+cli --wait k2 --timeout 2 >/dev/null 2>&1
+[ $? -eq 75 ] || rp_fail "runner killed: taken for lost while the command runs"
+cli --after 0 k2 -- true >/dev/null 2>&1 && rp_fail "runner killed: the label was free while the command runs"
+cli --wait k2 >/dev/null 2>"$RP_TMP/k2.err"
+[ $? -eq 1 ] || rp_fail "runner killed: final exit status"
+grep -q 'the k2 command ended without reporting its status' "$RP_TMP/k2.err" || rp_fail "runner killed: $(cat "$RP_TMP/k2.err")"
+rp_wait "[ -z \"\$(jobs_left)\" ]" 10 || rp_fail "runner killed: left a job folder: $(jobs_left)"
+
+# A failed pane after the job started: beside says so and waits for the
+# result, instead of exiting 1 while the command runs on.
+out=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_REPO/tests/stub_noshow.lua "$RP_REPO/bin/beside" \
+    --after 1 np -- sh -c 'sleep 2; echo shown; exit 3' 2>"$RP_TMP/np.err")
+[ $? -eq 3 ] || rp_fail "no pane: exit status; $(cat "$RP_TMP/np.err")"
+[ "$out" = shown ] || rp_fail "no pane: output is $out"
+grep -q 'np is running without a pane' "$RP_TMP/np.err" || rp_fail "no pane: stderr is $(cat "$RP_TMP/np.err")"
+rp_wait "[ -z \"\$(jobs_left)\" ]" 10 || rp_fail "no pane: left a job folder: $(jobs_left)"
+
+# Leading zeros are decimal.
+cli --after 08 z -- true || rp_fail "--after 08"
+
 # Without job control (dash, no tty) the runner shares its starter's group:
 # a running job must not be taken for a lost one.
 if command -v dash >/dev/null 2>&1; then
