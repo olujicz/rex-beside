@@ -6,6 +6,59 @@ local M, I = core.M, core.I
 local default_ratio = 45
 I.default_ratio = default_ratio
 
+-- What agents use on their own, as the skill's sections name them. All are
+-- on; setup{ agent = { NAME = false } } turns one off, and agents then use
+-- it only when the user asks for a pane.
+local agent_features = {
+    { "changes", "show your changes and diffs with --review" },
+    { "plans", "plans and reports you write in the Markdown pane" },
+    { "output", "dev servers, tests and logs in a pane to watch" },
+    { "slow_work", "a pane for work that takes a while (--after, --watch)" },
+    { "files", "open files for the user with --edit" },
+    { "agents", "check for other agents before editing; clean up worktrees" },
+}
+local known_features = {}
+for _, f in ipairs(agent_features) do
+    known_features[f[1]] = true
+end
+
+local function check_agent(v, warn)
+    if type(v) ~= "table" then
+        warn("agent must be a table of features; leaving all on")
+        return nil
+    end
+    local agent = {}
+    for name, on in pairs(v) do
+        if not known_features[name] then
+            warn("unknown agent feature " .. tostring(name))
+        elseif type(on) ~= "boolean" then
+            warn(("agent.%s must be true or false; leaving it on"):format(name))
+        else
+            agent[name] = on
+        end
+    end
+    return agent
+end
+
+-- The features turned off in config, in the order the skill lists them.
+function I.features_off(config)
+    local agent, off = config.agent or {}, {}
+    for _, f in ipairs(agent_features) do
+        if agent[f[1]] == false then off[#off + 1] = f[1] end
+    end
+    return off
+end
+
+-- What --features prints: NAME, on or off, and what it covers, one
+-- tab-separated line per feature.
+function I.features_report(config)
+    local agent, lines = config.agent or {}, {}
+    for i, f in ipairs(agent_features) do
+        lines[i] = table.concat({ f[1], agent[f[1]] == false and "off" or "on", f[2] }, "\t")
+    end
+    return table.concat(lines, "\n")
+end
+
 -- The configuration from setup's options. A bad or unknown option is
 -- reported through warn(message) and left at its default, so a typo never
 -- stops the rest of init.lua from loading.
@@ -37,6 +90,8 @@ function I.check_config(opts, warn)
                         .. " ignoring it"
                 )
             end
+        elseif k == "agent" then
+            config.agent = check_agent(v, warn)
         else
             warn("unknown option " .. tostring(k))
         end
@@ -65,6 +120,8 @@ function I.info(args)
         review = ok_review and (review.name .. " (" .. review.path .. ")")
             or ("error: " .. tostring(review)),
         state = I.state_path(),
+        features = I.features_report(config),
+        features_off = table.concat(I.features_off(config), ", "),
         warnings = table.concat(M.warnings or {}, "; "),
     }
 end

@@ -22,7 +22,7 @@ step() { # NAME CMD...: runs CMD and reports it
     fi
 }
 
-shell_files=$(grep -l '^#!/bin/sh' bin/* ./*.sh tests/*.sh .githooks/* demo/*.sh demo/project/*.sh lua/rex-beside/*.sh)
+shell_files=$(grep -l '^#!/bin/sh' bin/* ./*.sh tests/*.sh .githooks/* demo/*.sh demo/project/*.sh lua/rex-beside/*.sh hooks/*.sh)
 
 if [ -n "$fix" ]; then
     stylua lua tests types

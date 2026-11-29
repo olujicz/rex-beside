@@ -4,7 +4,8 @@
 --
 -- The stand-in only needs what unit.lua uses: encode is compared with
 -- itself (so it needs to be deterministic, not JSON), and decode only sees
--- small literals of strings and numbers.
+-- small literals of strings, numbers, arrays and objects, with no brackets
+-- or colons inside strings.
 local repo = assert(arg[1], "usage: unit_offline.lua REPO")
 
 local function encode(v)
@@ -24,7 +25,7 @@ local function encode(v)
 end
 
 local function decode(text)
-    local lua = text:gsub("^%s*%[", "{"):gsub("%]%s*$", "}")
+    local lua = text:gsub("%[", "{"):gsub("%]", "}"):gsub('"([^"]*)"%s*:', '["%1"]=')
     local chunk = assert(loadstring("return " .. lua))
     return chunk()
 end

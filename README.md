@@ -107,11 +107,35 @@ codex plugin add rex-beside@rex-beside
 
 Start a new session afterwards so the agent loads the skill.
 
+The Claude Code plugin also runs a hook at the start of each session. In a
+Rex pane it tells the agent to use beside on its own, without waiting to be
+asked, and lists the [agent features](#agent-features) you turned off.
+Outside Rex it prints nothing.
+
 If plugin marketplaces are blocked where you work, `install.sh --skills`
 links the skill into `~/.claude/skills` for Claude Code and
 `~/.agents/skills` for Codex, for each agent you have installed. Any other
 agent that reads Agent Skills can use
-`npx skills add olujicz/rex-beside --skill rex-beside`.
+`npx skills add olujicz/rex-beside --skill rex-beside`. A linked skill
+comes without the hook; to get it in Claude Code, add it to
+`~/.claude/settings.json`, with the path to your checkout:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/src/rex-beside/hooks/session-start.sh"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
 
 ## Usage
 
@@ -331,13 +355,14 @@ runs, then as `done` or `error` until you collect it with `beside --wait`.
 ```sh
 beside --close tests        # close the pane labelled tests
 beside --close              # close every pane rex-beside opened in this tab
+beside --features           # what agents use beside for on their own
 beside --doctor             # check the setup and show what it would use
 beside --version
 ```
 
 `--doctor` checks that you are in a Rex pane, that the module is loaded and
 matches the command's version, which Markdown viewer and editor it would use,
-and whether it finds the agent skill (in your skills folders or a plugin
+which [agent features](#agent-features) are off, and whether it finds the agent skill (in your skills folders or a plugin
 install).
 
 ### Other agents
@@ -394,6 +419,7 @@ require("rex-beside").setup{
   ratio = 45,              -- size of a new column or row, in percent (1-99)
   markdown_viewer = nil,   -- see below; nil picks one for you
   review_tool = nil,       -- "tuicr" or a table; see Review tools
+  agent = {},              -- features agents use on their own; see Agent features
 }
 ```
 
@@ -413,6 +439,8 @@ require("rex-beside").setup{
   markdown_viewer = { "glow", "-p", "-w", "100", "{file}" },
   -- Review with tuicr even if another review tool is added later.
   review_tool = "tuicr",
+  -- Agents run slow work in their own shell instead of a pane.
+  agent = { slow_work = false },
 }
 
 rex.bind("ctrl+cmd+r", "beside_run")      -- asks for a command, runs it beside you
@@ -521,6 +549,28 @@ comment needs only `body`. A non-zero exit, or output that isn't this
 object, means the comments couldn't be read: `beside` says so with the
 tool's stderr and exits 1. `beside --review --json` prints the same shape.
 
+## Agent features
+
+Agents use beside on their own, without you asking. Each thing they use it
+for is a feature you can turn off in `setup{}`:
+
+```lua
+agent = {
+  changes = true,    -- show their changes and diffs with --review
+  plans = true,      -- plans and reports they write in the Markdown pane
+  output = true,     -- dev servers, tests and logs in a pane to watch
+  slow_work = true,  -- a pane for work that takes a while (--after, --watch)
+  files = true,      -- open files for you with --edit
+  agents = true,     -- check for other agents before editing; clean up worktrees
+}
+```
+
+All are on unless you set one to `false`. An agent then does what it would
+without rex-beside, and uses that feature only when you ask for a pane.
+`beside` itself keeps every feature for you. `beside --features` lists them,
+and agents read that list (Claude Code's session-start hook hands it to
+them).
+
 ## Your themes and settings
 
 rex-beside sets no colors and no fonts of its own:
@@ -541,8 +591,10 @@ panes too, with nothing to change here.
 
 ## For agents
 
-The `rex-beside` skill tells an agent to check that it runs inside Rex
-and to use one label per purpose (`devserver`, `tests`, `logs`). It
+The `rex-beside` skill tells an agent to check that it runs inside Rex,
+to show what you should look at (a diff, a plan, a report, a file) beside
+you instead of in chat, to leave out the [features](#agent-features) you
+turned off, and to use one label per purpose (`devserver`, `tests`, `logs`). It
 teaches it to arrange the tab for the work: documents and the editor in the
 column on the right, logs, servers and test runs in the row below. It leaves
 your viewer choice alone and doesn't open panes for output only the agent

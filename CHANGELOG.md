@@ -76,4 +76,13 @@ First release.
   The skill tells agents to open a progress pane for slow work
   (infrastructure changes, builds, long tests, migrations, CI), wait for the
   real end state, and report how it ended; `slow-work.md` holds recipes for
-  common tools and in-house ones.
+  common tools and in-house ones. It also tells them to show diffs, plans,
+  reports and files beside you instead of pasting them into chat, and
+  `beside --review` opens your changes when you ask to see them.
+- The Claude Code plugin has a session-start hook: in a Rex pane, it tells
+  the agent to use beside on its own and which features are off, so you
+  don't have to remind it.
+- `setup{ agent = { ... } }` turns off features agents use on their own
+  (`changes`, `plans`, `output`, `slow_work`, `files`, `agents`); an agent
+  then uses one only when you ask for a pane. `beside --features` lists
+  them and `--doctor` names the ones that are off.

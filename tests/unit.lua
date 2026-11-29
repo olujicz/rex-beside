@@ -84,6 +84,41 @@ eq({ c.markdown_viewer == nil, #w }, { true, 1 }, "viewer must be a list")
 c, w = config_of("x")
 eq(w, { "setup takes a table of options" }, "not a table")
 
+-- agent: features agents use on their own, all on unless turned off.
+c, w = config_of({ agent = { slow_work = false, plans = true } })
+eq({ c.agent, w }, { { slow_work = false, plans = true }, {} }, "agent features")
+c, w = config_of({ agent = { slow = false, plans = "no" } })
+table.sort(w)
+eq(
+    { c.agent, w },
+    { {}, { "agent.plans must be true or false; leaving it on", "unknown agent feature slow" } },
+    "bad agent features warn"
+)
+c, w = config_of({ agent = 1 })
+eq(
+    { c.agent, w },
+    { nil, { "agent must be a table of features; leaving all on" } },
+    "agent not a table"
+)
+eq(
+    I.features_report({ agent = { slow_work = false } }),
+    table.concat({
+        "changes\ton\tshow your changes and diffs with --review",
+        "plans\ton\tplans and reports you write in the Markdown pane",
+        "output\ton\tdev servers, tests and logs in a pane to watch",
+        "slow_work\toff\ta pane for work that takes a while (--after, --watch)",
+        "files\ton\topen files for the user with --edit",
+        "agents\ton\tcheck for other agents before editing; clean up worktrees",
+    }, "\n"),
+    "features report"
+)
+eq(
+    I.features_off({ agent = { slow_work = false, files = false } }),
+    { "slow_work", "files" },
+    "features off"
+)
+eq(I.features_off({}), {}, "no features off")
+
 -- pick_items: name, folder, and the picker's limit.
 eq(I.pick_items("/r", { "README.md", "docs/a/b.md" }), {
     { icon = "document", id = "/r/README.md", title = "README.md" },
@@ -549,18 +584,23 @@ local function fake_run(list, comments)
     end
 end
 local snap_record = { scope = "worktree", head = "7881787aaaa" }
+-- Literal JSON, as tuicr prints it (the offline stand-in for rex.json
+-- encodes something that isn't JSON).
+local rows_json = '[{"slug":"spike@master/staged-and-unstaged/7881787"},'
+    .. '{"slug":"spike@master/commits/2504a65..2504a65"},'
+    .. '{"slug":"spike@master/staged-and-unstaged/1111111"}]'
 eq(
-    tuicr_tool:snapshot("/r", fake_run(rex.json.encode(rows), '[{"id":"a"}]'), snap_record),
+    tuicr_tool:snapshot("/r", fake_run(rows_json, '[{"id":"a"}]'), snap_record),
     { ["spike@master/staged-and-unstaged/7881787"] = { a = true } },
     "snapshot reads the reusable session"
 )
 eq(
-    { tuicr_tool:snapshot("/r", fake_run(rex.json.encode(rows), '"nope"'), snap_record) },
+    { tuicr_tool:snapshot("/r", fake_run(rows_json, '"nope"'), snap_record) },
     { nil, "tuicr review comments printed no JSON" },
     "snapshot with comments that aren't a list"
 )
 eq(
-    { tuicr_tool:snapshot("/r", fake_run(rex.json.encode(rows), "[3]"), snap_record) },
+    { tuicr_tool:snapshot("/r", fake_run(rows_json, "[3]"), snap_record) },
     { nil, "tuicr printed a comment that isn't a JSON object" },
     "snapshot with a comment that isn't an object"
 )

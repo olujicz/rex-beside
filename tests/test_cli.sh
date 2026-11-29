@@ -139,6 +139,22 @@ printf '%s' "$warn" | grep -q "ratio must be" || rp_fail "--doctor lacks the rat
 out=$(env -u REX_BLOCK "$RP_REPO/bin/beside" --doctor) && rp_fail "--doctor outside Rex passed"
 printf '%s' "$out" | grep -q "^FAIL  not in a Rex pane" || rp_fail "--doctor outside Rex: $out"
 
+# --features lists what agents use on their own; setup's agent turns some
+# off, --doctor names those, and the session-start hook passes the list on.
+out=$(cli --features) || rp_fail "--features failed: $out"
+[ "$(printf '%s\n' "$out" | grep -c ' on ')" = 6 ] || rp_fail "--features by default: $out"
+cli --doctor | grep -q "^ok    agent features: all on" || rp_fail "--doctor features line"
+off=$(rp_harness_with features "{ agent = { slow_work = false, agents = false } }")
+fcli() { REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$off "$RP_REPO/bin/beside" "$@"; }
+out=$(fcli --features) || rp_fail "--features with some off failed: $out"
+printf '%s\n' "$out" | grep -q '^slow_work  off  ' || rp_fail "--features slow_work: $out"
+printf '%s\n' "$out" | grep -q '^changes    on   ' || rp_fail "--features changes: $out"
+fcli --doctor | grep -q "^ok    agent features off: slow_work, agents" || rp_fail "--doctor features off"
+fcli --features x 2>/dev/null; [ $? -eq 2 ] || rp_fail "--features took an argument"
+env -u REX_BLOCK "$RP_REPO/bin/beside" --features 2>/dev/null && rp_fail "--features outside Rex passed"
+out=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$off PATH="$RP_REPO/bin:$PATH" "$RP_REPO/hooks/session-start.sh")
+printf '%s\n' "$out" | grep -q '^slow_work  off  ' || rp_fail "hook lacks the features: $out"
+
 # --edit: needs a target, takes no pane options, opens the file in
 # $VISUAL beside us; a second --edit refuses while that editor is open.
 # --doctor says which editor it would use.
