@@ -99,25 +99,38 @@ fmt_secs() {
     fi
 }
 
+# detach CMD...: runs CMD in the background in its own process group, stdin
+# from /dev/null and no output. CMD is then the group leader, so its PID is
+# its group ID. setsid -f (util-linux, as on Linux) gives CMD a new session
+# and, unlike & in a shell without job control, leaves SIGINT working; macOS's
+# sh has no setsid but job control (set -m) does the same. dash, without a
+# terminal, has neither.
+detach() {
+    if command -v setsid >/dev/null 2>&1 && setsid -f true 2>/dev/null; then
+        setsid -f "$@" </dev/null >/dev/null 2>&1
+    else
+        (
+            set -m
+            "$@" </dev/null >/dev/null 2>&1 &
+        )
+    fi
+}
+
 # start_job DIR KIND LABEL -- ARGS...: starts the runner detached and returns
 # at once. For KIND run, ARGS is the command; for watch it is
-# EVERY TIMEOUT UNTIL FAIL -- CMD.... set -m gives the runner its own process
-# group, so closing a pane or killing this script doesn't reach it, and
-# Ctrl+C can be sent to the group alone.
+# EVERY TIMEOUT UNTIL FAIL -- CMD.... Detaching means closing a pane or
+# killing this script doesn't reach the runner, and Ctrl+C can be sent to
+# its group alone.
 start_job() {
     sj_dir=$1 sj_kind=$2 sj_label=$3
     shift 4
     printf '%s\n' "$sj_kind" >"$sj_dir/kind"
     printf '%s\n' "$sj_label" >"$sj_dir/label"
-    (
-        set -m
-        # Each is its own background job, so the runner's PID is its group ID.
-        if [ "$sj_kind" = run ]; then
-            sh "$0" --_job run "$sj_dir" -- "$@" </dev/null >/dev/null 2>&1 &
-        else
-            sh "$0" --_job watch "$sj_dir" "$sj_label" "$@" </dev/null >/dev/null 2>&1 &
-        fi
-    )
+    if [ "$sj_kind" = run ]; then
+        detach sh "$0" --_job run "$sj_dir" -- "$@"
+    else
+        detach sh "$0" --_job watch "$sj_dir" "$sj_label" "$@"
+    fi
 }
 
 # job_cleanup: removes job folders whose status is over a day old.
@@ -161,17 +174,23 @@ job_watch() { # job_watch DIR LABEL EVERY TIMEOUT UNTIL FAIL -- CMD...
     dir=$1 label=$2 every=$3 timeout=$4 until_cmd=$5 fail_cmd=$6
     shift 7
     echo $$ >"$dir/pgid"
-    stopped='' rc=0 round=0 start=$(now)
+    stopped='' rc=0 round=0 head='' start=$(now)
     trap 'stopped=1' INT
     trap '' HUP
     : >"$dir/round.tmp"
+    # end DIR STATUS CLOSING: the last view and the status; never returns.
+    end() {
+        job_view "$dir" "$head" "beside: $3"
+        job_finish "$dir" "$2"
+        exit "$2"
+    }
+    # A Ctrl+C is acted on at once, wherever the loop is.
+    stop_check() {
+        [ -z "$stopped" ] || end "$dir" 130 "stopped after $(fmt_secs $(($(now) - start)))"
+    }
     while :; do
         elapsed=$(($(now) - start))
-        if [ "$elapsed" -ge "$timeout" ]; then
-            job_view "$dir" "$head" "beside: timed out after $(fmt_secs "$elapsed")"
-            job_finish "$dir" 124
-            exit 0
-        fi
+        [ "$elapsed" -lt "$timeout" ] || end "$dir" 124 "timed out after $(fmt_secs "$elapsed")"
         round=$((round + 1))
         "$@" </dev/null >"$dir/round.tmp" 2>&1
         rc=$?
@@ -179,36 +198,28 @@ job_watch() { # job_watch DIR LABEL EVERY TIMEOUT UNTIL FAIL -- CMD...
         left=$((timeout - elapsed))
         [ "$left" -ge 0 ] || left=0
         head="$label · round $round · $(fmt_secs "$elapsed") elapsed · $(fmt_secs "$left") left"
-        if [ -n "$stopped" ]; then
-            job_view "$dir" "$head" "beside: stopped after $(fmt_secs "$elapsed")"
-            job_finish "$dir" 130
-            exit 0
-        fi
+        stop_check
         if [ -n "$fail_cmd" ] && sh -c "$fail_cmd" <"$dir/round.tmp" >/dev/null 2>&1; then
-            job_view "$dir" "$head" "beside: failed after $(fmt_secs "$elapsed"): the --fail check matched"
-            job_finish "$dir" 1
-            exit 0
+            end "$dir" 1 "failed after $(fmt_secs "$elapsed"): the --fail check matched"
         fi
+        stop_check
         if [ -n "$until_cmd" ]; then
             sh -c "$until_cmd" <"$dir/round.tmp" >/dev/null 2>&1 && ok=1 || ok=''
         else
             [ "$rc" -eq 0 ] && ok=1 || ok=''
         fi
-        if [ -n "$ok" ]; then
-            job_view "$dir" "$head" "beside: converged after $(fmt_secs "$elapsed") ($round rounds)"
-            job_finish "$dir" 0
-            exit 0
-        fi
+        stop_check
+        [ -z "$ok" ] || end "$dir" 0 "converged after $(fmt_secs "$elapsed") ($round rounds)"
         job_view "$dir" "$head"
         nap=$every
         [ "$nap" -le "$left" ] || nap=$left
-        sleep "$nap"
-        if [ -n "$stopped" ]; then
-            elapsed=$(($(now) - start))
-            job_view "$dir" "$head" "beside: stopped after $(fmt_secs "$elapsed")"
-            job_finish "$dir" 130
-            exit 0
-        fi
+        # wait, not sleep, so a signal ends the nap at once; the sleep
+        # ignores INT in the background, so it is killed.
+        sleep "$nap" &
+        nap_pid=$!
+        wait "$nap_pid"
+        kill "$nap_pid" 2>/dev/null
+        stop_check
     done
 }
 
