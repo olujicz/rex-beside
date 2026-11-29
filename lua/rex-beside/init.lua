@@ -12,6 +12,7 @@ for _, part in ipairs({
     "palette",
     "config",
     "editor",
+    "agents",
 }) do
     require("rex-beside." .. part)
 end
@@ -108,6 +109,16 @@ local actions = {
         run = function(actx, args)
             if I.interactive(actx) then return I.panes_menu(actx) end
             return { report = I.status(actx, args.label) }
+        end,
+    },
+    {
+        name = "beside_agents",
+        title = "Other Agents",
+        description = "Lists the other coding agents in Rex, where they work, and whether they share your git checkout.",
+        keywords = "agents parallel worktree",
+        args = { cwd = "string?" },
+        run = function(actx, args)
+            return { report = I.agents(actx, args.cwd or I.caller_cwd(actx)) }
         end,
     },
     {
