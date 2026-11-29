@@ -61,6 +61,48 @@ inst_skills --uninstall >/dev/null
 inst_skills >/dev/null || rp_fail "skills reinstall failed"
 env -u CLAUDE_CONFIG_DIR HOME="$RP_TMP/home" sh "$RP_REPO/install.sh" --bin-only --prefix "$RP_TMP/bin" --uninstall >/dev/null
 [ -L "$RP_TMP/home/.claude/skills/rex-beside" ] && rp_fail "plain uninstall left the skill link"
+
+# --skills adds Claude Code's session-start hook to settings.json once,
+# keeps everything else there, and --uninstall takes out only that hook.
+settings=$RP_TMP/home/.claude/settings.json
+hook=$RP_REPO/hooks/session-start.sh
+ours() { jq --arg h "$hook" '[.hooks.SessionStart[]?.hooks[]? | select((.command | ltrimstr("\"") | rtrimstr("\"")) == $h)] | length' "$settings"; }
+rm -f "$settings"
+out=$(inst_skills) || rp_fail "skills install without settings.json failed: $out"
+[ "$(ours)" = 1 ] || rp_fail "no hook in a new settings.json: $(cat "$settings")"
+printf '%s' "$out" | grep -qF "added the session-start hook to $settings" || rp_fail "no hook message: $out"
+inst_skills >/dev/null || rp_fail "second skills install failed"
+[ "$(ours)" = 1 ] || rp_fail "hook added twice"
+inst_skills --uninstall >/dev/null || rp_fail "uninstall with the hook failed"
+[ "$(ours)" = 0 ] || rp_fail "uninstall left the hook"
+# Other settings and hooks stay, and a hook added by hand with a bare path
+# counts as this one.
+cat >"$settings" <<EOF
+{"model":"x","hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"other"}]},{"hooks":[{"type":"command","command":"$hook"}]}],"Stop":[{"hooks":[{"type":"command","command":"s"}]}]}}
+EOF
+keep=$(jq -S '.model, .hooks.Stop, .hooks.SessionStart[0]' "$settings")
+inst_skills >/dev/null || rp_fail "skills install over existing settings failed"
+[ "$(ours)" = 1 ] || rp_fail "hook added beside one added by hand"
+[ "$(jq -S '.model, .hooks.Stop, .hooks.SessionStart[0]' "$settings")" = "$keep" ] || rp_fail "install changed other settings"
+inst_skills --uninstall >/dev/null
+[ "$(ours)" = 0 ] || rp_fail "uninstall left the hand-added hook"
+[ "$(jq -S '.model, .hooks.Stop, .hooks.SessionStart[0]' "$settings")" = "$keep" ] || rp_fail "uninstall changed other settings"
+[ "$(jq '.hooks.SessionStart | length' "$settings")" = 1 ] || rp_fail "uninstall left an empty hook group"
+# A settings.json that is a link (dotfiles) stays a link.
+mv "$settings" "$RP_TMP/real-settings.json" && ln -s "$RP_TMP/real-settings.json" "$settings"
+inst_skills >/dev/null || rp_fail "skills install through a settings link failed"
+[ -L "$settings" ] || rp_fail "settings.json link replaced by a file"
+[ "$(ours)" = 1 ] || rp_fail "no hook through the settings link"
+inst_skills --uninstall >/dev/null
+rm "$settings"
+# Settings that aren't JSON are left alone, and the install says so.
+printf '{ broken\n' >"$settings"
+err=$(inst_skills 2>&1) && rp_fail "install over broken settings.json succeeded"
+printf '%s' "$err" | grep -qF "$settings isn't valid JSON" || rp_fail "broken settings message: $err"
+[ "$(cat "$settings")" = "{ broken" ] || rp_fail "broken settings.json changed"
+inst_skills --uninstall >/dev/null 2>&1
+rm -f "$settings"
+
 # Someone else's skill with the same name is never replaced.
 mkdir -p "$RP_TMP/home/.claude/skills/rex-beside"
 err=$(inst_skills 2>&1) && rp_fail "replaced a foreign skill"
