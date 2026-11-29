@@ -7,6 +7,6 @@ rex.action({
         local f = assert(io.open(assert(os.getenv("STUB_OUT")), "w"))
         f:write(rex.json.encode(args))
         f:close()
-        return { block_id = "block:stub" }
+        return { block_id = "block:stub", version = os.getenv("BESIDE_VERSION") }
     end,
 })

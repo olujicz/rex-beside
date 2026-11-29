@@ -12,7 +12,6 @@ out() { env -u REX_BLOCK "$RP_REPO/bin/beside" "$@"; }
 [ "$(out x -- echo hi)" = hi ] || rp_fail "command did not run here"
 out -w x -- sh -c 'exit 4'
 [ $? -eq 4 ] || rp_fail "-w lost the exit status"
-out -w --timeout 08m x -- true || rp_fail "-w --timeout 08m"
 
 # Everything else needs Rex.
 needs_rex() { # needs_rex ARGS...: beside ARGS fails with the one message
@@ -21,6 +20,7 @@ needs_rex() { # needs_rex ARGS...: beside ARGS fails with the one message
     [ "$err" = "beside: not in a Rex pane" ] || rp_fail "beside $* outside Rex said: $err"
 }
 needs_rex --wait x
+needs_rex -w --timeout 08m x -- true
 needs_rex w --watch --every 1 -- true
 needs_rex notes.md
 needs_rex --edit a.txt:3
@@ -40,5 +40,7 @@ for bad in '--every 0' '--timeout 0' '--every 0s'; do
 done
 out --timeout 5 x -- true >/dev/null 2>&1
 [ $? -eq 2 ] || rp_fail "--timeout without -w was accepted"
+out --force notes.md >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--force with Markdown was accepted"
 out --version | grep -q '^rex-beside ' || rp_fail "--version outside Rex"
 exit 0

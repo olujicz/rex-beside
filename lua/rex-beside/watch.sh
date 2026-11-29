@@ -24,13 +24,29 @@ fmt_secs() {
     fi
 }
 
-# stop PID: ends a command run in the background and the processes it
-# started. They ignore Ctrl+C (sh runs background commands that way).
+# tree PID: PID and every process under it, parents first.
+tree() {
+    echo "$1"
+    for t_kid in $(pgrep -P "$1" 2>/dev/null); do
+        tree "$t_kid"
+    done
+}
+
+# stop PID: ends a command run in the background and every process it
+# started (they ignore Ctrl+C, as sh runs background commands that way):
+# TERM, then KILL for what is left after a second, so one that ignores
+# TERM can't hold the watch past its deadline.
 stop() {
-    kids=$(pgrep -P "$1" 2>/dev/null)
-    kill "$1" 2>/dev/null
+    s_pids=$(tree "$1")
     # shellcheck disable=SC2086 # a list of PIDs
-    [ -z "$kids" ] || kill $kids 2>/dev/null
+    kill $s_pids 2>/dev/null
+    s_i=0
+    while [ $s_i -lt 5 ] && kill -0 "$1" 2>/dev/null; do
+        sleep 0.2
+        s_i=$((s_i + 1))
+    done
+    # shellcheck disable=SC2086 # a list of PIDs
+    kill -KILL $s_pids 2>/dev/null
 }
 
 # run_until_deadline IN CMD...: runs CMD with stdin IN and its output in

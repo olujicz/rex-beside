@@ -50,6 +50,13 @@ cli -p left x -- true 2>/dev/null; [ $? -eq 2 ] || rp_fail "-p left accepted"
 cli -p 2>/dev/null; [ $? -eq 2 ] || rp_fail "-p without a value accepted"
 cli --status -p right 2>/dev/null; [ $? -eq 2 ] || rp_fail "--status took -p"
 
+# The command finds programs on the caller's PATH.
+mkdir -p "$RP_TMP/pbin"
+printf '#!/bin/sh\necho from-caller-path\n' >"$RP_TMP/pbin/beside-t-prog"
+chmod +x "$RP_TMP/pbin/beside-t-prog"
+out=$(PATH="$RP_TMP/pbin:$PATH" cli -w pathtest -- beside-t-prog 2>/dev/null) || rp_fail "caller's PATH: exit status"
+[ "$out" = from-caller-path ] || rp_fail "caller's PATH: $out"
+
 # -w waits, prints what the pane shows and exits with the command's status.
 out=$(TMPDIR=$RP_TMP cli -w waited -- sh -c 'echo first; sleep 1; echo "last line"; exit 3')
 status=$?
@@ -118,7 +125,7 @@ cli --close one || rp_fail "--close one failed"
 [ "$(rp_count_label one)" = 0 ] && [ "$(rp_count_label two)" = 1 ] || rp_fail "--close one hit the wrong pane"
 err=$(cli --close one 2>&1) && rp_fail "--close of a closed pane succeeded"
 printf '%s' "$err" | grep -q "no pane labelled one" || rp_fail "--close message: $err"
-cli --close || rp_fail "--close all failed"
+cli --close --force || rp_fail "--close all failed"
 [ "$(rp_count_label two)" = 0 ] || rp_fail "--close left two"
 cli --close -k 2>/dev/null; [ $? -eq 2 ] || rp_fail "--close took pane options"
 

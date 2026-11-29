@@ -92,7 +92,7 @@ if command -v python3 >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
         sleep 0.1
     done
     say "Output goes in a row below you. Running it again with the label devserver"
-    say "would replace this pane."
+    say "and --force would restart it in this pane."
     tick "Start the dev server"
 else
     say "Skipped: needs python3 and curl."

@@ -62,7 +62,8 @@ through `require("rex-beside")._internal`.
    returns the block ID, which the client prints.
 
 `setup` stamps every action's result with the module's version. When it
-isn't the version of `bin/beside`, the client stops with a message to run
+isn't the version of `bin/beside`, or is missing (a module from before the
+stamp), the client stops with a message to run
 `rex config reload`: Rex is running an older or newer module than the
 command.
 
@@ -161,22 +162,31 @@ in the other stack if that one has room, and the action returns a note that
 ## Waiting and watching
 
 Everything runs in a pane; nothing is detached. A command's pane is its
-only record, so closing the pane stops the command.
+only record, so closing the pane stops the command. To keep that from
+happening by accident, `open_beside` refuses to replace a pane whose
+command still runs (`run.sh` reports `working`) unless `force`, and a bare
+`beside_close` leaves such panes open unless `force`. Closing by label
+always closes. Viewers, editors and reviews aren't commands and aren't
+guarded this way.
 
 - **`-w`** runs `rex wait` on the pane, which returns the command's exit
   status (`run.sh` exits with it), then captures the pane's text until two
   captures agree. `rex wait` also exits 1 when the pane closes first, so
-  `bin/beside` checks the pane still exists.
-- **`-w --timeout DUR`** runs `rex wait --for DUR` first. That exits 1 on a
-  timeout too, so `bin/beside` asks `beside_status` for the pane's state:
-  while it is `working` (or `running`, before `run.sh` has reported), it
-  exits 75. Otherwise it goes on as `-w`.
+  `bin/beside` checks the pane still exists. A pane gone after any other
+  status closed itself after its command ended (one not kept), and that
+  status is the result.
+- **`-w --timeout DUR`** runs `rex wait --for DUR` first (with `0`, it only
+  looks). That exits 1 on a timeout too, so `bin/beside` asks
+  `beside_status` for the pane's state. Only an ended state (`done`,
+  `error`, `idle`, `exited`) goes on as `-w`; any other, including one not
+  reported yet, exits 75.
 - **`--wait LABEL`** finds the pane's block ID with `beside_status` and does
   the same. It reads the pane, so the pane must still be open.
 - **`--watch`** is `beside_run` with `watch=1`: Lua runs `watch.sh` under
   `run.sh` and keeps the pane. `watch.sh` runs the status command each
   round in the background and polls it, so it can cut off a round that
-  runs past `--timeout`; it redraws the pane with a header, the round's
+  runs past `--timeout`: TERM to the round and every process under it,
+  then KILL after a second for what is left. It redraws the pane with a header, the round's
   output and, at the end, a closing line. `-w` then waits as above.
 
 | Status | Meaning                                               |
@@ -186,8 +196,10 @@ only record, so closing the pane stops the command.
 | 130    | A watch was stopped with Ctrl+C.                      |
 | 1      | A watch's `--fail` check matched.                     |
 
-Any other status is the command's own. A pane gets Rex's environment, not
-the caller's: Rex can't pass one to a new terminal.
+Any other status is the command's own. Rex can't pass an environment to a
+new terminal, so a command pane gets Rex's: `bin/beside` sends the caller's
+`PATH` as `search_path`, and the pane runs `/usr/bin/env PATH=... run.sh`,
+so the command at least finds programs where the caller does.
 
 ## Editors
 

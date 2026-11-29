@@ -8,8 +8,10 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 First release.
 
 - `beside LABEL -- CMD` runs a command in a pane beside the caller without
-  taking focus. Running it again with the same label replaces that pane.
-  It only replaces panes it opened, never one you labelled yourself.
+  taking focus. Running it again with the same label replaces that pane
+  once its command has ended; `--force` stops a running one first. It only
+  replaces panes it opened, never one you labelled yourself. The command
+  runs with your `PATH`.
 - `beside --review` opens your review tool (tuicr) on the repository's
   uncommitted changes, or `--commits REVSET`, beside you. With `-w` it waits
   until you close the review and prints your comments: a summary line, then
@@ -57,7 +59,8 @@ First release.
   and a closing line; `--wait LABEL` collects it later.
 - `-w` waits for the command, prints what the pane shows and exits with the
   command's status.
-- `beside --close [LABEL]`, `--doctor` and `--version`.
+- `beside --close [LABEL]` (a bare one leaves running commands open unless
+  `--force`), `--doctor` and `--version`.
 - When Rex runs a rex-beside module of another version than the command
   (an update without `rex config reload`), `beside` stops with one line
   saying so.
