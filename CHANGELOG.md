@@ -72,7 +72,8 @@ First release.
 - `setup{}` warns about unknown or invalid options and uses the defaults.
 - `demo/run.sh`, a guided tour of the features on a sample project.
 - The `rex-beside` agent skill, a Claude Code and a Codex plugin, and
-  `install.sh --skills` for installing it without a marketplace.
+  `install.sh --skills` for installing it without a marketplace, which also
+  adds the session-start hook to Claude Code's `settings.json`.
   The skill tells agents to open a progress pane for slow work
   (infrastructure changes, builds, long tests, migrations, CI), wait for the
   real end state, and report how it ended; `slow-work.md` holds recipes for

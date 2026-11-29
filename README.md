@@ -87,7 +87,7 @@ require("rex-beside").setup{}
 
 `install.sh --uninstall` removes the links. `--prefix DIR` and
 `--config-dir DIR` change where they go. `--skills` also links the agent
-skill (see below).
+skill and adds its hook (see below).
 
 ### The agent skill
 
@@ -116,9 +116,13 @@ If plugin marketplaces are blocked where you work, `install.sh --skills`
 links the skill into `~/.claude/skills` for Claude Code and
 `~/.agents/skills` for Codex, for each agent you have installed. Any other
 agent that reads Agent Skills can use
-`npx skills add olujicz/rex-beside --skill rex-beside`. A linked skill
-comes without the hook; to get it in Claude Code, add it to
-`~/.claude/settings.json`, with the path to your checkout:
+`npx skills add olujicz/rex-beside --skill rex-beside`.
+
+`install.sh --skills` also adds the session-start hook to
+`~/.claude/settings.json`, once, and `--uninstall` takes it out again; it
+leaves the rest of the file as it is. That needs `jq`. Without it, or when
+`settings.json` isn't valid JSON, the installer says so and you add the
+hook yourself, with the path to your checkout:
 
 ```json
 {
