@@ -84,6 +84,41 @@ eq({ c.markdown_viewer == nil, #w }, { true, 1 }, "viewer must be a list")
 c, w = config_of("x")
 eq(w, { "setup takes a table of options" }, "not a table")
 
+-- agent: features agents use on their own, all on unless turned off.
+c, w = config_of({ agent = { slow_work = false, plans = true } })
+eq({ c.agent, w }, { { slow_work = false, plans = true }, {} }, "agent features")
+c, w = config_of({ agent = { slow = false, plans = "no" } })
+table.sort(w)
+eq(
+    { c.agent, w },
+    { {}, { "agent.plans must be true or false; leaving it on", "unknown agent feature slow" } },
+    "bad agent features warn"
+)
+c, w = config_of({ agent = 1 })
+eq(
+    { c.agent, w },
+    { nil, { "agent must be a table of features; leaving all on" } },
+    "agent not a table"
+)
+eq(
+    I.features_report({ agent = { slow_work = false } }),
+    table.concat({
+        "changes\ton\tshow your changes and diffs with --review",
+        "plans\ton\tplans and reports you write in the Markdown pane",
+        "output\ton\tdev servers, tests and logs in a pane to watch",
+        "slow_work\toff\ta pane for work that takes a while (--after, --watch)",
+        "files\ton\topen files for the user with --edit",
+        "agents\ton\tcheck for other agents before editing; clean up worktrees",
+    }, "\n"),
+    "features report"
+)
+eq(
+    I.features_off({ agent = { slow_work = false, files = false } }),
+    { "slow_work", "files" },
+    "features off"
+)
+eq(I.features_off({}), {}, "no features off")
+
 -- pick_items: name, folder, and the picker's limit.
 eq(I.pick_items("/r", { "README.md", "docs/a/b.md" }), {
     { icon = "document", id = "/r/README.md", title = "README.md" },

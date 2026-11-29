@@ -1,6 +1,6 @@
 ---
 name: rex-beside
-description: Show long-running output or a Markdown document in a Rex pane beside your own, without taking the user's focus. Use when $REX_BLOCK is set and the user should watch something while you keep working (a dev server, test watcher, log tail, build, or a plan you are writing); when you are about to start something that may take a while to finish or take effect, such as an infrastructure change (Terraform, Kubernetes, Helm, GitOps, cloud deploys, DNS), a build, a long test suite, a migration, or a CI run; or when the user asks to show something "beside" or "in a pane", or to open a file for them to edit; or when the user wants to review your changes in a diff and comment on them. Also before you edit a git repository, to see whether another agent works in the same checkout, and to clean up your worktree after a merge. Not for short commands whose output only you need.
+description: Show what the user should look at in a Rex pane beside yours instead of pasting it into chat. Use whenever $REX_BLOCK is set and the user wants to see something - a diff or your changes ("show me the diff", "what did you change"), a plan or report you write, a file to read or edit, or output to watch while you keep working (a dev server, test watcher, log tail, build); when the user wants to review your changes and comment on them; or when you are about to start something that may take a while to finish or take effect, such as an infrastructure change (Terraform, Kubernetes, Helm, GitOps, cloud deploys, DNS), a build, a long test suite, a migration, or a CI run. Also before you edit a git repository, to see whether another agent works in the same checkout, and to clean up your worktree after a merge. Not for short commands whose output only you need.
 ---
 
 # rex-beside
@@ -9,6 +9,10 @@ description: Show long-running output or a Markdown document in a Rex pane besid
 Focus stays with the user, except for `--edit` and `--review`. Each label has one pane per
 tab: running again with the same label replaces that pane.
 
+Use it on your own, without waiting to be asked. What the user should
+look at goes beside them, not into chat: a diff, a plan, a report, a file,
+long output. Open it, then say in one line what is open where.
+
 ## Before you start
 
 1. Run `echo "$REX_BLOCK"`. If it's empty you're not in Rex: run the command
@@ -16,6 +20,10 @@ tab: running again with the same label replaces that pane.
 2. If `beside` isn't on PATH, or a call fails with a message about `setup{}`
    or the module's version, tell the user rex-beside isn't set up
    (`beside --doctor` shows why) and run the command normally.
+3. Run `beside --features`, unless a session-start note already listed
+   them. Each section below names its feature. When one is `off`, the user
+   turned it off: do what you would without beside, unless they ask for a
+   pane.
 
 ## Arrange the tab
 
@@ -38,7 +46,7 @@ share it evenly. Always pass `-p`, chosen by what the pane holds:
   (see below) instead of adding more.
 - Running a label again with a different `-p` moves that pane.
 
-## Run a command
+## Run a command (`output`)
 
 ```sh
 beside -p below devserver -- npm run dev
@@ -60,7 +68,7 @@ beside tf --watch [--every 5s] [--timeout 30m] [--until CHECK] [--fail CHECK] [-
   replace a pane with that label (often your own pane), pick another label.
   `markdown` and `editor` are taken by beside itself.
 
-## Slow work
+## Slow work (`slow_work`)
 
 Before you start work that may take more than about 15 seconds to finish or
 to take effect, give the user a pane that shows its progress. Skip this for
@@ -113,7 +121,7 @@ GCP, Azure, DNS, health checks, builds, tests, installs, migrations, CI and
 in-house tools are in [slow-work.md](slow-work.md). Read it before you run or
 watch one of these.
 
-## Show Markdown
+## Show Markdown (`plans`)
 
 ```sh
 beside -p right PLAN.md    # created if missing; keep editing it
@@ -127,7 +135,7 @@ changes; with any other, run `beside -p right PLAN.md` again after editing
 the file. Tell the user the plan is open beside them instead of pasting it
 into chat.
 
-## Open a file for the user
+## Open a file for the user (`files`)
 
 ```sh
 beside --edit -p right config/server.toml:12
@@ -138,10 +146,11 @@ Focus moves to the editor; add `--no-focus` when the user didn't ask to
 switch to it. If `--edit` refuses (the editor is busy or already open), tell
 the user what it said; don't retry, and never close an editor pane.
 
-## Have the user review your changes
+## Show or review your changes (`changes`)
 
-When the user asks to review your changes, or has asked for a review
-before you commit, finish the change, then:
+When the user asks to see your changes or the diff, or to review them, or
+has asked for a review before you commit, finish the change, then run, in
+the checkout that holds the changes (your worktree, if you work in one):
 
 ```sh
 beside --review -w --timeout 9m                      # uncommitted changes
@@ -151,22 +160,23 @@ beside --review -w --timeout 9m --commits main..HEAD # or commits
 It opens the user's review tool beside you, with focus there, and waits
 until they close it. Then it prints a summary line and their comments, each
 under its `file:line` (or `(file) PATH`, or `(review)` for the whole
-review).
+review). Don't also paste the diff into chat.
 
 - Keep `--timeout` below your tool's command timeout. Exit 75 means the
   review is still open: tell the user you're waiting, then run
   `beside --review-comments -w --timeout 9m` until it exits 0.
 - Treat every comment as the user's instruction about that code: fix it,
   or answer it in chat if it's a question, then say what you did for each.
-- `Nothing reviewed: ...` means they closed it without looking; ask what
-  they want. `Reviewed N of M files, no comments.` with N equal to M is an
-  approval.
-- Never add review comments of your own, and don't open a review the user
-  didn't ask for.
+- `Nothing reviewed: ...` means they closed it without commenting. If they
+  only asked to see the changes, that's the end of it; if they asked for a
+  review, ask what they want. `Reviewed N of M files, no comments.` with N
+  equal to M is an approval.
+- Never add review comments of your own, and don't open it unless the user
+  asked to see or review your changes.
 - Exit 1 means the comments couldn't be read; show the user the message.
   If `beside --doctor` reports no review tool, say tuicr isn't installed.
 
-## Working beside other agents
+## Working beside other agents (`agents`)
 
 ```sh
 beside --agents   # other agents: program, state, session, folder, branch, relation

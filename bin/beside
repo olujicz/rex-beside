@@ -26,6 +26,7 @@ Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
        beside --status [LABEL]
        beside --close [LABEL]
        beside --agents
+       beside --features
        beside --doctor | --version | --help
   -p PLACE    right (a column beside you) or below (a row under you); a
               tab can have both. Default: where the pane with this LABEL
@@ -80,6 +81,9 @@ Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
               Neovim has unsaved changes, and always for other editors)
   --agents    list the other coding agents in Rex: state, session, folder,
               branch, and SAME CHECKOUT when one works in your git checkout
+  --features  list what agents use beside for on their own, and whether
+              setup's agent option turned it off: an agent uses a feature
+              that is off only when you ask for a pane
   --doctor    check that rex-beside is set up and show what it would use
   With -- it runs CMD; without, it shows FILE.md (created if missing) or
   Markdown piped on stdin. For pipes or shell syntax in CMD use sh -c '...'.
@@ -423,7 +427,7 @@ while [ $# -gt 0 ]; do
         --all) all=1; shift ;;
         --json) json=1; shift ;;
         --no-focus) nofocus=1; shift ;;
-        --close | --status | --agents | --doctor | --version | --wait | --review | --review-comments)
+        --close | --status | --agents | --features | --doctor | --version | --wait | --review | --review-comments)
             [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
         --edit)
             # Its targets are the rest of the arguments. --no-focus and -p
@@ -838,6 +842,8 @@ case $mode in
                         *) check ok "$name: $v" ;;
                     esac
                 done
+                off=$(json_field features_off "$info")
+                check ok "agent features${off:+ off}: ${off:-all on}"
                 check ok "a new column or row takes $(json_number ratio "$info")%; state: $(json_field state "$info")"
                 warnings=$(json_field warnings "$info")
                 [ -z "$warnings" ] || check warn "setup{} options: $warnings"
@@ -862,6 +868,17 @@ case $mode in
         fi
         [ $problems -eq 0 ]
         exit
+        ;;
+    features)
+        need_rex
+        result=$(rex_action beside_info search_path="$PATH") || exit
+        features=$(json_field features "$result")
+        if [ -z "$features" ]; then
+            echo "beside: the rex-beside module loaded in Rex is older than this command ($version); run rex config reload, or update the module" >&2
+            exit 1
+        fi
+        printf '%s\n' "$features" | awk -F '\t' '{ printf "%-10s %-4s %s\n", $1, $2, $3 }'
+        exit 0
         ;;
     agents)
         need_rex

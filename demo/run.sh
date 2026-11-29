@@ -144,6 +144,12 @@ shown "beside --agents"
 "$rp" --agents | indent
 pause
 
+step "What agents use on their own"
+say "Agents use beside without being asked. setup's agent option turns a feature off."
+shown "beside --features"
+"$rp" --features | indent
+pause
+
 step "Fix the bug and rerun in the same pane"
 say "add.sh subtracted instead of adding. After the fix, the same label replaces the"
 say "pane in its place."
