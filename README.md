@@ -440,6 +440,10 @@ their own sessions. CI runs the lint and `make test-offline`: the unit tests
 and the tests that need no Rex. `types/rex.lua` describes the Rex Lua API for the
 language server.
 
+[CONTRIBUTING.md](CONTRIBUTING.md) covers setup, checks and releases, and
+[docs/architecture.md](docs/architecture.md) explains how the parts fit
+together.
+
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
