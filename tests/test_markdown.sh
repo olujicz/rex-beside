@@ -19,6 +19,8 @@ lp "$(dumper d1)" "my notes.md" >/dev/null || rp_fail "beside FILE failed"
 rp_wait "[ -s '$RP_TMP/d1.json' ]" 10 || rp_fail "viewer never ran"
 [ "$(jq -r '.[0]' "$RP_TMP/d1.json")" = "$RP_TMP/sub/my notes.md" ] ||
     rp_fail "viewer got $(jq -c . "$RP_TMP/d1.json")"
+# The stand-in viewer exits at once, so its pane may already be gone; that
+# it ran is checked above. Never more than one, though.
 [ "$(rp_count_label markdown)" -le 1 ] || rp_fail "more than one markdown pane"
 
 # Piped Markdown goes to a stdin file for the calling pane.

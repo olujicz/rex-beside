@@ -8,7 +8,7 @@
 #   --bin-only        link only the command (for Amber's build step)
 #   --skills          also link the agent skill into ~/.claude/skills and
 #                     ~/.agents/skills (Codex), for the agents you have
-#   --uninstall       remove the links this checkout made
+#   --uninstall       remove the links this checkout made, the skill's too
 set -u
 
 repo=$(cd "$(dirname "$0")" && pwd)
@@ -54,7 +54,7 @@ links() {
 ours() { [ -L "$1" ] && case $(readlink "$1") in "$repo"/*) true ;; *) false ;; esac; }
 
 if [ -n "$uninstall" ]; then
-    bin_only=
+    bin_only='' skills=1
     links | while IFS="$tab" read -r src dst; do
         if ours "$dst"; then rm "$dst" && echo "removed $dst"; fi
     done
@@ -72,11 +72,18 @@ if [ -n "$blocked" ]; then
     exit 1
 fi
 
-links | while IFS="$tab" read -r src dst; do
-    mkdir -p "$(dirname "$dst")"
-    ln -sfn "$src" "$dst"
-    echo "linked $dst"
-done
+# A here-document, not a pipe, so a failed link sets the exit status.
+status=0
+while IFS="$tab" read -r src dst; do
+    if mkdir -p "$(dirname "$dst")" && ln -sfn "$src" "$dst"; then
+        echo "linked $dst"
+    else
+        echo "install.sh: couldn't link $dst" >&2
+        status=1
+    fi
+done <<EOF
+$(links)
+EOF
 
 if [ -n "$skills" ] && [ -z "$(skill_dirs)" ]; then
     echo "Note: found neither ~/.claude nor ~/.codex, so the agent skill wasn't linked."
@@ -88,3 +95,4 @@ case ":$PATH:" in
     *":$prefix:"*) ;;
     *) echo "Note: $prefix is not on your PATH." ;;
 esac
+exit $status

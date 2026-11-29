@@ -6,8 +6,8 @@ description: Show long-running output or a Markdown document in a Rex pane besid
 # rex-beside
 
 `beside` opens a pane next to yours that runs a command or shows Markdown.
-Focus stays with the user. Each label has one pane per tab: running again
-with the same label replaces that pane.
+Focus stays with the user, except for `--edit`. Each label has one pane per
+tab: running again with the same label replaces that pane.
 
 ## Before you start
 
@@ -21,7 +21,7 @@ with the same label replaces that pane.
 
 A tab has two places for side panes: a full-height column on the right
 (`-p right`) and a row under your pane (`-p below`). Panes in one place
-share it evenly. Choose the place by what the pane holds:
+share it evenly. Always pass `-p`, chosen by what the pane holds:
 
 | Pane                                            | Place                           |
 | ----------------------------------------------- | ------------------------------- |
@@ -29,45 +29,46 @@ share it evenly. Choose the place by what the pane holds:
 | Output the user glances at: server, logs, tests | `-p below`                      |
 | Wide output, such as a table or long log lines  | `-p below`                      |
 
-- Pass `-p` on the first pane of each kind. Later panes without `-p` go
-  where the last one went, so add `-p` whenever you switch kinds.
 - Open the right-hand pane first. A column started after the row below is
   only as tall as your pane.
 - beside checks the room. If a pane would be too small to read where you
-  asked, it opens in the other place and prints `beside: not enough room
-…; opened LABEL below` (or `on the right`) on stderr. Accept that; don't
-  retry with the same `-p`. If you see it often, close finished panes
+  asked, it opens in the other place and prints a note on stderr, such as
+  `beside: not enough room on the right; opened tests below`. Accept that;
+  don't retry with the same `-p`. If you see it often, close finished panes
   (see below) instead of adding more.
-- One pane of a single kind: leave out `-p` and let beside choose.
 - Running a label again with a different `-p` moves that pane.
 
 ## Run a command
 
 ```sh
 beside -p below devserver -- npm run dev
-beside logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
-beside tests -w -- npm test    # wait, print its output, exit with its status
+beside -p below logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
+beside -p below tests -w -- npm test    # wait, print its output, exit with its status
 ```
 
 - Without `-w` it prints the new pane's block ID and returns at once, before
-  the command has printed anything.
+  the command has printed anything. Keep the ID to read the pane later.
 - Use `-w` for a one-shot command the user should watch and whose result you
   need, such as a test run or a build. The pane stays open. Don't use `-w`
   for commands that never exit.
 - Pipes and other shell syntax need `sh -c '…'`.
 - Use one short label per purpose and reuse it. If beside says it can't
   replace a pane with that label (often your own pane), pick another label.
+  `markdown` and `editor` are taken by beside itself.
 
 ## Show Markdown
 
 ```sh
-beside -p right PLAN.md  # created if missing; keep editing it
-some-command | beside    # piped Markdown
+beside -p right PLAN.md    # created if missing; keep editing it
+some-command | beside -p right
 ```
 
-There's one Markdown pane, so a second file replaces the first. The viewer
-reloads when the file changes, so tell the user the plan is open beside them
-instead of pasting it into chat.
+There's one Markdown pane: a second file, or piped Markdown, replaces what
+it shows, so don't pipe into it while the user is reading your plan.
+`beside --doctor` names the viewer. leaf and glow reload when the file
+changes; with any other, run `beside -p right PLAN.md` again after editing
+the file. Tell the user the plan is open beside them instead of pasting it
+into chat.
 
 ## Open a file for the user
 
@@ -75,17 +76,25 @@ instead of pasting it into chat.
 beside --edit -p right config/server.toml:12
 ```
 
-Only do this when the user asks to see or edit a file. Give the exact line,
-and don't close editor panes.
+Only do this when the user asks to see or edit a file. Give the exact line.
+Focus moves to the editor; add `--no-focus` when the user didn't ask to
+switch to it. If `--edit` refuses (the editor is busy or already open), tell
+the user what it said; don't retry, and never close an editor pane.
 
 ## Check and close
 
 ```sh
-beside --status                       # each pane: working, done, error or idle
-rex capture -b LABEL --trim --unwrap  # a pane's text
+beside --status                            # LABEL STATE BLOCK-ID DETAIL per pane
+rex capture -b BLOCK-ID --trim --unwrap    # a pane's text
 beside --close LABEL
 ```
 
-Between steps, run `beside --status` rather than reading every pane. Close
-panes you no longer need, such as a finished build. Leave the ones the user
-is likely watching, such as a dev server, and mention them in your summary.
+- States: a command is `working`, `done`, `error` or `idle`; the Markdown
+  viewer is `running`; the editor is `editing`.
+- Between steps, run `beside --status` rather than reading every pane. Read
+  a pane by its block ID: labels repeat across tabs.
+- Close by label the panes you no longer need, such as a finished build.
+  Never run a bare `beside --close`: it closes every pane beside opened in
+  the tab, including ones the user is watching or opened themselves.
+- Leave the panes the user is likely watching, such as a dev server, and
+  mention them in your summary.

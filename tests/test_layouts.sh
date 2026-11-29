@@ -98,6 +98,22 @@ expect b "50 55 50 45" "row of two"
 expect c "55 0 45 55" "third goes right"
 rp_do beside_close >/dev/null
 
+# A zoomed caller reports the whole window's cells; its shape in the layout
+# still decides. Here it has 55% of a 200x50 window (880x800 px): below.
+open mine
+printf '[]\n' >"$XDG_STATE_HOME/rex-beside/panes.json" # mine is now the user's own pane
+rex api call session.zoom_block "{\"session_id\":\"$RP_SESSION\",\"block_id\":\"$RP_BLOCK\",\"zoom\":true}" >/dev/null ||
+    rp_fail "zoom"
+rp_view | jq -e --arg b "$RP_BLOCK" '[.windows[] | select(.tiled_zoomed_block_id == $b)] | length == 1' >/dev/null ||
+    rp_fail "the caller isn't zoomed"
+rex api call com.superlogical.terminal.resize \
+    "{\"session_id\":\"$RP_SESSION\",\"block_id\":\"$RP_BLOCK\",\"args\":{\"columns\":200,\"rows\":50}}" >/dev/null
+rp_do beside_run label=a argv='["sleep","60"]' >/dev/null || rp_fail "open while zoomed"
+expect a "0 55 55 45" "zoomed caller"
+rex api call session.zoom_block "{\"session_id\":\"$RP_SESSION\",\"zoom\":false,\"window_id\":\"$RP_WINDOW\"}" >/dev/null
+rp_do beside_close >/dev/null
+REX_BLOCK=$RP_BLOCK rex block close "$(rp_blocks | jq -r '.blocks[] | select(.label == "mine") | .block_id')" >/dev/null
+
 # setup's ratio sizes the first pane.
 win="300 60"
 fit

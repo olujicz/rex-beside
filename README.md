@@ -22,7 +22,7 @@ It works just as well by hand.
 - **`beside LABEL -- CMD`** runs a command beside you. Running it again
   with the same label replaces that pane instead of adding another.
 - **`beside FILE.md`** shows Markdown beside you in your terminal viewer,
-  live-reloading as the file changes.
+  live-reloading as the file changes with leaf or glow.
 - **An agent skill** teaches Claude Code and Codex when to use it.
 
 Other Rex Markdown projects such as rex-md-viewer and mddog render Markdown
@@ -151,13 +151,15 @@ beside -p below devserver -- npm run dev     # output: a row under you
 beside logs -- tail -f log/development.log   # joins the row below
 ```
 
-Without `-p`, a pane goes where the tab's last one went. The tab's first
+Without `-p`, a pane with a label that is already open stays in its place,
+and any other goes where the tab's last one went. The tab's first
 pane goes by your pane's shape on screen: on the right when it is at least
 half again as wide as it is tall, otherwise below. The shape is measured in
 pixels (from Rex's cell size), not characters, so the same pane layout comes
-out on a laptop, a 4K or portrait monitor, at any scale or font size. Your
-pane keeps its size,
-panes in the same place share it evenly, replacing one keeps it in its
+out on a laptop, a 4K or portrait monitor, at any scale or font size.
+
+The first pane in a place takes a share of your pane (`ratio`, 45% by
+default). Later ones share that space evenly and your pane keeps its size, replacing one keeps it in its
 place (unless `-p` moves it), and closing one evens out the rest.
 
 The column on the right is full height only when it comes first; opened
@@ -165,7 +167,7 @@ after the row below, it is as tall as your pane.
 
 rex-beside keeps new panes readable. When a pane where you asked (or where
 the default puts it) would get fewer than 30 columns or 6 rows, it goes in
-the other place, and `beside` prints a note such as `beside: not enough room
+the other place if that one has room, and `beside` prints a note such as `beside: not enough room
 on the right; opened tests below` on stderr. If neither place has room, it
 goes where you asked. Replacing a pane in its place never moves it.
 
@@ -185,7 +187,7 @@ Outside Rex the Markdown opens in `$PAGER`.
 
 ```sh
 beside --edit src/app.ts:42            # the file at line 42
-beside --edit app.ts:42:7 README.md    # several files; a column too
+beside --edit app.ts:42:7 README.md    # several files; LINE:COL too
 beside --edit --no-focus config.toml   # open it, but keep focus here
 ```
 
@@ -200,8 +202,9 @@ and files you have open there, with their unsaved changes, stay. Any other
 editor can't be reached once it runs, so `beside --edit` refuses while its
 pane is open. Outside Rex the editor runs in the current terminal.
 
-A bare `beside --close` leaves editor panes alone, and `beside --close
-editor` refuses while Neovim has unsaved changes.
+A bare `beside --close` leaves editor panes alone. `beside --close editor`
+refuses while Neovim has unsaved changes or doesn't answer, and always for
+any other editor, since rex-beside can't check it: quit it in its pane.
 
 ### Status
 
@@ -213,10 +216,11 @@ indicators, and tools that read program status, such as dashboards, pick it
 up too.
 
 ```sh
-beside --status                       # each side pane and its state
-rex capture -b tests --trim --unwrap  # a pane's text
+beside --status                          # label, state, block ID, detail
+rex capture -b BLOCK-ID --trim --unwrap  # a pane's text
 ```
 
+Use the block ID with `rex capture`: labels are only unique within a tab.
 Rex keeps a pane open when its command fails, so you can read it.
 
 ### Close, check
@@ -230,12 +234,15 @@ beside --version
 
 `--doctor` checks that you are in a Rex pane, that the module is loaded and
 matches the command's version, which Markdown viewer and editor it would use,
-and whether the agent skill is installed.
+and whether it finds the agent skill (in your skills folders or a plugin
+install).
 
 ### Actions
 
 rex-beside's actions are grouped under "Beside" in the command palette. Run
-from the palette or a key, they ask for what they need:
+from the palette or a key, `beside_run`, `beside_markdown` and
+`beside_status` ask for what they need; `beside_edit` needs files, so use
+`beside --edit`:
 
 | Action            | In the palette                                                       |
 | ----------------- | -------------------------------------------------------------------- |

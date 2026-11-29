@@ -22,15 +22,16 @@ rp_wait "[ \"\$(record kept | jq -r .state)\" = done ]" 10 || rp_fail "kept neve
 # Each state, with the app, the label as title and a useful message.
 [ "$(record server | jq -c '[.state, .app, .title]')" = '["working","beside","server"]' ] ||
     rp_fail "server record: $(record server)"
-[ "$(record failing | jq -c '[.state, .msg]')" = '["error","Exit 3 after 0s"]' ] ||
+# The run can cross a second boundary, so 0s or 1s.
+record failing | jq -e '.state == "error" and (.msg | test("^Exit 3 after [01]s$"))' >/dev/null ||
     rp_fail "failing record: $(record failing)"
 [ "$(record stopped | jq -r .state)" = idle ] || rp_fail "interrupted record: $(record stopped)"
 record kept | jq -e '.msg | startswith("Finished in ")' >/dev/null || rp_fail "kept record: $(record kept)"
 
 # --status lists the panes in reading order with their state.
 out=$(cli --status) || rp_fail "--status failed: $out"
-printf '%s\n' "$out" | grep -q '^server  *working  *Running sh -c echo listening; sleep 60$' || rp_fail "--status server: $out"
-printf '%s\n' "$out" | grep -q '^failing  *error  *Exit 3 after 0s$' || rp_fail "--status failing: $out"
+printf '%s\n' "$out" | grep -q '^server  *working  *block:[0-9a-f-]* Running sh -c echo listening; sleep 60$' || rp_fail "--status server: $out"
+printf '%s\n' "$out" | grep -q '^failing  *error  *block:[0-9a-f-]* Exit 3 after [01]s$' || rp_fail "--status failing: $out"
 [ "$(cli --status failing | wc -l | tr -d ' ')" = 1 ] || rp_fail "--status LABEL: $(cli --status failing)"
 cli --status nope >/dev/null 2>&1 && rp_fail "--status of a missing label succeeded"
 
@@ -38,6 +39,6 @@ cli --status nope >/dev/null 2>&1 && rp_fail "--status of a missing label succee
 printf '# notes\n' >"$RP_TMP/notes.md"
 REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$(rp_harness_with long "{ markdown_viewer = { 'sh', '-c', 'sleep 60', 'viewer' } }") \
     "$RP_REPO/bin/beside" "$RP_TMP/notes.md" >/dev/null || rp_fail "open markdown"
-cli --status markdown | grep -q "^markdown  *running  *Showing .*notes.md$" || rp_fail "markdown status: $(cli --status markdown)"
+cli --status markdown | grep -q "^markdown  *running  *block:[0-9a-f-]* Showing .*notes.md$" || rp_fail "markdown status: $(cli --status markdown)"
 
 exit 0

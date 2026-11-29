@@ -31,24 +31,29 @@ function I.read_state()
     return entries
 end
 
+-- Writes the entries to a temporary file and renames it over the state
+-- file, so a reader never sees half a file.
 function I.write_state(entries)
     local path = I.state_path()
-    local file = io.open(path, "w")
+    local tmp = path .. ".tmp"
+    local file = io.open(tmp, "w")
     if not file then
         -- First write: make the folder, then try again.
         local dir = path:match("^(.*)/[^/]+$")
         if dir then rex.exec({ "/bin/mkdir", "-p", dir }) end
-        file = io.open(path, "w")
+        file = io.open(tmp, "w")
         if not file then return end
     end
     -- An empty Lua table encodes as an object; write an empty array.
     file:write(#entries > 0 and rex.json.encode(entries) or "[]")
     file:close()
+    if not os.rename(tmp, path) then os.remove(tmp) end
 end
 
 -- Live state for the caller's tab: the entries to save (other sessions'
--- kept, this session's dead ones dropped), the caller's window, and this
--- tab's live rex-beside panes as block_id -> entry (never the caller).
+-- kept, as they may belong to another Rex server sharing the file; this
+-- session's dead ones dropped), the caller's window, and this tab's live
+-- rex-beside panes as block_id -> entry (never the caller).
 function I.tab_state(ctx)
     I.require_pane(ctx)
     local blocks = list_blocks(ctx.session_id)
