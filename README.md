@@ -598,10 +598,9 @@ the command returns. The agent waits for the real end state (a finished
 rollout, a synced app, a record with the new value), collects the result
 without running past its own time limits, and tells you how it ended. It
 closes the panes of work that succeeded and leaves failed ones open.
-[skills/rex-beside/slow-work.md](skills/rex-beside/slow-work.md) has its
-recipes for Terraform, Kubernetes, Helm, Argo CD, Flux, cert-manager, AWS,
-GCP, Azure, DNS, builds, tests, migrations and CI, and a pattern for your own
-tools. Read the skill in [skills/rex-beside/SKILL.md](skills/rex-beside/SKILL.md).
+[skills/rex-beside/slow-work.md](skills/rex-beside/slow-work.md) has
+recipes for Terraform, Kubernetes, CI, long test suites and dev servers, and
+the pattern for anything else, with what to watch out for. Read the skill in [skills/rex-beside/SKILL.md](skills/rex-beside/SKILL.md).
 
 ## Development
 

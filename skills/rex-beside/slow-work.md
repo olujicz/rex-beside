@@ -22,7 +22,7 @@ doesn't exist yet) just waits for the next one. `--fail` is checked before
 ends; give network calls their own short limit (`kubectl
 --request-timeout=10s`, as below) so one slow round only skips a beat.
 
-## Infrastructure
+## Recipes
 
 ### Terraform / OpenTofu
 
@@ -55,288 +55,6 @@ Done: exit 0, `successfully rolled out`. Failed: non-zero exit, such as
 `exceeded its progress deadline` or the timeout. Use
 `statefulset/NAME` or `daemonset/NAME` the same way.
 
-### Kubernetes conditions (kubectl wait)
-
-Converges later. `kubectl wait` prints nothing until it ends, so watch a
-`kubectl get` table and use `kubectl wait --timeout=0` (check once) as the
-CHECK. Here a migration Job:
-
-```sh
-beside -p below migrate-job --watch --every 5s --timeout 20m \
-    --until 'kubectl wait --for=condition=Complete job/migrate -n prod --timeout=0' \
-    --fail 'kubectl wait --for=condition=Failed job/migrate -n prod --timeout=0' \
-    -- sh -c 'kubectl get job migrate -n prod --request-timeout=10s &&
-        kubectl get pods -l job-name=migrate -n prod --request-timeout=10s'
-```
-
-Done: exit 0. Failed: exit 1 (the Job failed) or 124 (timed out). Another
-condition: `--for=jsonpath='{.status.loadBalancer.ingress}' service/NAME`.
-Don't use `--for=condition=Available` for a Deployment you changed: it stays
-True through a rolling update, so it reports success at once. Use
-`kubectl rollout status` (above); `Available` only fits a newly created
-Deployment.
-
-### Helm
-
-Slow command. `helm upgrade --install --wait` returns when the release's
-resources are ready, but prints little while it waits. Give the user the pods
-too, in a pane you close when Helm ends:
-
-```sh
-beside -k -p below helm -- helm upgrade --install api ./chart -n prod --wait --timeout 10m
-beside -p below pods -- kubectl get pods -n prod -l app.kubernetes.io/instance=api --watch
-```
-
-Done: exit 0 and `STATUS: deployed`. Failed: non-zero exit (`timed out
-waiting for the condition`, a failed hook). Add `--rollback-on-failure`
-(Helm 4) or `--atomic` (Helm 3) only if the user wants an automatic rollback.
-
-### Argo CD
-
-Converges later. After a push to the GitOps repo, the Application syncs to
-the new commit. Watch the Application through kubectl (no Argo CD login
-needed) and require the pushed revision, since the old one was already
-Synced and Healthy.
-
-Columns: SYNC, HEALTH and REVISION describe the comparison with the
-revision Argo CD last fetched, which moves to the new commit before any sync
-starts. PHASE is the last sync operation's, and OP-REV and RESULT-REV the
-revision that operation was for, so a failure from the previous sync doesn't
-count:
-
-```sh
-rev=$(git rev-parse HEAD)
-beside -p below argocd --watch --every 10s --timeout 20m \
-    --until "awk -v r='$rev' 'NR > 1 && \$1 == \"Synced\" && \$2 == \"Healthy\" && \$4 == r { ok = 1 } END { exit !ok }'" \
-    --fail "awk -v r='$rev' 'NR > 1 && ((\$3 ~ /^(Failed|Error)\$/ && (\$5 == r || \$6 == r)) || (\$1 == \"Synced\" && \$2 == \"Degraded\" && \$4 == r)) { bad = 1 } END { exit !bad }'" \
-    -- kubectl get application api -n argocd --request-timeout=10s -o \
-    custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status,PHASE:.status.operationState.phase,REVISION:.status.sync.revision,OP-REV:.status.operationState.operation.sync.revision,RESULT-REV:.status.operationState.syncResult.revision
-```
-
-Done: exit 0 (Synced and Healthy at the new revision). Failed: exit 1 (a
-sync to the new revision failed, or the app is Synced to it but Degraded) or
-124 (Argo CD may not have noticed the commit: `argocd app sync api` or a
-refresh helps). Right after the sync, Argo CD can show Healthy for a moment
-before it has assessed the new pods; to be sure, follow a converged watch
-with the `kubectl rollout status` recipe for the app's Deployments. With
-the Argo CD CLI logged in,
-`beside -k -p below argocd -- argocd app wait api --sync --health --timeout 600`
-is a quieter alternative.
-
-### Flux
-
-Slow command. `flux reconcile` makes Flux fetch the source and apply now,
-prints progress, and waits until it is done:
-
-```sh
-beside -k -p below flux -- flux reconcile kustomization apps --with-source --timeout 10m
-```
-
-Done: exit 0 and `applied revision`. Failed: non-zero exit with the
-Kustomization's error. Use `flux reconcile helmrelease NAME -n NS` for a
-HelmRelease. Without `reconcile`, watch `flux get kustomizations` with
-`--until "grep -q '$rev'"` (the full commit SHA) as for Argo CD.
-
-### cert-manager
-
-Converges later. After applying a Certificate, watch it with the requests,
-orders and challenges that issue it:
-
-```sh
-beside -p below cert --watch --every 10s --timeout 15m \
-    --until 'kubectl wait --for=condition=Ready certificate/api-tls -n prod --timeout=0' \
-    -- kubectl get certificate,certificaterequest,order,challenge -n prod --request-timeout=10s
-```
-
-Done: exit 0. Failed: 124; `cmctl status certificate api-tls -n prod` or
-`kubectl describe challenge -n prod` says why (often DNS or HTTP-01
-reachability). A renewed certificate was already Ready: check its
-`.status.notAfter` changed instead.
-
-### AWS CloudFormation and CDK
-
-Slow command. CDK prints stack events as it deploys. Show the user
-`cdk diff` first and deploy only after they approve it, because
-`--require-approval never` skips CDK's own confirmation:
-
-```sh
-npx cdk diff api-stack
-# show the diff; wait for the user's approval
-beside -k -p below cdk -- npx cdk deploy api-stack --require-approval never --progress events
-```
-
-`aws cloudformation deploy` waits too, but prints only `Waiting for stack
-create/update to complete`. Run it, and beside it a watcher on the stack's
-status and latest events. The stack still shows its last `*_COMPLETE` until
-the change set runs, so note `LastUpdatedTime` first and let the CHECKs
-accept only a status with a newer one:
-
-```sh
-before=$(aws cloudformation describe-stacks --stack-name api --query 'Stacks[0].LastUpdatedTime' --output text 2>/dev/null)
-beside -k -p below cfn -- aws cloudformation deploy --stack-name api --template-file stack.yaml --no-fail-on-empty-changeset
-beside -p below cfn-events --watch --every 10s --timeout 1h \
-    --until "awk -v b='$before' 'NR == 1 && \$2 != b && \$1 ~ /^(CREATE|UPDATE|IMPORT)_COMPLETE\$/ { ok = 1 } END { exit !ok }'" \
-    --fail "awk -v b='$before' 'NR == 1 && \$2 != b && \$1 ~ /FAILED\$|ROLLBACK_COMPLETE\$/ { bad = 1 } END { exit !bad }'" \
-    -- sh -c 'aws cloudformation describe-stacks --stack-name api --query "Stacks[0].[StackStatus,LastUpdatedTime]" --output text &&
-        aws cloudformation describe-stack-events --stack-name api --no-paginate --query "StackEvents[:15].[Timestamp,LogicalResourceId,ResourceStatus,ResourceStatusReason]" --output text'
-```
-
-Done: the `cfn` pane exits 0 and the watcher with it (`*_COMPLETE`).
-Failed: non-zero exit and exit 1 (`*_FAILED`, or rolled back); the events
-show the resource that failed. If `deploy` says there are no changes, close
-the watcher: it would only time out.
-
-### AWS ECS service
-
-Converges later. `aws ecs update-service` returns at once; the new
-deployment rolls out. Its `rolloutState` goes `IN_PROGRESS`, then
-`COMPLETED` or `FAILED` (with the deployment circuit breaker):
-
-```sh
-beside -p below ecs --watch --every 10s --timeout 30m \
-    --until "awk '\$1 == \"PRIMARY\" && \$2 == \"COMPLETED\" { ok = 1 } END { exit !ok }'" \
-    --fail "awk '\$1 == \"PRIMARY\" && \$2 == \"FAILED\" { bad = 1 } END { exit !bad }'" \
-    -- aws ecs describe-services --cluster prod --services api \
-    --query 'services[0].deployments[].[status,rolloutState,runningCount,desiredCount,rolloutStateReason]' --output text
-```
-
-Done: exit 0. Failed: exit 1 (the reason is in the last column) or 124.
-Services without `rolloutState` (blue/green, Classic Load Balancer): watch
-until the PRIMARY deployment's running count equals its desired count and it
-is the only deployment.
-
-### AWS EKS node group
-
-Converges later. `aws eks update-nodegroup-version` (or
-`update-nodegroup-config`) prints an update ID. Keep it, then watch the
-update and the nodes:
-
-```sh
-update_id=$(aws eks update-nodegroup-version --cluster-name prod --nodegroup-name workers \
-    --query update.id --output text)
-beside -p below nodegroup --watch --every 30s --timeout 1h \
-    --until "head -1 | grep -qx Successful" \
-    --fail "head -1 | grep -Eqx 'Failed|Cancelled'" \
-    -- sh -c 'aws eks describe-update --name prod --nodegroup-name workers --update-id "$1" --query update.status --output text &&
-        kubectl get nodes -L eks.amazonaws.com/nodegroup --request-timeout=10s' sh "$update_id"
-```
-
-Done: exit 0. Failed: exit 1; `aws eks describe-update` shows `errors`.
-
-### AWS RDS
-
-Converges later. After `aws rds modify-db-instance --apply-immediately`, the
-status can still read `available` for a moment, so also require that no
-changes are pending (needs `jq`):
-
-```sh
-beside -p below rds --watch --every 30s --timeout 1h \
-    --until 'jq -e ".status == \"available\" and ((.pending // {}) | length == 0)"' \
-    --fail 'jq -e ".status | test(\"failed|incompatible|storage-full\")"' \
-    -- aws rds describe-db-instances --db-instance-identifier app-db \
-    --query 'DBInstances[0].{status:DBInstanceStatus,pending:PendingModifiedValues}' --output json
-```
-
-Done: exit 0. Failed: exit 1 or 124.
-
-### GCP
-
-Slow command. Most `gcloud` commands that start a long operation wait for it
-and print progress unless given `--async`. Run them without `--async`, with
-`--quiet` so they don't prompt; `--quiet` accepts the prompt's default, so
-run it only for a change the user has approved:
-
-```sh
-beside -k -p below gke -- gcloud container clusters upgrade prod --location europe-west1 --quiet
-beside -k -p below run -- gcloud run deploy api --image "$image" --region europe-west1 --quiet
-```
-
-Done: exit 0. Failed: non-zero exit and `ERROR:`.
-
-For a GKE operation started elsewhere (or with `--async`), set `op` to its ID
-from
-`gcloud container operations list --location europe-west1 --filter='status!=DONE'`
-and watch that operation. An operation can end `DONE` with an error, so
-"done" needs both:
-
-```sh
-beside -p below gke-op --watch --every 15s --timeout 1h \
-    --until "awk '/^status: DONE\$/ { done = 1 } /^error:/ { err = 1 } END { exit !(done && !err) }'" \
-    --fail "grep -q '^error:'" \
-    -- gcloud container operations describe "$op" --location europe-west1
-```
-
-Done: exit 0. Failed: exit 1; the `error:` block says why.
-
-### Azure
-
-Converges later. Start the deployment with `--no-wait` under a new name, then
-watch its state (first line) and its operations:
-
-```sh
-name=api-$(date +%Y%m%d%H%M%S)
-az deployment group create -g prod -n "$name" -f main.bicep --no-wait
-beside -p below azure --watch --every 15s --timeout 1h \
-    --until "head -1 | grep -qx Succeeded" \
-    --fail "head -1 | grep -Eqx 'Failed|Canceled'" \
-    -- sh -c 'az deployment group show -g prod -n "$1" --query properties.provisioningState -o tsv &&
-        az deployment operation group list -g prod -n "$1" --query "[].{resource:properties.targetResource.resourceName, state:properties.provisioningState}" -o table' sh "$name"
-```
-
-Done: exit 0. Failed: exit 1; the operations table shows which resource
-failed.
-
-### DNS propagation
-
-Converges later. Ask a resolver until the record has the new value:
-
-```sh
-beside -p below dns --watch --every 30s --timeout 1h \
-    --until "grep -qx '203.0.113.10'" \
-    -- dig +short A api.example.com @1.1.1.1
-```
-
-Done: exit 0. Failed: 124; check the record at the zone's own name server
-(`dig +short NS example.com`) to tell a wrong record from a slow cache.
-
-### HTTP health endpoint
-
-Converges later. Without `--until`, the first round where `curl -f` succeeds
-ends the watch:
-
-```sh
-beside -p below health --watch --every 5s --timeout 10m -- curl -fsS https://api.example.com/healthz
-```
-
-To wait for the new version rather than any healthy one, check what it
-returns: `--until 'grep -qF 1.4.2' -- curl -fsS https://api.example.com/version`.
-Done: exit 0. Failed: 124; the pane shows the last response or error.
-
-## Development
-
-### Container image build
-
-Slow command. Ask for plain progress so the pane shows each step:
-
-```sh
-beside -k -p below image -- docker build --progress=plain -t api:dev .
-beside -k -p below image -- podman build -t api:dev .
-```
-
-Done: exit 0. Failed: non-zero exit; the failing step is near the end.
-
-### Compiling a large project
-
-Slow command if it builds from scratch, unsure for an incremental build:
-
-```sh
-beside -w --timeout 15s -p below build -- make -j8
-beside -w --timeout 15s -p below build -- cargo build --release
-```
-
-Done: exit 0. Failed: non-zero exit; collect the output with `--wait` into a
-file and read the first errors, not only the last lines.
-
 ### Long test suite
 
 Slow command. A suite the user wants to watch that may outlast your shell
@@ -350,33 +68,6 @@ beside --wait tests --timeout 90s >"${TMPDIR:-/tmp}/tests.out" 2>&1; echo "exit 
 Done: exit 0. Failed: the test runner's non-zero exit. For a suite that
 finishes within your limit, `beside -p below tests -w -- npm test` is
 simpler.
-
-### Dependency install
-
-Unsure: a warm cache makes it quick.
-
-```sh
-beside -w --timeout 15s -p below deps -- npm ci
-beside -w --timeout 15s -p below deps -- pnpm install --frozen-lockfile
-beside -w --timeout 15s -p below deps -- uv sync --locked
-```
-
-Done: exit 0. Failed: non-zero exit; a lockfile mismatch is the usual cause.
-
-### Database migration
-
-Unsure: most migrations are quick, a data migration on a big table is not.
-Never interrupt one.
-
-```sh
-beside -w --timeout 15s -p below migrate -- npx prisma migrate deploy
-beside -w --timeout 15s -p below migrate -- alembic upgrade head
-beside -w --timeout 15s -p below migrate -- bin/rails db:migrate
-```
-
-Done: exit 0, then confirm the schema version (`alembic current`,
-`npx prisma migrate status`, `bin/rails db:version`). Failed: non-zero
-exit; report the failing migration and leave the pane open.
 
 ### CI run
 
@@ -401,14 +92,8 @@ listed; if you know how many there are, make the `--until` require them
 (`n >= 3` instead of `n`). Done: exit 0. Failed: exit 1;
 `gh run view RUN-ID --log-failed` (the last column) shows why.
 
-GitLab: `glab ci status --wait` waits for the current branch's pipeline and
-prints each job:
-
-```sh
-beside -k -p below ci -- glab ci status --wait
-```
-
-Read the final status in its output rather than trusting the exit status.
+GitLab: `beside -k -p below ci -- glab ci status --wait`, and read the final
+status in its output rather than trusting the exit status.
 
 ### Dev server becoming ready
 
@@ -442,3 +127,15 @@ beside -p below LABEL --watch --every 10s --timeout 30m \
   shows up as a timeout.
 - For a slow script that waits for itself and exits with the result,
   `beside -w --timeout 15s -p below LABEL -- ./deploy.sh` is enough.
+- Prefer a tool's own waiter when it prints progress: `kubectl rollout
+status`, `helm upgrade --wait`, `flux reconcile`, `gcloud` without
+  `--async`, `cdk deploy --progress events`. Watch a silent one (`kubectl
+wait`, `aws … wait`) with a status command instead.
+- A status that was already "done" before the change (an Argo CD app
+  Synced and Healthy, a stack `UPDATE_COMPLETE`, a Ready certificate,
+  `condition=Available` on a Deployment) proves nothing: require the new
+  commit, version or timestamp in the CHECK.
+- Flags that skip a confirmation (`--require-approval never`, `--quiet`,
+  `-auto-approve`) are for changes the user has approved after seeing the
+  plan or diff.
+- Never interrupt an apply, a migration or a cluster upgrade halfway.
