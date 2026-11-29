@@ -115,8 +115,8 @@ local actions = {
     },
     {
         name = "beside_review",
-        title = "Review Changes Beside",
-        description = "Opens your review tool (tuicr) on this repository's uncommitted changes beside the calling pane.",
+        title = "Review Changes Beside…",
+        description = "Opens your review tool (tuicr) on this repository's uncommitted changes beside the calling pane; from the palette, asks which changes: uncommitted, staged (when the tool can) or this branch against main.",
         keywords = "review diff tuicr comments",
         args = {
             scope = "string?",
@@ -126,7 +126,12 @@ local actions = {
             focus = "string?",
             place = "string?",
         },
-        run = function(actx, args) return I.open_review(actx, args) end,
+        run = function(actx, args)
+            if not args.scope and not args.revset and I.interactive(actx) then
+                return I.review_menu(actx, args)
+            end
+            return I.open_review(actx, args)
+        end,
     },
     {
         name = "beside_review_comments",
@@ -143,10 +148,13 @@ local actions = {
     },
     {
         name = "beside_close",
-        title = "Close Side Panes",
-        description = "Closes the panes rex-beside opened in this tab.",
+        title = "Close Side Panes…",
+        description = "Closes the panes rex-beside opened in this tab; from the palette, asks which: the finished ones, all, or one.",
         args = { label = "string?", force = "string?" },
         run = function(actx, args)
+            if not args.label and not args.force and I.interactive(actx) then
+                return I.close_menu(actx)
+            end
             return { closed = I.close_side_panes(actx, args.label, truthy(args.force)) }
         end,
     },
@@ -163,11 +171,14 @@ local actions = {
     },
     {
         name = "beside_agents",
-        title = "Other Agents",
-        description = "Lists the other coding agents in Rex, where they work, and whether they share your git checkout.",
+        title = "Other Agents…",
+        description = "Lists the other coding agents in Rex, where they work, and whether they share your git checkout; from the palette, focuses the one you pick.",
         keywords = "agents parallel worktree",
         args = { cwd = "string?" },
         run = function(actx, args)
+            if I.interactive(actx) then
+                return I.agents_menu(actx, args.cwd or I.caller_cwd(actx))
+            end
             return { report = I.agents(actx, args.cwd or I.caller_cwd(actx)) }
         end,
     },

@@ -249,3 +249,139 @@ function I.edit_pick(ctx, args)
         place = args.place,
     })
 end
+
+-- Picker items for other agents: the program, where it works, and how its
+-- checkout relates to the caller's (else its state).
+function I.agent_items(agents)
+    local items = {}
+    for _, a in ipairs(agents) do
+        local where = a.folder
+        if a.branch ~= "" then where = where .. " (" .. a.branch .. ")" end
+        items[#items + 1] = {
+            id = a.block_id,
+            title = a.program,
+            subtitle = where ~= "" and where or nil,
+            detail = a.relation ~= "" and a.relation:lower() or a.state,
+            icon = "person",
+        }
+    end
+    return items
+end
+
+-- Lists the other agents and focuses the chosen one's pane.
+function I.agents_menu(ctx, cwd)
+    local agents = I.agent_list(ctx, cwd)
+    if #agents == 0 then error("No other agents in Rex", 0) end
+    local id = I.picked(rex.ui.pick({ title = "Other Agents", items = I.agent_items(agents) }))
+    if not id then return nil end
+    for _, a in ipairs(agents) do
+        if a.block_id == id then
+            core.call("session.focus_block", { session_id = a.session_id, block_id = id })
+            return { block_id = id, program = a.program }
+        end
+    end
+end
+
+-- The Close Side Panes choices: the finished panes, all of them, or one.
+function I.close_items(panes)
+    local items = {
+        {
+            id = "finished",
+            title = "Close finished panes",
+            subtitle = "Keeps editors and commands that still run",
+        },
+        {
+            id = "all",
+            title = "Close all, including running",
+            subtitle = "Stops running commands; keeps editors",
+        },
+    }
+    for _, item in ipairs(I.pane_items(panes)) do
+        item.id = "pane:" .. item.title
+        items[#items + 1] = item
+    end
+    return items
+end
+
+-- Asks which side panes to close and closes them. Returns { closed }.
+function I.close_menu(ctx)
+    local panes = I.pane_list(ctx)
+    if #panes == 0 then error("No side panes in this tab", 0) end
+    local choice = I.picked(rex.ui.pick({
+        title = "Close Side Panes",
+        confirm = "Close",
+        items = I.close_items(panes),
+    }))
+    if not choice then return nil end
+    if choice == "finished" then return { closed = I.close_side_panes(ctx, nil, false) } end
+    if choice == "all" then return { closed = I.close_side_panes(ctx, nil, true) } end
+    return { closed = I.close_side_panes(ctx, choice:sub(#"pane:" + 1), true) }
+end
+
+-- The branch the caller's branch is compared with: main, else master,
+-- whichever exists, unless the caller is on it. Returns it and the
+-- current branch, or nil.
+function I.review_base(cwd)
+    local function git(...)
+        local ok, result = exec_ok({ "/usr/bin/git", "-C", cwd, ... })
+        return ok and (result.stdout:gsub("\n$", "")) or nil
+    end
+    local current = git("rev-parse", "--abbrev-ref", "HEAD")
+    for _, base in ipairs({ "main", "master" }) do
+        if git("rev-parse", "--verify", "--quiet", "refs/heads/" .. base) then
+            if base == current then return nil end
+            return base, current
+        end
+    end
+end
+
+-- Review choices: uncommitted changes, staged ones when the tool can
+-- review them, and the branch against base when there is one.
+function I.review_scope_items(tool, base, current)
+    local items = {
+        {
+            id = "worktree",
+            title = "Uncommitted changes",
+            subtitle = "Staged and unstaged",
+            icon = "document",
+        },
+    }
+    if tool.scopes.staged then
+        items[#items + 1] = { id = "staged", title = "Staged changes", icon = "document" }
+    end
+    if base and tool.scopes.commits then
+        items[#items + 1] = {
+            id = "commits",
+            title = "This branch vs " .. base,
+            subtitle = (current or "HEAD") .. ": " .. base .. "..HEAD",
+            icon = "branch",
+        }
+    end
+    return items
+end
+
+-- Asks what to review, then opens the review. args: beside_review's,
+-- without scope or revset.
+function I.review_menu(ctx, args)
+    I.require_pane(ctx)
+    I.require_local(ctx)
+    local cwd = args.cwd or I.caller_cwd(ctx)
+    local tool = I.resolve_review_tool(
+        (core.M.config or {}).review_tool,
+        function(name) return I.find_executable(name, args.search_path) end
+    )
+    local base, current = I.review_base(cwd)
+    local scope = I.picked(rex.ui.pick({
+        title = "Review Changes Beside",
+        confirm = "Review",
+        items = I.review_scope_items(tool, base, current),
+    }))
+    if not scope then return nil end
+    local chosen = {}
+    for k, v in pairs(args) do
+        chosen[k] = v
+    end
+    chosen.cwd, chosen.scope = cwd, scope
+    if scope == "commits" then chosen.revset = base .. "..HEAD" end
+    return I.open_review(ctx, chosen)
+end
