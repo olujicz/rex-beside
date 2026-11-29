@@ -3,15 +3,11 @@
 # Status Protocol (OSC 7501): working while it runs, then done, error (with
 # the exit status) or idle (stopped by the user).
 #
-# Usage: run.sh LABEL [-m MESSAGE] COMMAND [ARGS...]
-#   MESSAGE is what Rex shows while it runs (default: Running COMMAND).
-label=$1
-shift
-msg=''
-if [ "${1:-}" = -m ]; then
-    msg=$2
-    shift 2
-fi
+# Usage: run.sh LABEL MESSAGE COMMAND [ARGS...]
+#   MESSAGE is what Rex shows while it runs; empty for "Running COMMAND".
+#   It is always given, so a COMMAND can start with any word.
+label=$1 msg=$2
+shift 2
 clean() { printf '%s' "$1" | tr -d '\000-\037\177' | cut -c "1-$2"; }
 b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
 report() { # report STATE MESSAGE

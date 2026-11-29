@@ -12,8 +12,8 @@ version=0.1.0
 
 usage() {
     cat <<'EOF'
-Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] LABEL -- CMD [ARGS...]
-       beside [-p PLACE] [-w] LABEL --watch [--every DUR] [--timeout DUR]
+Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] [--force] LABEL -- CMD [ARGS...]
+       beside [-p PLACE] [-w] [--force] LABEL --watch [--every DUR] [--timeout DUR]
               [--until CHECK] [--fail CHECK] -- STATUS-CMD [ARGS...]
        beside --wait LABEL [--timeout DUR]
        beside [-p PLACE] FILE.md
@@ -23,7 +23,7 @@ Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] LABEL -- CMD [ARGS...]
               [--commits REVSET | --staged] [--all] [--json]
        beside --review-comments [-w [--timeout DUR]] [--all] [--json]
        beside --status [LABEL]
-       beside --close [LABEL]
+       beside --close [--force] [LABEL]
        beside --agents
        beside --features
        beside --doctor | --version | --help
@@ -69,8 +69,11 @@ Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] LABEL -- CMD [ARGS...]
   --status    list this tab's side panes: label, state, block ID and what
               each is doing or how it ended
   --close     close the pane labelled LABEL, or every pane rex-beside opened
-              in this tab except the editor (closing the editor refuses while
-              Neovim has unsaved changes, and always for other editors)
+              in this tab except the editor and, without --force, commands
+              still running (closing the editor refuses while Neovim has
+              unsaved changes, and always for other editors)
+  --force     replace a pane whose command is still running, stopping it;
+              with a bare --close, close those panes too
   --agents    list the other coding agents in Rex: state, session, folder,
               branch, and SAME CHECKOUT when one works in your git checkout
   --features  list what agents use beside for on their own, and whether
@@ -79,13 +82,16 @@ Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] LABEL -- CMD [ARGS...]
   --doctor    check that rex-beside is set up and show what it would use
   With -- it runs CMD; without, it shows FILE.md (created if missing) or
   Markdown piped on stdin. For pipes or shell syntax in CMD use sh -c '...'.
-  One pane per LABEL per tab: running a LABEL again replaces its pane and
-  stops what runs there. Markdown uses the label "markdown" and the editor
+  One pane per LABEL per tab: running a LABEL again replaces its pane once
+  its command has ended (--force stops it first). Commands run with the
+  caller's PATH but Rex's other variables: put any in CMD (env VAR=x CMD).
+  Markdown uses the label "markdown" and the editor
   "editor". The first pane in a place takes a share of your pane (setup's
   ratio, 45%); later ones share that space evenly and yours keeps its size.
   Command panes report working, done, error or idle to Rex's tab and
   session indicators.
-Outside Rex, beside -- CMD runs CMD here; everything else needs Rex.
+Outside Rex, beside -- CMD runs CMD here (also with -w, but not with
+--timeout); everything else needs Rex.
 Needs require("rex-beside").setup{} in the Rex init.lua.
 EOF
 }
@@ -138,13 +144,14 @@ no_pane() {
 }
 
 mode='' keep='' kflag='' wait='' pos='' run='' focus=1 place='' tmo=''
-watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus=''
+watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus='' force=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
 while [ $# -gt 0 ]; do
     case $1 in
         --) run=1; shift; break ;;
         -k) keep=1 kflag=1; shift ;;
+        --force) force=1; shift ;;
         --timeout)
             [ $# -ge 2 ] || bad_usage
             tmo=$(dur_secs "$2") || exit
@@ -205,6 +212,8 @@ review=''
 case $mode in review | review-comments) review=1 ;; esac
 [ -z "$scope$nofocus" ] || [ "$mode" = review ] || bad_usage
 [ -z "$all$json" ] || [ -n "$review" ] || bad_usage
+# --force belongs to a command and to --close.
+[ -z "$force" ] || [ -n "$run" ] || [ "$mode" = close ] || bad_usage
 
 if [ -n "$mode" ]; then
     # --close and --status take an optional label; nothing takes options.
@@ -247,7 +256,8 @@ if ! in_rex; then
     case $mode in
         version | doctor) ;;
         *)
-            [ -z "$run" ] || [ -n "$watch" ] || exec "$@"
+            # -w --timeout can't hold its time limit here.
+            [ -z "$run" ] || [ -n "$watch$tmo" ] || exec "$@"
             echo "beside: not in a Rex pane" >&2
             exit 1
             ;;
@@ -311,8 +321,8 @@ if not result then
 end
 if type(result) ~= "table" then result = {} end
 local version = os.getenv("BESIDE_VERSION")
-if result.version and result.version ~= version then
-    fail("the rex-beside module loaded in Rex is " .. tostring(result.version) .. ", but this command is "
+if result.version ~= version then
+    fail("the rex-beside module loaded in Rex is " .. tostring(result.version or "older") .. ", but this command is "
         .. version .. "; run rex config reload, or update the module")
 end
 if result.note then io.stderr:write("beside: ", tostring(result.note), "\n") end
@@ -333,22 +343,35 @@ pane_line() {
 # seconds when set), prints what the pane shows and exits with the
 # command's status; exits 75 when it still runs after $tmo.
 wait_pane() {
+    wp_status=''
     if [ -n "$tmo" ]; then
         # --for must be more than 0; with 0 it only looks.
-        [ "$tmo" = 0 ] || rex wait --for "${tmo}s" "$2" >/dev/null 2>&1
+        if [ "$tmo" != 0 ]; then
+            rex wait --for "${tmo}s" "$2" >/dev/null 2>&1
+            wp_status=$?
+        fi
+        # rex wait --for exits 1 on a timeout too, so the pane's state says
+        # whether the command ended. Any other state, such as one not
+        # reported yet, counts as still running.
         case $(pane_line "$1" | awk -F '\t' -v b="$2" '$4 == b { print $2 }') in
-            working | running)
+            done | error | idle | exited) wp_status='' ;;
+            '') ;; # the pane is gone: see below
+            *)
                 printf 'beside: %s is still running in pane %s; collect it with beside --wait %s\n' \
                     "$1" "$2" "$1" >&2
                 exit 75
                 ;;
         esac
     fi
-    # rex wait returns the command's exit status (at once when it has
-    # ended), and 1 when the pane closes first; tell the two apart.
-    rex wait "$2" >/dev/null 2>&1
-    wp_status=$?
+    # rex wait returns the command's exit status, at once when it has ended.
+    if [ -z "$wp_status" ]; then
+        rex wait "$2" >/dev/null 2>&1
+        wp_status=$?
+    fi
+    # It also returns 1 when the pane closes first. A pane that closed
+    # after its command ended (one not kept) has nothing more to show.
     if ! rex block inspect "$2" >/dev/null 2>&1; then
+        [ "$wp_status" = 1 ] || exit "$wp_status"
         echo "beside: the $1 pane was closed before the command finished" >&2
         exit 1
     fi
@@ -560,6 +583,7 @@ case $mode in
     close)
         set --
         [ -z "$label" ] || set -- label="$label"
+        [ -z "$force" ] || set -- "$@" force=1
         closed=$(rex_call beside_close closed -- "$@") || exit
         if [ -n "$label" ] && [ "$closed" = 0 ]; then no_pane "$label"; fi
         exit 0
@@ -570,7 +594,9 @@ esac
 
 if [ -n "$run" ]; then
     for a do set -- "$@" "argv[]=$a"; shift; done
-    set -- "$@" label="$label" cwd="$PWD"
+    # The caller's PATH, so the command finds what it would here.
+    set -- "$@" label="$label" cwd="$PWD" search_path="$PATH"
+    [ -z "$force" ] || set -- "$@" force=1
     [ -z "$keep" ] || set -- "$@" keep=1
     [ -z "$place" ] || set -- "$@" place="$place"
     if [ -n "$watch" ]; then

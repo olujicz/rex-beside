@@ -41,6 +41,8 @@ cli w4 --watch --every 1 --timeout 2 --until false -w -- echo x >/dev/null 2>&1
 out=$(cli w6 --watch --every 1 --until "grep -q 'step 3'" -- sh "$RP_TMP/counter.sh" "$RP_TMP/c6" 2>/dev/null) || rp_fail "no -w: exit status"
 printf '%s\n' "$out" | grep -qx 'block:[0-9a-f-]*' || rp_fail "no -w: stdout is not a block ID: $out"
 rp_wait "cli --status w6 | grep -q '^w6  *working'" 10 || rp_fail "no -w: status is $(cli --status w6)"
+# While it runs, the pane reports what it watches.
+cli --status w6 | grep -q 'Watching sh ' || rp_fail "status detail: $(cli --status w6)"
 out=$(cli --wait w6) || rp_fail "no -w: --wait exit status"
 printf '%s\n' "$out" | tail -n 1 | grep -Eq '^beside: converged after' || rp_fail "no -w: --wait gave $out"
 
@@ -64,8 +66,6 @@ cli --wait w9 --timeout 5 >"$RP_TMP/w9.out" 2>/dev/null
 [ $? -eq 130 ] || rp_fail "Ctrl+C: exit status; $(cat "$RP_TMP/w9.out")"
 grep -q 'beside: stopped after' "$RP_TMP/w9.out" || rp_fail "Ctrl+C: $(cat "$RP_TMP/w9.out")"
 
-# The pane reports what it watches.
-cli --status w1 | grep -q 'Watching sh' || cli --status w1 | grep -q 'done' || rp_fail "status: $(cli --status w1)"
 
 # Usage errors.
 cli --watch --every 0 x -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--every 0"

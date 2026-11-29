@@ -57,7 +57,7 @@ rp_wait "[ \"\$(here)\" = a.txt:4 ]" 5 || rp_fail "new editor not at a.txt:4: $(
 # while Neovim has unsaved changes.
 REX_BLOCK=$RP_BLOCK rex api call session.focus_block "{\"session_id\":\"$RP_SESSION\",\"block_id\":\"$RP_BLOCK\"}" >/dev/null
 rp_do beside_run label=cmd argv='["sleep","60"]' >/dev/null || rp_fail "open cmd"
-rp_do beside_close >/dev/null || rp_fail "bare close"
+rp_do beside_close force=1 >/dev/null || rp_fail "bare close"
 [ "$(rp_count_label cmd)" = 0 ] || rp_fail "bare close left the command pane"
 [ "$(rp_count_label editor)" = 1 ] || rp_fail "bare close closed the editor"
 ask 'execute("normal! ix")' >/dev/null
@@ -118,7 +118,7 @@ printf '%s' "$err" | grep -q "the editor pane is open" || rp_fail "plain reopen:
 [ "$(wc -l <"$RP_TMP/starts" | tr -d ' ')" = 1 ] || rp_fail "editor restarted: $(cat "$RP_TMP/starts")"
 rp_do beside_status | jq -r .report | grep -q "^editor	editing	x.txt	" ||
     rp_fail "plain status: $(rp_do beside_status)"
-rp_do beside_close >/dev/null
+rp_do beside_close force=1 >/dev/null
 [ "$(rp_count_label editor)" = 1 ] || rp_fail "bare close closed the editor"
 # It can't be checked for unsaved changes, so closing it by label refuses.
 err=$(rp_do beside_close label=editor 2>&1) && rp_fail "closed a plain editor"

@@ -14,7 +14,7 @@ rp_do beside_run label=b argv='["sleep","60"]' >/dev/null || rp_fail "open b"
 
 # Without one, it closes what rex-beside opened in this window, never the caller.
 rp_do beside_run label=a argv='["sleep","60"]' >/dev/null || rp_fail "reopen a"
-out=$(rp_do beside_close) || rp_fail "beside_close failed: $out"
+out=$(rp_do beside_close force=1) || rp_fail "beside_close failed: $out"
 [ "$(printf '%s' "$out" | jq .closed)" = 2 ] || rp_fail "close result: $out"
 rp_wait "[ \"\$(rp_blocks | jq --arg w '$RP_WINDOW' '[.blocks[] | select(.window_id == \$w)] | length')\" = 1 ]" 5 ||
     rp_fail "panes left in the window: $(rp_blocks | jq -c '[.blocks[].label]')"
@@ -29,8 +29,8 @@ trap 'rex kill "$other_session" >/dev/null 2>&1; rp_session_stop' EXIT
 REX_BLOCK=$other_block rex do "$RP_HARNESS" --action beside_run label=b2 argv='["sleep","60"]' >/dev/null ||
     rp_fail "open in second session"
 rp_do beside_run label=a2 argv='["sleep","60"]' >/dev/null || rp_fail "open a2"
-[ "$(rp_do beside_close | jq .closed)" = 1 ] || rp_fail "close in first session"
-out=$(REX_BLOCK=$other_block rex do "$RP_HARNESS" --action beside_close | jq .closed)
+[ "$(rp_do beside_close force=1 | jq .closed)" = 1 ] || rp_fail "close in first session"
+out=$(REX_BLOCK=$other_block rex do "$RP_HARNESS" --action beside_close force=1 | jq .closed)
 [ "$out" = 1 ] || rp_fail "second session lost its tracked pane: $out"
 
 # setup registers the actions and binds no keys.

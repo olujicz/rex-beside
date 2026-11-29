@@ -7,7 +7,8 @@ description: Show what the user should look at in a Rex pane beside yours instea
 
 `beside` opens a pane next to yours that runs a command or shows Markdown.
 Focus stays with the user, except for `--edit` and `--review`. Each label has one pane per
-tab: running again with the same label replaces that pane.
+tab: running again with the same label replaces that pane, once its
+command has ended.
 
 Use it on your own, without waiting to be asked. What the user should
 look at goes beside them, not into chat: a diff, a plan, a report, a file,
@@ -64,11 +65,15 @@ beside tf --watch [--every 5s] [--timeout 30m] [--until CHECK] [--fail CHECK] [-
   for commands that never exit, or that may outlast your shell tool's time
   limit (see Slow work).
 - Pipes and other shell syntax need `sh -c '…'`.
-- The pane gets Rex's environment, not your shell's. Put variables in the
-  command: `beside apply -- env AWS_PROFILE=prod terraform apply plan.out`.
+- The pane gets your `PATH` but Rex's other environment variables, not
+  your shell's. Put variables in the command:
+  `beside apply -- env AWS_PROFILE=prod terraform apply plan.out`.
 - Use one short label per purpose and reuse it. If beside says it can't
   replace a pane with that label (often your own pane), pick another label.
   `markdown` and `editor` are taken by beside itself.
+- beside refuses to replace a pane whose command is still running. Wait for
+  it, or add `--force` when stopping it is what you want, such as restarting
+  a dev server. Never `--force` over slow work such as an apply.
 
 ## Slow work (`slow_work`)
 
@@ -94,8 +99,8 @@ for confirmation waits there for the user. The flags that skip the prompt
 `-auto-approve`) also skip the user's chance to say no. Use them only for a
 change the user asked for, after you have shown them the plan or diff
 (`terraform plan`, `cdk diff`, `helm diff`) and they approved it. Closing
-its pane or reusing its label stops the work: never do either while an
-infrastructure change runs.
+its pane, or reusing its label with `--force`, stops the work: never do
+either while an infrastructure change runs.
 
 Watch the real end state, not the command's exit: rollout complete, app
 Synced and Healthy at the new revision, stack `*_COMPLETE`, the record
@@ -221,7 +226,8 @@ beside --close LABEL
 - Between steps, run `beside --status` rather than reading every pane. Read
   a pane by its block ID: labels repeat across tabs.
 - Close by label the panes you no longer need, such as a finished build.
-  Never run a bare `beside --close`: it closes every pane beside opened in
-  the tab, including ones the user is watching or opened themselves.
+  Closing by label stops a command that still runs. Never run a bare
+  `beside --close`: it closes every finished pane beside opened in the tab,
+  including ones the user is reading.
 - Leave the panes the user is likely watching, such as a dev server, and
   mention them in your summary.

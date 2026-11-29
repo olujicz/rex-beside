@@ -168,13 +168,17 @@ Without `-w` it prints the new pane's block ID and returns straight away.
 `-w` suits one-shot commands, such as a test run, where you want to watch
 the run and the caller needs the result.
 
-The command runs in the folder you call from, with Rex's environment, not
-your shell's: put variables in the command, as with `env` above. Outside Rex
-the command runs in the current terminal; everything else rex-beside does
-needs Rex.
+The command runs in the folder you call from, with your `PATH` but Rex's
+other environment variables: put any others in the command, as with `env`
+above. Outside Rex the command runs in the current terminal (with `-w`, but
+not with `--timeout`); everything else rex-beside does needs Rex.
 
 rex-beside only replaces panes it opened. If a pane you labelled yourself has
-the same label, it refuses and asks for another label.
+the same label, it refuses and asks for another label. It also refuses to
+replace a pane whose command is still running, since that would stop it
+halfway: wait for it, close it with `beside --close LABEL`, or pass
+`--force` to stop it and start the new command, as when you restart a dev
+server.
 
 ### Slow commands
 
@@ -344,8 +348,9 @@ Rex keeps a pane open when its command fails, so you can read it.
 ### Close, check
 
 ```sh
-beside --close tests        # close the pane labelled tests
-beside --close              # close every pane rex-beside opened in this tab
+beside --close tests        # close the pane labelled tests, even while it runs
+beside --close              # close rex-beside's panes here, except running commands
+beside --close --force      # those too
 beside --features           # what agents use beside for on their own
 beside --doctor             # check the setup and show what it would use
 beside --version
@@ -567,8 +572,8 @@ rex-beside sets no colors and no fonts of its own:
 
 - Side panes are ordinary Rex terminals, so they use your Rex theme, font,
   line height and Improve Text Contrast setting.
-- Commands run with your login shell's environment and draw their own
-  colors, exactly as they would anywhere else.
+- Commands run with your `PATH` and Rex's other environment variables, and
+  draw their own colors, exactly as they would anywhere else.
 - Markdown opens in the viewer you choose, with that viewer's own config
   and theme.
 - Status reports carry only a state and a message; Rex decides how its tab

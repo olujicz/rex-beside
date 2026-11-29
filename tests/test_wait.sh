@@ -45,6 +45,39 @@ wait
 err=$(cli --wait nope 2>&1) && rp_fail "--wait nope succeeded"
 case $err in *"no pane labelled nope"*) ;; *) rp_fail "--wait nope: $err" ;; esac
 
+# A pane that closed itself after its command succeeded: exit 0, not
+# "closed before the command finished".
+cli ok -- sleep 2 >/dev/null || rp_fail "ok: start"
+cli --wait ok >/dev/null 2>"$RP_TMP/ok.err" || rp_fail "--wait after success: $(cat "$RP_TMP/ok.err")"
+
+# --timeout 0 at once, before the pane has reported anything, is still
+# running, not an unlimited wait.
+start=$(date +%s)
+cli -w --timeout 0 z -- sleep 5 >/dev/null 2>&1
+[ $? -eq 75 ] || rp_fail "-w --timeout 0: exit status"
+[ $(($(date +%s) - start)) -le 3 ] || rp_fail "-w --timeout 0 waited"
+cli --close z
+# Leading zeros are decimal.
+cli -w --timeout 08 l0 -- true >/dev/null || rp_fail "-w --timeout 08"
+
+# A command still running isn't replaced or closed without --force.
+cli -k run -- sleep 30 >/dev/null || rp_fail "run: start"
+rp_wait "cli --status run | grep -q '^run  *working'" 10 || rp_fail "run never reported working"
+err=$(cli run -- true 2>&1) && rp_fail "replaced a running command"
+case $err in *"the run pane's command is still running"*"--force"*) ;; *) rp_fail "replace message: $err" ;; esac
+cli --close || rp_fail "bare --close failed"
+cli --status run | grep -q '^run  *working' || rp_fail "bare --close closed a running command"
+cli --force run -- true >/dev/null || rp_fail "--force did not replace it"
+# Naming the label closes it.
+cli -k named -- sleep 30 >/dev/null || rp_fail "named: start"
+rp_wait "cli --status named | grep -q '^named  *working'" 10 || rp_fail "named never reported working"
+cli --close named || rp_fail "--close LABEL of a running command"
+cli -k run2 -- sleep 30 >/dev/null || rp_fail "run2: start"
+rp_wait "cli --status run2 | grep -q '^run2  *working'" 10 || rp_fail "run2 never reported working"
+cli --close --force || rp_fail "--close --force"
+[ "$(rp_count_label run2)" = 0 ] || rp_fail "--close --force left the pane"
+cli --force --status >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--force with --status"
+
 # Usage errors.
 cli --timeout 5 l -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--timeout without -w"
 cli --wait >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--wait without a label"

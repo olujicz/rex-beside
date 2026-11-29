@@ -42,6 +42,8 @@ local actions = {
             timeout = "string?",
             until_check = "string?",
             fail_check = "string?",
+            search_path = "string?",
+            force = "string?",
         },
         run = function(actx, args)
             if not args.argv then
@@ -58,6 +60,8 @@ local actions = {
                 label = args.label,
                 argv = argv,
                 message = message,
+                path = args.search_path,
+                force = truthy(args.force),
                 keep = keep,
                 wrap = true,
                 cwd = args.cwd,
@@ -137,8 +141,10 @@ local actions = {
         name = "beside_close",
         title = "Close Side Panes",
         description = "Closes the panes rex-beside opened in this tab.",
-        args = { label = "string?" },
-        run = function(actx, args) return { closed = I.close_side_panes(actx, args.label) } end,
+        args = { label = "string?", force = "string?" },
+        run = function(actx, args)
+            return { closed = I.close_side_panes(actx, args.label, truthy(args.force)) }
+        end,
     },
     {
         name = "beside_status",

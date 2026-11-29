@@ -19,7 +19,7 @@ exists "$first" || rp_fail "returned block_id is not in the session"
 [ "$(focused)" = "$RP_BLOCK" ] || rp_fail "focus moved to $(focused)"
 
 # Same label replaces.
-second=$(rp_do beside_run label=logs argv='["sleep","60"]' | jq -r .block_id)
+second=$(rp_do beside_run label=logs argv='["sleep","60"]' force=1 | jq -r .block_id)
 [ "$(rp_count_label logs)" = 1 ] || rp_fail "replace left $(rp_count_label logs) logs panes"
 [ "$second" != "$first" ] || rp_fail "pane was not replaced"
 [ "$(focused)" = "$RP_BLOCK" ] || rp_fail "focus moved after replace"

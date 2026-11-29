@@ -223,14 +223,19 @@ eq(I.balance_steps(tree, { "a", "b" }, "horizontal"), {}, "wrong direction finds
 -- wrap_command: run.sh around a command.
 eq(
     I.wrap_command("tests", { "npm", "test" }),
-    { "/bin/sh", I.run_script, "tests", "npm", "test" },
+    { "/bin/sh", I.run_script, "tests", "", "npm", "test" },
     "wrapped command"
 )
 eq(I.run_script:match("/run%.sh$") ~= nil, true, "run.sh beside the module")
 eq(
     I.wrap_command("w", { "make" }, "Watching make"),
-    { "/bin/sh", I.run_script, "w", "-m", "Watching make", "make" },
+    { "/bin/sh", I.run_script, "w", "Watching make", "make" },
     "wrapped command with a message"
+)
+eq(
+    I.wrap_command("x", { "-m", "foo" }, nil, "/opt/bin:/usr/bin"),
+    { "/usr/bin/env", "PATH=/opt/bin:/usr/bin", "/bin/sh", I.run_script, "x", "", "-m", "foo" },
+    "wrapped command with the caller's PATH, starting with -m"
 )
 
 -- watch_argv: watch.sh around a status command, with checked options.

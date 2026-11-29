@@ -5,12 +5,13 @@ local M, I = core.M, core.I
 local call, terminal = core.call, core.terminal
 
 -- argv wrapped in run.sh, which reports its state to Rex, with message
--- as what it shows while it runs, when given.
-function I.wrap_command(label, argv, message)
-    local wrapped = { "/bin/sh", I.run_script, label }
-    if message then
-        wrapped[#wrapped + 1] = "-m"
-        wrapped[#wrapped + 1] = message
+-- as what it shows while it runs, when given. With path (the caller's
+-- PATH), run.sh and the command find programs where the caller does.
+function I.wrap_command(label, argv, message, path)
+    local wrapped = {}
+    if path and path ~= "" then wrapped = { "/usr/bin/env", "PATH=" .. path } end
+    for _, arg in ipairs({ "/bin/sh", I.run_script, label, message or "" }) do
+        wrapped[#wrapped + 1] = arg
     end
     for _, arg in ipairs(argv) do
         wrapped[#wrapped + 1] = arg
@@ -47,6 +48,26 @@ function I.watch_argv(label, argv, opts)
     return watched, "Watching " .. table.concat(argv, " ")
 end
 
+-- True while a command pane rex-beside opened still runs its command:
+-- run.sh reports working. Viewers, editors and reviews aren't commands.
+function I.command_running(ctx, block_id, entry)
+    if not entry or entry.editor or entry.review then return false end
+    return I.program_state(ctx.session_id, block_id) == "working"
+end
+
+-- Raises when the pane labelled label still runs its command and force
+-- isn't given: replacing or closing it would stop the command halfway.
+function I.check_not_running(ctx, st, block_id, label, force)
+    if force or not I.command_running(ctx, block_id, st.tab[block_id]) then return end
+    error(
+        ("the %s pane's command is still running; wait for it with beside --wait %s,"):format(
+            label,
+            label
+        ) .. " or pass --force to stop it",
+        0
+    )
+end
+
 -- The panes a new pane labelled label replaces: only ones rex-beside
 -- opened, never one the user labelled, the pane the caller runs in, or an
 -- editor (it may hold unsaved changes). Raises when there is such a pane.
@@ -79,14 +100,18 @@ end
 
 -- Opens argv in a new pane beside the caller and returns its block ID.
 -- opts: label, argv (list), place? (right or below), keep? (boolean),
--- wrap? (report status), message? (what it reports while it runs), cwd?,
--- focus? (move focus to it), detail?, fields?
+-- wrap? (report status), message? (what it reports while it runs), path?
+-- (the caller's PATH, with wrap), force? (replace a pane whose command
+-- still runs), cwd?, focus? (move focus to it), detail?, fields?
 -- (merged into its state entry). Returns the block ID and, when the pane
 -- went elsewhere for lack of room, a note saying so.
 function I.open_beside(ctx, opts)
     local config = M.config or {}
     local st = I.tab_state(ctx)
     local replace = I.replace_ids(st, opts.label)
+    for _, id in ipairs(replace) do
+        I.check_not_running(ctx, st, id, opts.label, opts.force)
+    end
 
     -- Which stack: the one asked for, else the replaced pane's, else the
     -- one the tab used last, else the one that suits the caller's size.
@@ -143,7 +168,7 @@ function I.open_beside(ctx, opts)
     end
 
     local argv = opts.argv
-    if opts.wrap then argv = I.wrap_command(opts.label, opts.argv, opts.message) end
+    if opts.wrap then argv = I.wrap_command(opts.label, opts.argv, opts.message, opts.path) end
     local options = { command = argv, cwd = opts.cwd or I.caller_cwd(ctx) }
     if opts.keep then options.exit = { on_completion = false } end
     local created = call("session.new_split", {
@@ -232,9 +257,9 @@ end
 -- Closes the panes rex-beside opened in the caller's window, only those
 -- labelled label when it is given (editors only then, and never a Neovim
 -- with unsaved changes or another editor, which it can't check), and evens
--- out what is left. Returns the
--- count.
-function I.close_side_panes(ctx, label)
+-- out what is left. Without a label, a pane whose command still runs is
+-- left open unless force; naming the label closes it. Returns the count.
+function I.close_side_panes(ctx, label, force)
     local st = I.tab_state(ctx)
     local ids = {}
     for id, entry in pairs(st.tab) do
@@ -243,7 +268,7 @@ function I.close_side_panes(ctx, label)
             wanted = st.blocks[id].label == label
             if wanted and entry.editor then I.check_editor_closable(entry) end
         else
-            wanted = not entry.editor
+            wanted = not entry.editor and (force or not I.command_running(ctx, id, entry))
         end
         if wanted then ids[#ids + 1] = id end
     end
