@@ -34,6 +34,10 @@ make lint    # StyLua, lua-language-server, shellcheck, Prettier
 make test    # needs a running local Rex server and jq
 ```
 
+`install.sh` links the folder it runs from, so Rex runs whatever that
+folder holds. Run it from a worktree you don't edit to keep what Rex runs
+stable while you switch branches.
+
 `make test-offline` runs the offline unit tests and the tests that need no
 Rex (what CI runs). Fix the
 cause of a shellcheck warning; disable one only with a comment saying why.
@@ -42,3 +46,15 @@ and temp folders and must clean them up.
 
 When the CLI's behaviour changes, update `README.md`, the skill and
 `demo/run.sh` in the same commit; `tests/test_demo.sh` runs the demo.
+
+## Working beside other agents
+
+Several agents often work on this repo at once. Before your first edit,
+run `beside --agents`; if another agent shows `SAME CHECKOUT`, work in your
+own worktree and never switch the branch of a checkout another agent is
+using. After your branch is merged, remove your worktree and branch as the
+skill's "Working beside other agents" section says. Tests run the module
+from the checkout they're in (through `tests/harness.lua`), so a worktree
+tests its own code; tests running at the same time in other checkouts can
+make layout tests flaky, so rerun a failure once on its own before chasing
+it.
