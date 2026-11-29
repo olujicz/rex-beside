@@ -385,19 +385,19 @@ nothing is changed.
 ### Actions
 
 rex-beside's actions are grouped under "Beside" in the command palette. Run
-from the palette or a key, `beside_run`, `beside_markdown` and
-`beside_status` ask for what they need; `beside_edit` needs files, so use
-`beside --edit`:
+from the palette or a key, `beside_run`, `beside_markdown`, `beside_edit`
+and `beside_status` ask for what they need. The file pickers list the most
+recently changed files first and show how long ago each changed:
 
-| Action            | In the palette                                                        |
-| ----------------- | --------------------------------------------------------------------- |
-| `beside_run`      | Run Command Beside…: asks for a command and runs it beside you.       |
-| `beside_markdown` | Show Markdown Beside…: picks a Markdown file in this repository.      |
-| `beside_edit`     | Opens files in your editor beside you (from `beside --edit`).         |
-| `beside_review`   | Review Changes Beside: opens your review tool on uncommitted changes. |
-| `beside_status`   | Side Panes…: lists the side panes with their state; focuses one.      |
-| `beside_close`    | Close Side Panes: closes every side pane in this tab except editors.  |
-| `beside_info`     | Reports the version, Markdown viewer and editor.                      |
+| Action            | In the palette                                                                    |
+| ----------------- | --------------------------------------------------------------------------------- |
+| `beside_run`      | Run Command Beside…: asks for a command and runs it beside you.                   |
+| `beside_markdown` | Show Markdown Beside…: picks a Markdown file in this repository.                  |
+| `beside_edit`     | Edit File Beside…: picks a file in this repository and opens it in your editor.   |
+| `beside_review`   | Review Changes Beside: opens your review tool on uncommitted changes.             |
+| `beside_status`   | Side Panes…: lists the side panes with their state; focuses, zooms or closes one. |
+| `beside_close`    | Close Side Panes: closes every side pane in this tab except editors.              |
+| `beside_info`     | Reports the version, Markdown viewer and editor.                                  |
 
 The `beside` command calls the same actions with arguments, as do
 `rex do beside_run label=tests argv='["npm","test"]'` and scripts. To put
@@ -441,8 +441,9 @@ require("rex-beside").setup{
 
 rex.bind("ctrl+cmd+r", "beside_run")      -- asks for a command, runs it beside you
 rex.bind("ctrl+cmd+m", "beside_markdown") -- picks a Markdown file in this repository
+rex.bind("ctrl+cmd+e", "beside_edit")     -- picks a file and opens it in your editor
 rex.bind("ctrl+cmd+v", "beside_review")   -- reviews uncommitted changes beside you
-rex.bind("ctrl+cmd+s", "beside_status")   -- lists side panes, focuses one
+rex.bind("ctrl+cmd+s", "beside_status")   -- lists side panes; focus, zoom or close one
 rex.bind("ctrl+cmd+w", "beside_close")    -- closes side panes, keeps editors
 ```
 

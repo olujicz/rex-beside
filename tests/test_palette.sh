@@ -1,9 +1,12 @@
 #!/bin/sh
-# The command palette flows (prompt, pane menu, Markdown picker), with
+# The command palette flows (prompt, pane menu, Markdown and file pickers), with
 # scripted answers standing in for the person.
 set -u
 . "$(dirname "$0")/lib.sh"
 trap rp_session_stop EXIT
+# Its own repository, so the pickers list only the files made here.
+mkdir -p "$RP_TMP"
+git -C "$RP_TMP" init -q || rp_fail "cannot make a repository"
 rp_session_start
 printf '# note\n' >"$RP_TMP/note.md"
 # The picker looks in the caller's folder, which Rex knows once its shell runs.
@@ -14,7 +17,7 @@ shell_cwd() {
 }
 # shellcheck disable=SC2016 # rp_wait evaluates it later
 rp_wait '[ -n "$(shell_cwd)" ]' 10 || rp_fail "the test pane's shell never started"
-out=$(REX_BLOCK=$RP_BLOCK rex do "$RP_REPO/tests/palette.lua" session="$RP_SESSION" block="$RP_BLOCK" 2>&1)
+out=$(REX_BLOCK=$RP_BLOCK rex do "$RP_REPO/tests/palette.lua" session="$RP_SESSION" block="$RP_BLOCK" tmp="$RP_TMP" 2>&1)
 [ "$out" = '"ok"' ] || rp_fail "palette flows: $out"
 [ "$(rp_count_label markdown)" = 1 ] || rp_fail "no markdown pane from the picker"
 exit 0

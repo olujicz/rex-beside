@@ -1,5 +1,6 @@
 -- Runs rex-beside's command palette flows with scripted answers in place of
--- rex.ui. Run: rex do tests/palette.lua session=ID block=ID tmp=DIR
+-- rex.ui. Run: rex do tests/palette.lua session=ID block=ID tmp=DIR, where
+-- DIR is the test pane's folder, holding note.md.
 local here = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/") or "."
 package.path = here:gsub("/tests$", "")
     .. "/lua/?.lua;"
@@ -43,27 +44,84 @@ local before = labels()
 answers = { nil }
 check(I.run_prompt(ctx) == nil and labels() == before, "a cancelled prompt opened a pane")
 
--- Side Panes…: choosing a pane focuses it.
-local chosen
+-- Side Panes…: the pane, then what to do with it. Focus moves to it.
+local function choose(title)
+    return function(spec)
+        for _, item in ipairs(spec.items) do
+            if item.title == title then return item.id end
+        end
+    end
+end
+local function sleep_id()
+    for _, p in ipairs(I.pane_list(ctx)) do
+        if p.label == "sleep" then return p.id end
+    end
+end
+local function focused_block()
+    local view = rex.call("session.view", { session_id = ctx.session_id }) or {}
+    for _, w in ipairs(view.windows or {}) do
+        if w.focused_block_id then return w.focused_block_id end
+    end
+end
+answers = { choose("sleep"), "focus" }
+local returned = I.panes_menu(ctx)
+check(returned and returned.block_id == sleep_id(), "panes menu chose nothing")
+check(asked[#asked] == "sleep (running)", "action picker title: " .. tostring(asked[#asked]))
+check(focused_block() == sleep_id(), "panes menu did not focus the pane")
+
+-- Cancelling the second question does nothing.
+answers = { choose("sleep"), nil }
+check(I.panes_menu(ctx) == nil, "a cancelled action did something")
+
+-- Zoom zooms it (and again undoes it).
+answers = { choose("sleep"), "zoom" }
+returned = I.panes_menu(ctx)
+check(returned and returned.action == "zoom", "zoom did not run")
+answers = { choose("sleep"), "zoom" }
+I.panes_menu(ctx)
+
+-- Close stops the running command and closes its pane.
+answers = { choose("sleep"), "close" }
+I.panes_menu(ctx)
+check(sleep_id() == nil, "close left the pane: " .. labels())
+I.focus_block(ctx, ctx.block_id)
+
+-- The file pickers list the most recently changed first, with how long ago.
+local tmp = rex.args.tmp
+rex.exec({ "/usr/bin/touch", "-t", "202001010000", tmp .. "/old.md" })
+local root, files = I.markdown_files(tmp)
+local times
+files, times = I.recent_first(root, files)
+check(
+    files[1] == "note.md" and files[#files] == "old.md",
+    "not recent first: " .. table.concat(files, ",")
+)
+local items = I.pick_items(root, files, times, os.time())
+check(
+    items[1].detail == "just now" and items[#items].detail:find("y ago", 1, true),
+    "ages: " .. rex.json.encode(items)
+)
+
+-- Show Markdown Beside… without a file opens the picker, newest first.
+local offered
 answers = {
     function(spec)
-        for _, item in ipairs(spec.items) do
-            if item.title == "sleep" then chosen = item.id end
-        end
-        return chosen
+        offered = spec.items[1].title
+        return spec.items[1].id
     end,
 }
-local returned = I.panes_menu(ctx)
-check(chosen ~= nil and returned == chosen, "panes menu chose nothing")
-local view = rex.call("session.view", { session_id = ctx.session_id }) or {}
-local focused
-for _, w in ipairs(view.windows or {}) do
-    focused = focused or w.focused_block_id
-end
-check(focused == chosen, "panes menu did not focus the pane")
-
--- Show Markdown Beside… without a file opens the picker.
-answers = { function(spec) return spec.items[1].id end }
 local shown = I.show_markdown_pick(ctx)
 check(shown and shown.block_id, "markdown picker opened nothing")
+check(offered == "note.md", "markdown picker offered first: " .. tostring(offered))
+
+-- Edit File Beside… without targets picks a file and opens it.
+local editor = tmp .. "/fake-editor"
+local f = assert(io.open(editor, "w"))
+f:write("#!/bin/sh\nexec sleep 60\n")
+f:close()
+rex.exec({ "/bin/chmod", "+x", editor })
+answers = { choose("old.md") }
+local edited = I.edit_pick(ctx, { visual = editor })
+check(edited and edited.block_ids and edited.block_ids[1], "edit picker opened nothing")
+check(asked[#asked] == "Edit File Beside", "edit picker title: " .. tostring(asked[#asked]))
 return "ok"

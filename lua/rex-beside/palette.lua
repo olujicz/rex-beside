@@ -2,6 +2,7 @@
 -- pass, with rex.ui.input and rex.ui.pick.
 local core = require("rex-beside.core")
 local I = core.I
+local exec_ok = core.exec_ok
 
 function I.interactive(ctx) return ctx and (ctx.origin == "palette" or ctx.origin == "key") end
 
@@ -13,6 +14,9 @@ function I.label_for(command)
     return label:sub(1, 24)
 end
 
+-- Picker icons for side panes by label; commands get "terminal".
+local pane_icons = { markdown = "document", editor = "code" }
+
 -- Picker items for side panes: label, what it's doing, and its state.
 function I.pane_items(panes)
     local items = {}
@@ -22,7 +26,149 @@ function I.pane_items(panes)
             title = p.label,
             subtitle = p.detail ~= "" and p.detail or nil,
             detail = p.state,
-            icon = p.label == "markdown" and "document" or "terminal",
+            icon = pane_icons[p.label] or "terminal",
+        }
+    end
+    return items
+end
+
+-- What can be done to a side pane from the Side Panes menu. Closing a
+-- command that still runs stops it, so that choice says so.
+function I.pane_action_items(pane)
+    local close = "Close"
+    if pane.state == "working" or (pane.state == "running" and pane.label ~= "markdown") then
+        close = "Stop and close"
+    end
+    return {
+        { id = "focus", title = "Focus", subtitle = "Move the cursor to " .. pane.label },
+        { id = "zoom", title = "Zoom", subtitle = "Fill the tab with it; zoom again to undo" },
+        {
+            id = "close",
+            title = close,
+            subtitle = "Close " .. pane.label .. " and even out the rest",
+        },
+    }
+end
+
+-- Files under the caller's Git root (tracked and untracked, not ignored)
+-- or, outside Git, up to three folders down from cwd, leaving out hidden
+-- ones. glob (such as "*.md") limits them by name. Returns the root and
+-- the paths relative to it, by name.
+function I.project_files(cwd, glob)
+    local root = cwd
+    local in_repo, repo = exec_ok({ "/usr/bin/git", "-C", cwd, "rev-parse", "--show-toplevel" })
+    local files = {}
+    if in_repo then
+        root = repo.stdout:gsub("\n$", "")
+        local argv = {
+            "/usr/bin/git",
+            "-C",
+            root,
+            "-c",
+            "core.quotePath=false",
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        }
+        if glob then
+            argv[#argv + 1] = "--"
+            argv[#argv + 1] = glob
+        end
+        local listed_ok, listed = exec_ok(argv)
+        local seen = {}
+        for name in (listed_ok and listed.stdout or ""):gmatch("[^%z]+") do
+            -- A file with unmerged changes is listed once per stage.
+            if not seen[name] then
+                seen[name] = true
+                files[#files + 1] = name
+            end
+        end
+    else
+        local argv = { "/usr/bin/find", cwd, "-maxdepth", "3", "-type", "f", "!", "-path", "*/.*" }
+        if glob then
+            argv[#argv + 1] = "-name"
+            argv[#argv + 1] = glob
+        end
+        local found_ok, found = exec_ok(argv)
+        for line in (found_ok and found.stdout or ""):gmatch("[^\n]+") do
+            files[#files + 1] = line:sub(#cwd + 2)
+        end
+    end
+    table.sort(files)
+    return root, files
+end
+
+-- When each of files (relative to root) last changed, in seconds since
+-- the epoch, by path, from one stat call: GNU's flags, else BSD's. Files
+-- that are gone have no time; so has every file when stat fails.
+function I.file_times(root, files)
+    local times = {}
+    if #files == 0 then return times end
+    for _, format in ipairs({ { "-c", "%Y %n" }, { "-f", "%m %N" } }) do
+        local argv = { "/usr/bin/stat", format[1], format[2], "--" }
+        for _, f in ipairs(files) do
+            argv[#argv + 1] = f
+        end
+        local result = rex.exec(argv, { cwd = root })
+        for line in (result and result.stdout or ""):gmatch("[^\n]+") do
+            local t, name = line:match("^(%d+) (.+)$")
+            if t then times[name] = tonumber(t) end
+        end
+        if next(times) then return times end
+    end
+    return times
+end
+
+-- files, the most recently changed first (then by name), without the ones
+-- that are gone, and their times (see file_times).
+function I.recent_first(root, files)
+    local times = I.file_times(root, files)
+    if not next(times) then return files, times end
+    local present = {}
+    for _, f in ipairs(files) do
+        if times[f] then present[#present + 1] = f end
+    end
+    table.sort(present, function(a, b)
+        if times[a] ~= times[b] then return times[a] > times[b] end
+        return a < b
+    end)
+    return present, times
+end
+
+-- How long ago seconds is, in a few characters, such as "5 min ago".
+function I.ago(seconds)
+    if seconds < 60 then return "just now" end
+    local steps = {
+        { 3600, 60, "min" },
+        { 86400, 3600, "h" },
+        { 86400 * 60, 86400, "d" },
+        { 86400 * 730, 86400 * 30, "mo" },
+    }
+    for _, step in ipairs(steps) do
+        if seconds < step[1] then return ("%d %s ago"):format(seconds / step[2], step[3]) end
+    end
+    return ("%d y ago"):format(seconds / (86400 * 365))
+end
+
+-- rex.ui.pick shows at most this many items.
+I.pick_limit = 2000
+
+-- Picker items for files: the name as title, its folder as subtitle and,
+-- with times and now, how long ago it changed; cut to the picker's limit.
+function I.pick_items(root, files, times, now)
+    local items = {}
+    for i, rel in ipairs(files) do
+        if i > I.pick_limit then break end
+        local dir, name = rel:match("^(.*)/([^/]+)$")
+        local t = times and times[rel]
+        items[#items + 1] = {
+            id = root .. "/" .. rel,
+            title = name or rel,
+            subtitle = dir,
+            detail = t and now and I.ago(math.max(0, now - t)) or nil,
+            icon = "document",
         }
     end
     return items
@@ -56,6 +202,50 @@ function I.panes_menu(ctx)
     if #panes == 0 then error("No side panes in this tab", 0) end
     local id = I.picked(rex.ui.pick({ title = "Side panes", items = I.pane_items(panes) }))
     if not id then return nil end
-    I.focus_block(ctx, id)
-    return id
+    local pane
+    for _, p in ipairs(panes) do
+        if p.id == id then pane = p end
+    end
+    local action = I.picked(rex.ui.pick({
+        title = pane.label .. " (" .. pane.state .. ")",
+        items = I.pane_action_items(pane),
+    }))
+    if action == "focus" then
+        I.focus_block(ctx, id)
+    elseif action == "zoom" then
+        core.call("session.zoom_block", { session_id = ctx.session_id, block_id = id })
+    elseif action == "close" then
+        I.close_side_panes(ctx, pane.label, true)
+    else
+        return nil
+    end
+    return { block_id = id, action = action }
+end
+
+-- Picks a file under the caller's repository, the most recently changed
+-- first, and opens it in the editor beside the caller. args: the
+-- beside_edit action's, without targets.
+function I.edit_pick(ctx, args)
+    I.require_pane(ctx)
+    I.require_local(ctx)
+    local cwd = args.cwd or I.caller_cwd(ctx)
+    local root, files = I.project_files(cwd)
+    if #files == 0 then error("No files under " .. root, 0) end
+    local times
+    files, times = I.recent_first(root, files)
+    local path = I.picked(rex.ui.pick({
+        title = "Edit File Beside",
+        confirm = "Edit",
+        items = I.pick_items(root, files, times, os.time()),
+    }))
+    if not path then return nil end
+    return I.edit(ctx, {
+        targets = { path },
+        cwd = cwd,
+        search_path = args.search_path,
+        focus = true,
+        visual = args.visual or os.getenv("VISUAL"),
+        editor = args.editor or os.getenv("EDITOR"),
+        place = args.place,
+    })
 end

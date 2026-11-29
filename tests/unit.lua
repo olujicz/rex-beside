@@ -129,6 +129,59 @@ for i = 1, I.pick_limit + 5 do
     many[i] = ("f%d.md"):format(i)
 end
 eq(#I.pick_items("/r", many), I.pick_limit, "pick limit")
+eq(I.pick_items("/r", { "a.md", "b.md" }, { ["a.md"] = 1000 - 300 }, 1000), {
+    { detail = "5 min ago", icon = "document", id = "/r/a.md", title = "a.md" },
+    { icon = "document", id = "/r/b.md", title = "b.md" },
+}, "pick items with times")
+
+-- ago: how long ago, in a few characters.
+eq({
+    I.ago(5),
+    I.ago(59),
+    I.ago(60),
+    I.ago(3599),
+    I.ago(3600),
+    I.ago(86399),
+    I.ago(86400 * 2),
+    I.ago(86400 * 45),
+    I.ago(86400 * 90),
+    I.ago(86400 * 800),
+}, {
+    "just now",
+    "just now",
+    "1 min ago",
+    "59 min ago",
+    "1 h ago",
+    "23 h ago",
+    "2 d ago",
+    "45 d ago",
+    "3 mo ago",
+    "2 y ago",
+}, "ago")
+
+-- pane_items: icons by kind of pane.
+eq(
+    I.pane_items({
+        { id = "1", label = "markdown", detail = "", state = "running" },
+        { id = "2", label = "editor", detail = "a.lua", state = "editing" },
+        { id = "3", label = "tests", detail = "", state = "done" },
+    }),
+    {
+        { detail = "running", icon = "document", id = "1", title = "markdown" },
+        { detail = "editing", icon = "code", id = "2", subtitle = "a.lua", title = "editor" },
+        { detail = "done", icon = "terminal", id = "3", title = "tests" },
+    },
+    "pane items"
+)
+
+-- pane_action_items: closing a running command says it stops it.
+local function close_title(pane) return I.pane_action_items(pane)[3].title end
+eq({
+    close_title({ label = "tests", state = "working" }),
+    close_title({ label = "server", state = "running" }),
+    close_title({ label = "markdown", state = "running" }),
+    close_title({ label = "tests", state = "done" }),
+}, { "Stop and close", "Stop and close", "Close", "Close" }, "pane actions")
 
 -- side_place: by the caller's shape in pixels, whatever the display.
 eq({
