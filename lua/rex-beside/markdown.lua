@@ -3,28 +3,11 @@ local core = require("rex-beside.core")
 local M, I = core.M, core.I
 local exec_ok = core.exec_ok
 
--- Markdown and editor actions run programs (git, which, test) where Rex
--- runs, so they can't serve a pane that belongs to a remote host.
-function I.require_local(ctx)
-    if ctx and ctx.server then
-        error(
-            "rex-beside can't open this for a pane on a remote host ("
-                .. tostring(ctx.server)
-                .. ") yet; run beside there instead",
-            0
-        )
-    end
-end
-
 -- What a Markdown pane shows, for --status: the file, with ~ for the home
 -- folder, or "piped Markdown" for text piped to the command.
 function I.markdown_detail(path, home)
-    home = home or os.getenv("HOME")
     if path:match("/stdin%-[^/]*%.md$") then return "Showing piped Markdown" end
-    if home and home ~= "" and path:sub(1, #home + 1) == home .. "/" then
-        path = "~" .. path:sub(#home + 1)
-    end
-    return "Showing " .. path
+    return "Showing " .. I.home_short(path, home)
 end
 
 -- Opens a Markdown file beside the caller. args: path (absolute),
@@ -36,7 +19,8 @@ function I.show_markdown(ctx, args)
     local dir = path:match("^(.*)/[^/]*$")
     if dir == "" then dir = "/" end
     -- Create the file if missing, so it can be shown before it is written.
-    local file = io.open(path, "a")
+    -- A file that exists only needs to be readable.
+    local file = io.open(path, "r") or io.open(path, "a")
     if not file then
         if not exec_ok({ "/bin/test", "-d", dir }) then error("no such directory: " .. dir, 0) end
         error("cannot create " .. path, 0)
@@ -61,11 +45,11 @@ end
 -- picker. Returns the root and the paths relative to it.
 function I.markdown_files(cwd)
     local root = cwd
-    local repo = rex.exec({ "/usr/bin/git", "-C", cwd, "rev-parse", "--show-toplevel" })
+    local in_repo, repo = exec_ok({ "/usr/bin/git", "-C", cwd, "rev-parse", "--show-toplevel" })
     local files = {}
-    if repo and repo.ok then
+    if in_repo then
         root = repo.stdout:gsub("\n$", "")
-        local listed = rex.exec({
+        local listed_ok, listed = exec_ok({
             "/usr/bin/git",
             "-C",
             root,
@@ -79,13 +63,13 @@ function I.markdown_files(cwd)
             "--",
             "*.md",
         })
-        for name in (listed and listed.ok and listed.stdout or ""):gmatch("[^%z]+") do
+        for name in (listed_ok and listed.stdout or ""):gmatch("[^%z]+") do
             files[#files + 1] = name
         end
     else
-        local found =
-            rex.exec({ "/usr/bin/find", cwd, "-maxdepth", "3", "-name", "*.md", "-type", "f" })
-        for line in (found and found.ok and found.stdout or ""):gmatch("[^\n]+") do
+        local found_ok, found =
+            exec_ok({ "/usr/bin/find", cwd, "-maxdepth", "3", "-name", "*.md", "-type", "f" })
+        for line in (found_ok and found.stdout or ""):gmatch("[^\n]+") do
             files[#files + 1] = line:sub(#cwd + 2)
         end
     end

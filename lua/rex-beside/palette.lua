@@ -2,7 +2,6 @@
 -- pass, with rex.ui.input and rex.ui.pick.
 local core = require("rex-beside.core")
 local I = core.I
-local call = core.call
 
 function I.interactive(ctx) return ctx and (ctx.origin == "palette" or ctx.origin == "key") end
 
@@ -57,6 +56,6 @@ function I.panes_menu(ctx)
     if #panes == 0 then error("No side panes in this tab", 0) end
     local id = I.picked(rex.ui.pick({ title = "Side panes", items = I.pane_items(panes) }))
     if not id then return nil end
-    call("session.focus_block", { session_id = ctx.session_id, block_id = id })
+    I.focus_block(ctx, id)
     return id
 end

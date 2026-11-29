@@ -11,7 +11,7 @@
 #   --uninstall       remove the links this checkout made, the skill's too
 set -u
 
-repo=$(cd "$(dirname "$0")" && pwd)
+repo=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 prefix=$HOME/.local/bin
 config_file=${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}
 config_dir=$(dirname "$config_file")

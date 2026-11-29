@@ -4,6 +4,7 @@ local core = require("rex-beside.core")
 local M, I = core.M, core.I
 
 local default_ratio = 45
+I.default_ratio = default_ratio
 
 -- The configuration from setup's options. A bad or unknown option is
 -- reported through warn(message) and left at its default, so a typo never

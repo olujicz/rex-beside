@@ -274,6 +274,11 @@ eq(
     "start at a line"
 )
 eq(
+    I.nvim_start_argv({ "/bin/nvim" }, "/s/sock", { { path = "/p/x", line = 42, col = 7 } }),
+    { "/bin/nvim", "--listen", "/s/sock", "+call cursor(42, 7)", "/p/x" },
+    "start at a line and column"
+)
+eq(
     I.plain_editor_argv({ "/bin/hx" }, { { path = "/p/x", line = 9 }, { path = "/p/y" } }),
     { "/bin/hx", "+9", "/p/x", "/p/y" },
     "plain +line and every file"
