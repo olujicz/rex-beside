@@ -89,7 +89,8 @@ set_place() { # set_place -p PLACE ...
 
 # ---- Detached jobs ----------------------------------------------------------
 # Internal; not in usage. `beside --_job` is the detached runner that
-# start_job launches. A job's state lives in a folder of files (see the plan).
+# start_job launches. A job's state lives in a folder of files; see "The job
+# folder" in docs/architecture.md.
 
 # The per-user folder under $TMPDIR, created and checked: a folder someone
 # else made, others can write to, or a link would let them read or redirect
@@ -270,7 +271,10 @@ timed() {
         sleep "$t_left" &
         s=$!
         wait "$s" && kill -ALRM "$$" 2>/dev/null
-    ) &
+    ) >/dev/null 2>&1 &
+    # No output: a TERM that lands before s is set leaves the sleep behind,
+    # and if it held our stdout, a caller reading it (beside --watch outside
+    # Rex in $(...)) would wait for the whole timeout.
     t_timer=$!
     wait "$t_pid"
     t_rc=$?
