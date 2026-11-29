@@ -104,16 +104,33 @@ printf 'x\ny' | cmp -s - "$RP_TMP/n.out" || rp_fail "--wait is not byte-exact"
 
 # A runner killed outright: --wait says so and returns 1.
 cli --after 0 k -- sleep 30 >/dev/null 2>&1
-pg=''
-for d in "$RP_TMP"/rex-beside-*/job-*; do
-    [ "$(cat "$d/label" 2>/dev/null)" = k ] && pg=$(cat "$d/pgid")
-done
+job_pgid() { # job_pgid LABEL: the pgid file's content of the job with that label
+    for d in "$RP_TMP"/rex-beside-*/job-*; do
+        [ "$(cat "$d/label" 2>/dev/null)" = "$1" ] && [ -s "$d/pgid" ] && cat "$d/pgid" && return 0
+    done
+    return 1
+}
+rp_wait "job_pgid k" || rp_fail "killed: no pgid file"
+pg=$(job_pgid k)
 [ -n "$pg" ] || rp_fail "killed: no pgid"
 kill -KILL "-$pg"
 cli --wait k >/dev/null 2>"$RP_TMP/k.err"
 [ $? -eq 1 ] || rp_fail "killed: exit status"
 grep -q 'the k command ended without reporting its status' "$RP_TMP/k.err" || rp_fail "killed: stderr is $(cat "$RP_TMP/k.err")"
 rp_wait "[ -z \"\$(jobs_left)\" ]" 10 || rp_fail "killed: left a job folder: $(jobs_left)"
+
+# Without job control (dash, no tty) the runner shares its starter's group:
+# a running job must not be taken for a lost one.
+if command -v dash >/dev/null 2>&1; then
+    mkdir -p "$RP_TMP/nojc"
+    ln -sf "$(command -v dash)" "$RP_TMP/nojc/sh"
+    printf '#!/bin/sh\nexit 1\n' >"$RP_TMP/nojc/setsid"
+    chmod +x "$RP_TMP/nojc/setsid"
+    out=$(PATH="$RP_TMP/nojc:$PATH" REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_HARNESS dash "$RP_REPO/bin/beside" \
+        --after 5 -w nj -- sh -c 'sleep 2; echo real' 2>"$RP_TMP/nj.err") || rp_fail "no job control: exit status; $(cat "$RP_TMP/nj.err")"
+    [ "$out" = real ] || rp_fail "no job control: got '$out' $(cat "$RP_TMP/nj.err")"
+    [ ! -s "$RP_TMP/nj.err" ] || rp_fail "no job control: stderr $(cat "$RP_TMP/nj.err")"
+fi
 
 # Usage errors.
 err=$(cli --after 5x l -- true 2>&1)

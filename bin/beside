@@ -427,13 +427,15 @@ wait_status() {
     done
 }
 
-# job_gone DIR: the job has started (its pgid file exists), its process
-# group is dead and it left no status. The status is looked at again after
+# job_gone DIR: the job has started (its pgid file exists), its runner
+# is dead and it left no status. The status is looked at again after
 # the group check, since a job that just finished is dead too.
 job_gone() {
     jg_pgid=$(cat "$1/pgid" 2>/dev/null)
     case $jg_pgid in '' | *[!0-9]*) return 1 ;; esac
-    kill -0 "-$jg_pgid" 2>/dev/null && return 1
+    # The runner itself, not its group: without job control (dash, no tty) it
+    # shares its starter's group, and it writes the status before it exits.
+    kill -0 "$jg_pgid" 2>/dev/null && return 1
     [ ! -f "$1/status" ]
 }
 

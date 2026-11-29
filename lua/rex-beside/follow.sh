@@ -26,7 +26,9 @@ fmt_secs() {
 forward_int() {
     pgid=$(cat "$dir/pgid" 2>/dev/null)
     case $pgid in '' | *[!0-9]*) return ;; esac
-    kill -INT "-$pgid" 2>/dev/null
+    # The runner leads its own group unless it started without job control;
+    # then only the runner can be signalled (best effort: CMD may not get it).
+    kill -INT "-$pgid" 2>/dev/null || kill -INT "$pgid" 2>/dev/null
 }
 trap forward_int INT
 
@@ -75,7 +77,7 @@ while :; do
         case $pgid in
             '' | *[!0-9]*) ;;
             *)
-                if ! kill -0 "-$pgid" 2>/dev/null && [ ! -f "$dir/status" ]; then
+                if ! kill -0 "$pgid" 2>/dev/null && [ ! -f "$dir/status" ]; then
                     printf 'beside: the %s command ended without reporting its status\n' "$(cat "$dir/label" 2>/dev/null)"
                     : >"$dir/lost"
                     printf '1\n' >"$dir/status.tmp" && mv "$dir/status.tmp" "$dir/status"
