@@ -117,6 +117,7 @@ end
 -- run.sh, which runs a side pane's command, lives in this folder.
 local dir = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/") or "."
 I.run_script = dir .. "/run.sh"
+I.follow_script = dir .. "/follow.sh"
 
 return {
     M = M,

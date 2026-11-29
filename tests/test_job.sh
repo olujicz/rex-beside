@@ -131,4 +131,54 @@ rp_wait "[ -f W7/view ]" || rp_fail "long-every watch did not start"
 kill -INT "-$(cat W7/pgid)"
 done_in W7 3 || rp_fail "watch with EVERY=30 did not stop within 3s of SIGINT"
 [ "$(cat W7/status)" = 130 ] || rp_fail "long-every SIGINT status is $(cat W7/status)"
+
+# follow.sh: shows a job in the pane and exits with its status.
+FOLLOW=$RP_REPO/lua/rex-beside/follow.sh
+# detached DIR KIND ARGS...: starts a runner in its own group, as the CLI does.
+detached() {
+    d=$1
+    shift
+    echo "$1" >"$d/kind" # written by start_job in the CLI
+    own_group sh "$RP_REPO/bin/beside" --_job "$@"
+    rp_wait "[ -f $d/pgid ]" || rp_fail "runner for $d did not start"
+}
+
+mkdir F1
+detached F1 run F1 -- sh -c "printf 'one\n'; sleep 1; printf 'two'"
+sh "$FOLLOW" F1 >F1.txt || rp_fail "follow exit code for a good job"
+[ "$(cat F1.txt)" = "$(printf 'one\ntwo')" ] || rp_fail "follow printed: $(cat F1.txt)"
+
+mkdir F2
+detached F2 run F2 -- sh -c 'echo oops >&2; exit 5'
+sh "$FOLLOW" F2 >F2.txt
+[ $? -eq 5 ] || rp_fail "follow did not exit with the job's status"
+tail -n 1 F2.txt | grep -q '^beside: exit 5 after ' || rp_fail "follow's last line: $(tail -n 1 F2.txt)"
+grep -q oops F2.txt || rp_fail "follow lost stderr"
+
+mkdir F3
+rm -f C
+detached F3 watch F3 f3 1 30 "grep -q 'step 2'" '' -- sh count.sh
+sh "$FOLLOW" F3 >F3.txt || rp_fail "follow exit code for a converged watch"
+grep -q '^beside: converged after ' F3.txt || rp_fail "follow lost the closing line: $(cat -v F3.txt)"
+
+# Ctrl+C in the pane: follow forwards it to the job's group and exits with its status.
+mkdir F4
+detached F4 run F4 -- sleep 30
+# shellcheck disable=SC2016 # $1 and $? expand in the started shell
+own_group sh -c 'trap : INT; sh "$1" F4 >F4.txt; echo $? >F4.rc' x "$FOLLOW"
+fsub=$sub
+sleep 1
+kill -INT "-$fsub"
+done_in F4 5 || rp_fail "Ctrl+C did not reach the job"
+[ "$(cat F4/status)" = 130 ] || rp_fail "job status after Ctrl+C is $(cat F4/status)"
+rp_wait "[ -f F4.rc ]" 5 || rp_fail "follow did not exit after Ctrl+C"
+[ "$(cat F4.rc)" = 130 ] || rp_fail "follow exit after Ctrl+C is $(cat F4.rc)"
+
+# follow killed with -9: the job still finishes.
+mkdir F5
+detached F5 run F5 -- sh -c 'sleep 2; echo fin'
+own_group sh "$FOLLOW" F5
+kill -KILL "-$sub" 2>/dev/null
+done_in F5 6 || rp_fail "job did not finish after follow was killed"
+[ "$(cat F5/status)" = 0 ] || rp_fail "job status after follow was killed is $(cat F5/status)"
 exit 0
