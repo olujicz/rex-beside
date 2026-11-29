@@ -40,6 +40,11 @@ First release.
   and the caller, and its label can't be reused or closed while it runs.
   `beside --status` shows such a command as `detached` when its pane is
   closed.
+- `beside LABEL --watch [--every DUR] [--timeout DUR] [--until CHECK]
+[--fail CHECK] -- STATUS-CMD` polls a status command (every 5s, for up to
+  30m) in a pane that shows its latest output, until it succeeds or
+  `--until` does (exit 0), `--fail` matches (1) or the time runs out (124).
+  With `-w` it waits and prints the last output and a closing line.
 - `-w` waits for the command, prints what the pane shows and exits with the
   command's status.
 - `beside --close [LABEL]`, `--doctor` and `--version`.

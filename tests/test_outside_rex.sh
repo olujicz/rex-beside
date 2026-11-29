@@ -18,6 +18,11 @@ out --after 1 x -- sh -c 'exit 4'
 out --wait x 2>/dev/null
 [ $? -eq 1 ] || rp_fail "--wait outside Rex did not exit 1"
 
+# --watch runs here and ends with the converged line.
+w=$(out w --watch --every 1 --until 'grep -q go' -- echo go) || rp_fail "--watch outside Rex"
+printf '%s\n' "$w" | tail -n 1 | grep -Eq '^beside: converged after [0-9]+s \(1 rounds\)$' || rp_fail "--watch outside Rex: $w"
+[ -z "$(find "$RP_TMP" -name 'beside-watch.*')" ] || rp_fail "--watch left a folder"
+
 # Markdown opens in $PAGER, which may have arguments; piped Markdown too.
 PAGER="sh $dump $RP_TMP/p1.json --flag" out "a b.md" || rp_fail "pager failed"
 [ "$(jq -c . p1.json)" = '["--flag","a b.md"]' ] || rp_fail "pager got $(jq -c . p1.json)"

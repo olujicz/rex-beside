@@ -15,6 +15,8 @@ usage() {
 Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
        beside --after DUR [-p PLACE] [-w] LABEL -- CMD [ARGS...]
        beside --wait LABEL [--timeout DUR]
+       beside [-p PLACE] [-w] LABEL --watch [--every DUR] [--timeout DUR]
+              [--until CHECK] [--fail CHECK] -- STATUS-CMD [ARGS...]
        beside [-p PLACE] FILE.md
        CMD | beside [-p PLACE] [-]
        beside --edit [-p PLACE] [--no-focus] FILE[:LINE[:COL]]...
@@ -42,6 +44,13 @@ Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
   --wait      wait for the command that LABEL started with --after, print its
               output and exit with its status. With --timeout DUR it gives
               up after DUR, says so on stderr and exits 75
+  --watch     run STATUS-CMD every --every (default 5s) in a pane beside you
+              and show its latest output, until it succeeds, --until (an sh
+              command that reads the output on stdin) succeeds, --fail
+              matches (exit 1) or --timeout (default 30m) runs out (exit
+              124). Prints the block ID and exits 0; with -w, waits and
+              prints the last output and a closing line, then exits with
+              the result. Ctrl+C in the pane stops it (exit 130)
   --edit      open files in your editor ($VISUAL, $EDITOR, nvim, else vi)
               beside you, at LINE (and COL), and move focus there
               (--no-focus keeps it here). Neovim is shared: later files open
@@ -247,6 +256,7 @@ if [ "${1:-}" = --_job ]; then
 fi
 
 mode='' keep='' kflag='' wait='' pos='' run='' focus=1 place='' after='' tmo=''
+watch='' every='' until_cmd='' fail_cmd=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
 while [ $# -gt 0 ]; do
@@ -263,6 +273,14 @@ while [ $# -gt 0 ]; do
             tmo=$(dur_secs "$2") || exit
             shift 2
             ;;
+        --watch) watch=1; shift ;;
+        --every)
+            [ $# -ge 2 ] || bad_usage
+            every=$(dur_secs "$2") || exit
+            shift 2
+            ;;
+        --until) [ $# -ge 2 ] || bad_usage; until_cmd=$2; shift 2 ;;
+        --fail) [ $# -ge 2 ] || bad_usage; fail_cmd=$2; shift 2 ;;
         -p) set_place "$@"; shift 2 ;;
         -w) wait=1 keep=1; shift ;;
         --close | --status | --doctor | --version | --wait)
@@ -297,7 +315,7 @@ done
 
 if [ -n "$mode" ]; then
     # --close and --status take an optional label; nothing takes options.
-    { [ -z "$run$keep$after" ] && [ "$pos" != - ]; } || bad_usage
+    { [ -z "$run$keep$after$watch$every$until_cmd$fail_cmd" ] && [ "$pos" != - ]; } || bad_usage
     [ -z "$place" ] || [ "$mode" = edit ] || bad_usage
     case $mode in
         close | status | edit) ;;
@@ -308,9 +326,12 @@ if [ -n "$mode" ]; then
 elif [ -n "$run" ]; then
     { [ -n "$pos" ] && [ "$pos" != - ] && [ $# -ge 1 ]; } || bad_usage
     [ -z "$after" ] || [ -z "$kflag" ] || bad_usage
+    # --watch takes neither --after nor -k; its options need --watch.
+    [ -z "$watch" ] || { [ -z "$after" ] && [ -z "$kflag" ]; } || bad_usage
+    [ -n "$watch" ] || [ -z "$every$until_cmd$fail_cmd" ] || bad_usage
     label=$pos
 else
-    [ -z "$after" ] || bad_usage
+    [ -z "$after$watch$every$until_cmd$fail_cmd" ] || bad_usage
     # Markdown: the positional is the file; no file and a terminal on stdin
     # means the user forgot something.
     [ -z "$keep" ] || bad_usage
@@ -318,8 +339,8 @@ else
     file=${pos:--}
 fi
 
-# --timeout belongs to --wait alone.
-[ -z "$tmo" ] || [ "$mode" = wait ] || bad_usage
+# --timeout belongs to --wait and --watch.
+[ -z "$tmo" ] || [ "$mode" = wait ] || [ -n "$watch" ] || bad_usage
 
 tab=$(printf '\t') cr=$(printf '\r') nl='
 '
@@ -609,6 +630,37 @@ esac
 # ---- Run a command ----------------------------------------------------------
 
 if [ -n "$run" ]; then
+    if [ -n "$watch" ]; then
+        # --watch: the runner polls detached; a pane follows its view.
+        [ -n "$every" ] || every=5
+        [ -n "$tmo" ] || tmo=1800
+        if ! in_rex; then
+            # Outside Rex: run the watcher here, then show its last view.
+            job=$(mktemp -d "${TMPDIR:-/tmp}/beside-watch.XXXXXX") || exit 1
+            trap 'rm -rf "$job"' EXIT
+            trap : INT
+            sh "$0" --_job watch "$job" "$label" "$every" "$tmo" "$until_cmd" "$fail_cmd" -- "$@"
+            rc=$?
+            cat "$job/view" 2>/dev/null
+            exit "$rc"
+        fi
+        job_cleanup
+        rex_action beside_job_check label="$label" >/dev/null || exit
+        base=$(user_dir) || exit 1
+        job=$(mktemp -d "$base/job-XXXXXX") || exit 1
+        start_job "$job" watch "$label" -- "$every" "$tmo" "$until_cmd" "$fail_cmd" -- "$@"
+        set -- label="$label" job_dir="$job" cwd="$PWD"
+        [ -z "$place" ] || set -- "$@" place="$place"
+        result=$(rex_action beside_job_show "$@") || exit
+        say_note "$result"
+        block=$(json_field block_id "$result")
+        if [ -z "$wait" ]; then
+            printf '%s\n' "$block"
+            exit 0
+        fi
+        wait_status "$job"
+        job_result "$job"
+    fi
     in_rex || exec "$@"
     if [ -n "$after" ]; then
         # --after: run detached, give it $after seconds, then either hand

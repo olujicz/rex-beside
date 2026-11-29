@@ -167,6 +167,30 @@ separately. A label whose command is still running can't be reused or closed:
 wait for it first. `beside --status` lists it as `detached` when its pane is
 closed. Outside Rex `--after` just runs the command, and `--wait` fails.
 
+### Watch until done
+
+`--watch` polls a status command and shows its latest output in a pane until
+the work has settled. It prints the block ID and exits 0 at once; with `-w`
+it waits and exits with the result. `--wait LABEL` collects it later.
+
+```sh
+beside deploy --watch --until "grep -q 'ready'" -- kubectl get pods
+beside deploy --watch --every 10s --timeout 1h --fail "grep -q Failed" -w -- make status
+```
+
+| Option          | Meaning                                                                          |
+| --------------- | -------------------------------------------------------------------------------- |
+| `--watch`       | Run the command after `--` again and again.                                      |
+| `--every DUR`   | The pause between rounds. Default `5s`.                                          |
+| `--timeout DUR` | Give up after `DUR` and exit 124. Default `30m`.                                 |
+| `--until CHECK` | An `sh` command that reads the round's output on stdin; exit 0 when it succeeds. |
+| `--fail CHECK`  | The same, but a success means failure: exit 1.                                   |
+| `-w`            | Wait, then print the last output and a closing line.                             |
+
+Without `--until`, a round that exits 0 ends the watch. Ctrl+C in the pane
+stops it (exit 130). `--watch` can't be combined with `--after` or `-k`.
+Outside Rex it polls in the current terminal and prints the last round.
+
 ### Where panes go
 
 A tab has up to two places for side panes: a column on the right and a row
