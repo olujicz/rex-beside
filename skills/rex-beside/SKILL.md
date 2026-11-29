@@ -117,10 +117,9 @@ in flight.
 When it ends, tell the user the outcome. Close the panes of work that
 succeeded; leave failed or timed-out ones open and say so.
 
-Recipes for Terraform, Kubernetes, Helm, Argo CD, Flux, cert-manager, AWS,
-GCP, Azure, DNS, health checks, builds, tests, installs, migrations, CI and
-in-house tools are in [slow-work.md](slow-work.md). Read it before you run or
-watch one of these.
+[slow-work.md](slow-work.md) has recipes (Terraform, Kubernetes, CI, long
+test suites, dev servers) and the pattern for any other tool, with the
+traps to avoid. Read it before you run or watch slow work.
 
 ## Show Markdown (`plans`)
 

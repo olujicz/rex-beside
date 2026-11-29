@@ -76,8 +76,8 @@ First release.
   `hooks.json`.
   The skill tells agents to open a progress pane for slow work
   (infrastructure changes, builds, long tests, migrations, CI), wait for the
-  real end state, and report how it ended; `slow-work.md` holds recipes for
-  common tools and in-house ones. It also tells them to show diffs, plans,
+  real end state, and report how it ended; `slow-work.md` holds a few recipes
+  and the pattern for any other tool. It also tells them to show diffs, plans,
   reports and files beside you instead of pasting them into chat, and
   `beside --review` opens your changes when you ask to see them.
 - Both plugins have a session-start hook: in a Rex pane, it tells

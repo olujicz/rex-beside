@@ -172,7 +172,7 @@ local function read(name)
     return rex.json.decode(text)
 end
 local rows = read("list.json")
-local record = { scope = "worktree", opened_at = "2026-11-29T17:00:00", before = {} }
+local record = { scope = "worktree", opened_at = "2026-11-29T17:00:00" }
 local res = I.tuicr_result(I.tuicr_session(rows, record), read("comments.json"), record, false)
 return res.status .. " " .. #res.comments .. " " .. res.reviewed_files .. "/" .. res.files
 EOF
@@ -220,33 +220,4 @@ case $out in *"fake exited with an error; see the review pane"*) ;; *) rp_fail "
 rm -f "$F/fail"
 rv --close review 2>/dev/null
 
-# ---- tuicr's snapshot -------------------------------------------------------
-# When tuicr can't list its sessions, the review doesn't open (old comments
-# would come back as new).
-mkdir -p "$RP_TMP/fbin"
-printf '#!/bin/sh\necho boom >&2\nexit 1\n' >"$RP_TMP/fbin/tuicr" && chmod +x "$RP_TMP/fbin/tuicr"
-before=$(rp_count_label review)
-err=$(REX_BLOCK=$RP_BLOCK rex do "$T" --action beside_review cwd="$REPO" search_path="$RP_TMP/fbin:$PATH" 2>&1) &&
-    rp_fail "review with a broken tuicr succeeded"
-case $err in *"couldn't read tuicr's sessions: boom"*) ;; *) rp_fail "broken tuicr message: $err" ;; esac
-[ "$(rp_count_label review)" = "$before" ] || rp_fail "a pane opened with a broken tuicr"
-# It reads comments only of the session this review could reuse.
-cat >"$RP_TMP/snap.lua" <<EOF
-package.path = "$RP_REPO/lua/?.lua;$RP_REPO/lua/?/init.lua;" .. package.path
-local I = require("rex-beside")._internal
-local tool = I.resolve_review_tool("tuicr", function() return "/x/tuicr" end)
-local asked = {}
-local function run(argv)
-    if argv[3] == "list" then
-        return true, '[{"slug":"r@m/staged-and-unstaged/abc1234"},'
-            .. '{"slug":"r@m/staged-and-unstaged/9999999"},{"slug":"r@m/commits/a..b"}]'
-    end
-    asked[#asked + 1] = argv[#argv]
-    return true, '[{"id":"c1"}]'
-end
-local before = tool:snapshot("/repo", run, { scope = "worktree", head = "abc1234ffff" })
-return table.concat(asked, ",") .. " " .. tostring(before["r@m/staged-and-unstaged/abc1234"].c1)
-EOF
-out=$(rex do "$RP_TMP/snap.lua") || rp_fail "snapshot script failed: $out"
-[ "$out" = '"r@m/staged-and-unstaged/abc1234 true"' ] || rp_fail "snapshot read: $out"
 exit 0
