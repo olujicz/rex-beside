@@ -329,4 +329,85 @@ eq(
 )
 eq(I.agent_in_args("node /srv/app/server.js"), nil, "a script that isn't an agent")
 
+-- format_review: a summary line, then comments: the review's, then by file
+-- and line, file comments before line comments.
+local review = I.check_review_result({
+    status = "ok",
+    reviewed_files = 3,
+    files = 10,
+    comments = {
+        {
+            path = "src/b.rs",
+            start_line = 88,
+            end_line = 91,
+            side = "old",
+            body = "Why was this removed?",
+        },
+        {
+            path = "src/a.rs",
+            start_line = 42,
+            side = "new",
+            type = "issue",
+            body = "Handle the empty case here.",
+        },
+        { path = "README.md", body = "Mention the new flag." },
+        { body = "Looks good otherwise." },
+    },
+})
+eq(
+    I.format_review(review),
+    "Reviewed 3 of 10 files, 4 comments.\n\n"
+        .. "(review)\nLooks good otherwise.\n\n"
+        .. "(file) README.md\nMention the new flag.\n\n"
+        .. "src/a.rs:42 (new) [issue]\nHandle the empty case here.\n\n"
+        .. "src/b.rs:88-91 (old)\nWhy was this removed?\n",
+    "full review"
+)
+eq(
+    I.format_review(
+        I.check_review_result({ status = "ok", reviewed_files = 10, files = 10, comments = {} })
+    ),
+    "Reviewed 10 of 10 files, no comments.\n",
+    "approved"
+)
+eq(
+    I.format_review(I.check_review_result({ status = "ok", comments = { { body = "x" } } })),
+    "1 comment.\n\n(review)\nx\n",
+    "no counts"
+)
+eq(
+    I.format_review(I.check_review_result({ status = "nothing_reviewed", comments = {} })),
+    "Nothing reviewed: the review was closed without comments or reviewed files.\n",
+    "nothing reviewed"
+)
+eq(
+    I.format_review(I.check_review_result({
+        status = "ok",
+        comments = {
+            { path = "a", start_line = 1, end_line = 1, type = "none", body = "y" },
+            { path = "a", body = "file" },
+        },
+    })),
+    "2 comments.\n\n(file) a\nfile\n\na:1\ny\n",
+    "untyped, one-line range, file first"
+)
+eq(
+    { I.check_review_result({ status = "maybe", comments = {} }) },
+    { nil, "status must be ok or nothing_reviewed" },
+    "bad status"
+)
+eq({ I.check_review_result({ status = "ok" }) }, { nil, "comments must be a list" }, "no comments")
+eq(
+    { I.check_review_result({ status = "ok", comments = { { path = "a" } } }) },
+    { nil, "comment 1 has no body" },
+    "no body"
+)
+eq({ I.check_review_result("x") }, { nil, "not a JSON object" }, "not a table")
+-- review_json: comments stay an array when empty, counts null when unknown.
+eq(
+    I.review_json(I.check_review_result({ status = "nothing_reviewed", comments = {} })),
+    '{"status":"nothing_reviewed","reviewed_files":null,"files":null,"comments":[]}',
+    "json, nothing reviewed"
+)
+
 return "ok"

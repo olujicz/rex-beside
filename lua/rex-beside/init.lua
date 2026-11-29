@@ -14,6 +14,7 @@ for _, part in ipairs({
     "config",
     "editor",
     "agents",
+    "review",
 }) do
     require("rex-beside." .. part)
 end
