@@ -1,6 +1,8 @@
 #!/bin/sh
-# Layouts: where side panes go and that they share their space evenly,
-# checked against the real geometry of a throwaway session.
+# Where side panes go and that they share their space evenly, checked
+# against the real geometry of a throwaway session. Its terminal doesn't
+# follow the layout, so fit sizes it to its share of a window of $win cells
+# before each pane opens, as a real window would.
 set -u
 . "$(dirname "$0")/lib.sh"
 trap rp_session_stop EXIT
@@ -19,18 +21,24 @@ expect() { # expect LABEL "X Y W H"
     got=$(rect "$1")
     [ "$got" = "$2" ] || rp_fail "$3: $1 at '$got', want '$2'; layout: $(geometry | tr '\n' ';')"
 }
-open() { l=$1; shift; rp_do beside_run label="$l" argv='["sleep","60"]' "$@" >/dev/null || rp_fail "open $l"; }
-reset() { rp_do beside_close >/dev/null; }
-label_caller() {
-    rex api call session.set_block_label \
-        "{\"session_id\":\"$RP_SESSION\",\"block_id\":\"$RP_BLOCK\",\"label\":\"caller\"}" >/dev/null
+win="300 60"
+fit() {
+    # shellcheck disable=SC2046,SC2086 # split "cols rows" and "x y w h" into words
+    set -- $win $(rect caller)
+    rex api call com.superlogical.terminal.resize "$(jq -nc --arg s "$RP_SESSION" --arg b "$RP_BLOCK" \
+        --argjson c "$(($1 * $5 / 100))" --argjson r "$(($2 * $6 / 100))" \
+        '{session_id: $s, block_id: $b, args: {columns: $c, rows: $r}}')" >/dev/null || rp_fail "resize"
 }
-label_caller
+open() { # open LABEL [PLACE]
+    fit
+    rp_do beside_run label="$1" argv='["sleep","60"]' ${2:+place="$2"} >/dev/null || rp_fail "open $1 $*"
+}
+rex api call session.set_block_label \
+    "{\"session_id\":\"$RP_SESSION\",\"block_id\":\"$RP_BLOCK\",\"label\":\"caller\"}" >/dev/null
 
-# column: the caller keeps its share; panes stack evenly on the right, and a
-# later -p is ignored.
-open a layout=column
-open b place=below
+# A wide window: the caller keeps its share; panes stack evenly on the right.
+open a
+open b
 open c
 expect caller "0 0 55 100" "column"
 expect a "55 0 45 33" "column"
@@ -43,66 +51,57 @@ expect b "55 33 45 33" "replace in place"
 rp_do beside_close label=a >/dev/null
 expect b "55 0 45 50" "close evens out"
 expect c "55 50 45 50" "close evens out"
-reset
+rp_do beside_close >/dev/null
 
-# row: panes share a row below the caller.
-open a layout=row
-open b
-expect caller "0 0 100 55" "row"
-expect a "0 55 50 45" "row"
-expect b "50 55 50 45" "row"
-reset
+# Both places at once: a column on the right and a row below, each
+# balanced on its own; a pane without a place joins the last one used.
+open plan right
+open logs below
+open tests below
+open more
+expect caller "0 0 55 55" "mixed"
+expect plan "55 0 45 100" "mixed"
+expect logs "0 55 18 45" "mixed"
+expect tests "18 55 18 45" "mixed"
+expect more "37 55 18 45" "default joins the last place"
 
-# An explicit -p on the first pane picks column or row.
-open a place=left
-expect a "0 0 45 100" "-p left"
-open b
-expect b "0 50 45 50" "-p left stacks in the left column"
-reset
+# Replacing with another place moves the pane there.
+open plan below
+expect caller "0 0 100 55" "move to below"
+expect plan "75 55 25 45" "move to below"
+err=$(rp_do beside_run label=x argv='["true"]' place=left 2>&1) && rp_fail "place=left accepted"
+printf '%s' "$err" | grep -q "place must be right or below" || rp_fail "bad place message: $err"
+rp_do beside_close >/dev/null
 
-# mixed: Markdown full height on the right, commands in a row below the
-# caller, whatever order they open in.
-open dev layout=mixed
-open logs
-rp_do beside_run label=markdown argv='["sleep","60"]' >/dev/null || rp_fail "open markdown"
-expect markdown "55 0 45 100" "mixed"
-expect dev "0 55 28 45" "mixed"
-expect logs "28 55 28 45" "mixed"
-reset
+# A nearly square window (960x800 px in 8x16 cells): the first pane goes below.
+win="120 50"
+open a
+expect a "0 55 100 45" "narrow and tall"
+rp_do beside_close >/dev/null
 
-# split: every pane splits the caller, as before layouts.
-open a layout=split
-open b place=below
-expect a "55 0 45 100" "split"
-expect b "0 55 55 45" "split"
-reset
+# No room for a readable column: -p right goes below, and beside says so.
+win="60 40"
+fit
+err=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_HARNESS "$RP_REPO/bin/beside" -p right a -- sleep 60 2>&1 >/dev/null) ||
+    rp_fail "-p right in a narrow window: $err"
+expect a "0 55 100 45" "no room on the right"
+[ "$err" = "beside: not enough room on the right; opened a below" ] || rp_fail "room note: $err"
+rp_do beside_close >/dev/null
 
-# arrange moves open panes into another layout without restarting them,
-# and later panes join the new layout.
-open a layout=column
-open b
-ids_before=$(rp_blocks | jq -c '[.blocks[] | select(.label == "a" or .label == "b") | .block_id] | sort')
-rp_do beside_run label=markdown argv='["sleep","60"]' >/dev/null || rp_fail "open markdown"
-out=$(rp_do beside_arrange layout=mixed) || rp_fail "arrange mixed: $out"
-[ "$(printf '%s' "$out" | jq -c '[.layout, .moved]')" = '["mixed",3]' ] || rp_fail "arrange result: $out"
-expect markdown "55 0 45 100" "arrange mixed"
-expect a "0 55 28 45" "arrange mixed"
-expect b "28 55 28 45" "arrange mixed"
-[ "$(rp_blocks | jq -c '[.blocks[] | select(.label == "a" or .label == "b") | .block_id] | sort')" = "$ids_before" ] ||
-    rp_fail "arrange restarted panes"
-open c
-expect c "37 55 18 45" "a pane after arrange joins the new layout"
-rp_do beside_arrange layout=row >/dev/null || rp_fail "arrange row"
-expect caller "0 0 100 55" "arrange row"
-# Panes keep their reading order (top to bottom, then left to right).
-expect markdown "0 55 25 45" "arrange row"
-expect a "25 55 25 45" "arrange row"
-err=$(rp_do beside_arrange layout=split 2>&1) && rp_fail "arrange split succeeded"
-printf '%s' "$err" | grep -q "arrange into column, row, mixed or auto" || rp_fail "arrange split message: $err"
-reset
-[ "$(rp_do beside_arrange | jq .moved)" = 0 ] || rp_fail "arrange with no panes"
+# A full row overflows into the column; panes there stay readable.
+win="80 24"
+open a below
+open b below
+open c below
+expect a "0 55 50 45" "row of two"
+expect b "50 55 50 45" "row of two"
+expect c "55 0 45 55" "third goes right"
+rp_do beside_close >/dev/null
 
-# A bad layout is an error.
-err=$(rp_do beside_run label=x argv='["true"]' layout=grid 2>&1) && rp_fail "layout=grid succeeded"
-printf '%s' "$err" | grep -q "layout must be auto, column, row, mixed or split" || rp_fail "bad layout message: $err"
+# setup's ratio sizes the first pane.
+win="300 60"
+fit
+REX_BLOCK=$RP_BLOCK rex do "$(rp_harness_with ratio '{ ratio = 30 }')" --action beside_run \
+    label=a argv='["sleep","60"]' >/dev/null || rp_fail "open with ratio 30"
+expect a "70 0 30 100" "ratio 30"
 exit 0

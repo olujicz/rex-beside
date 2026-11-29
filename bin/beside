@@ -10,75 +10,60 @@ version=0.1.0
 
 usage() {
     cat <<'EOF'
-Usage: beside [-l LAYOUT] [-p DIR] [-r PCT] [-k] [-w] LABEL -- CMD [ARGS...]
-       beside [-l LAYOUT] [-p DIR] [-r PCT] [-v VIEWER | --app APP] FILE.md
-       CMD | beside [-l LAYOUT] [-p DIR] [-r PCT] [-v VIEWER | --app APP] [-]
-       beside --edit [--no-focus] FILE[:LINE[:COL]]...
-       beside --status [LABEL] | --tail LABEL [-n LINES]
+Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
+       beside [-p PLACE] FILE.md
+       CMD | beside [-p PLACE] [-]
+       beside --edit [-p PLACE] [--no-focus] FILE[:LINE[:COL]]...
+       beside --status [LABEL]
        beside --close [LABEL]
-       beside --arrange [LAYOUT] | --layout
        beside --doctor | --version | --help
-  -l LAYOUT   how side panes are arranged: auto (default, or $REX_BESIDE_LAYOUT),
-              column, row, mixed (Markdown right, commands below) or split
-  -p DIR      where the first side pane goes: right, below, left or above
-  -r PCT      size of the first side pane in percent (default 45, or
-              $REX_BESIDE_RATIO); later panes share its space evenly
+  -p PLACE    right (a column beside you) or below (a row under you); a
+              tab can have both. Default: where the last pane went, else
+              by your pane's shape in pixels: right when it is at least
+              1.5 times as wide as tall, else below. When a pane there
+              would be too small to read (under 30x6), it goes in the
+              other place and beside says so on stderr
   -k          keep the pane open after CMD exits (Rex already keeps it
               when CMD fails)
   -w          wait for CMD to exit, print what the pane shows and exit with
               CMD's status; the pane stays open (implies -k)
-  Command panes report running, done or failed to Rex's own UI (tab and
-  session indicators); a failed command's output is saved for --tail.
-  -v VIEWER   Markdown viewer, e.g. 'glow -t' or '["mdcat","{file}"]'
-  --app APP   open the Markdown in a desktop app ("true" = default app)
-  --edit      open files in your editor beside you, at LINE (and COL), and
-              move focus there (--no-focus keeps it here). Neovim is shared:
-              later files open in the same editor, keeping unsaved changes;
-              other editors get one pane per file. Editor: $REX_BESIDE_EDITOR,
-              setup{ editor = {...} }, $VISUAL, $EDITOR, nvim, else vi
+  --edit      open files in your editor ($VISUAL, $EDITOR, nvim, else vi)
+              beside you, at LINE (and COL), and move focus there
+              (--no-focus keeps it here). Neovim is shared: later files open
+              in the same editor, keeping unsaved changes.
   --status    list this tab's side panes: what each is doing or how it ended
-  --tail      print a side pane's last lines (default 20); for a pane closed
-              after its command failed, the output saved when it failed
   --close     close the pane labelled LABEL, or every pane rex-beside opened
-              in this tab except editors (closing the Neovim pane refuses
-              while it has unsaved changes)
-  --arrange   move this tab's side panes into LAYOUT without restarting them;
-              without LAYOUT, pick the configured one again for the pane's
-              current size
-  --layout    show the layout setting, what auto picks here, and what this
-              tab uses
+              in this tab except the editor (closing the editor refuses while
+              Neovim has unsaved changes)
   --doctor    check that rex-beside is set up and show what it would use
   With -- it runs CMD; without, it shows FILE.md (created if missing) or
   Markdown piped on stdin. For pipes or shell syntax in CMD use sh -c '...'.
   One pane per LABEL per tab; Markdown always uses the label "markdown".
-  A tab keeps the layout of its first side pane; -l, -p and -r only matter
-  for that first pane.
-  REX_BESIDE_MARKDOWN_VIEWER / REX_BESIDE_MARKDOWN_APP set -v / --app.
-Outside Rex it runs CMD, or opens the Markdown, in the current terminal.
+  Panes in the same place stack and share that space evenly; yours keeps
+  its size. Command panes report running, done or failed to Rex's tab and
+  session indicators.
+Outside Rex it runs CMD, your editor or $PAGER in the current terminal.
 Needs require("rex-beside").setup{} in the Rex init.lua.
 EOF
 }
 bad_usage() { usage >&2; exit 2; }
+set_place() { # set_place -p PLACE ...
+    case ${2:-} in
+        right | below) place=$2 ;;
+        *) echo "beside: -p takes right or below" >&2; exit 2 ;;
+    esac
+}
 
-mode='' ratio=${REX_BESIDE_RATIO:-} place='' layout=${REX_BESIDE_LAYOUT:-} keep='' wait='' pos='' run=''
-viewer=${REX_BESIDE_MARKDOWN_VIEWER:-} app=${REX_BESIDE_MARKDOWN_APP:-}
-viewer_flag='' layout_flag='' lines='' focus=1
+mode='' keep='' wait='' pos='' run='' focus=1 place=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
 while [ $# -gt 0 ]; do
     case $1 in
         --) run=1; shift; break ;;
-        -r) [ $# -ge 2 ] || bad_usage; ratio=$2; shift 2 ;;
-        -r?*) ratio=${1#-r}; shift ;;
-        -l) [ $# -ge 2 ] || bad_usage; layout=$2; layout_flag=1; shift 2 ;;
-        -p) [ $# -ge 2 ] || bad_usage; place=$2; shift 2 ;;
-        -p?*) place=${1#-p}; shift ;;
         -k) keep=1; shift ;;
+        -p) set_place "$@"; shift 2 ;;
         -w) wait=1 keep=1; shift ;;
-        -n) [ $# -ge 2 ] || bad_usage; lines=$2; shift 2 ;;
-        -v) [ $# -ge 2 ] || bad_usage; viewer=$2 app='' viewer_flag=1; shift 2 ;;
-        --app) [ $# -ge 2 ] || bad_usage; app=$2 viewer='' viewer_flag=1; shift 2 ;;
-        --close | --arrange | --layout | --status | --tail | --doctor | --version)
+        --close | --status | --doctor | --version)
             [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
         --edit)
             # Its targets are the rest of the arguments, after --no-focus.
@@ -88,6 +73,7 @@ while [ $# -gt 0 ]; do
             while [ $# -gt 0 ]; do
                 case $1 in
                     --no-focus) focus=''; shift ;;
+                    -p) set_place "$@"; shift 2 ;;
                     --) shift; break ;;
                     -?*) bad_usage ;;
                     *) break ;;
@@ -103,23 +89,21 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -n "$mode" ]; then
-    # --close takes an optional label; nothing else takes options.
-    { [ -z "$run$place$keep$viewer_flag$layout_flag" ] && [ "$pos" != - ]; } || bad_usage
+    # --close and --status take an optional label; nothing takes options.
+    { [ -z "$run$keep" ] && [ "$pos" != - ]; } || bad_usage
+    [ -z "$place" ] || [ "$mode" = edit ] || bad_usage
     case $mode in
-        close | arrange | status | edit) ;;
-        tail) [ -n "$pos" ] || bad_usage ;;
+        close | status | edit) ;;
         *) [ -z "$pos" ] || bad_usage ;;
     esac
-    [ -z "$lines" ] || [ "$mode" = tail ] || bad_usage
-    case ${lines:-20} in *[!0-9]* | 0) bad_usage ;; esac
     label=$pos
 elif [ -n "$run" ]; then
-    { [ -n "$pos" ] && [ "$pos" != - ] && [ $# -ge 1 ] && [ -z "$viewer_flag$lines" ]; } || bad_usage
+    { [ -n "$pos" ] && [ "$pos" != - ] && [ $# -ge 1 ]; } || bad_usage
     label=$pos
 else
     # Markdown: the positional is the file; no file and a terminal on stdin
     # means the user forgot something.
-    [ -z "$keep$wait$lines" ] || bad_usage
+    [ -z "$keep" ] || bad_usage
     [ -n "$pos" ] || [ ! -t 0 ] || bad_usage
     file=${pos:--}
 fi
@@ -127,16 +111,6 @@ fi
 tab=$(printf '\t') cr=$(printf '\r') nl='
 '
 
-# The Lua module's folder (for leaf.sh), found from this script even when it
-# is run through a symlink, as install.sh and Amber link it.
-module_dir() {
-    self=$0
-    while [ -L "$self" ]; do
-        link=$(readlink "$self")
-        case $link in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
-    done
-    cd "$(dirname "$self")/../lua/rex-beside" 2>/dev/null && pwd
-}
 in_rex() { [ -n "${REX_BLOCK:-}" ] && command -v rex >/dev/null 2>&1; }
 
 # One argument as a JSON string. Plain text needs no escaping, so it skips
@@ -155,56 +129,6 @@ json_argv() { # the arguments as a JSON array of strings
     a=''
     for arg do a="${a:+$a,}$(json_string "$arg")"; done
     printf '[%s]' "$a"
-}
-# A JSON array of strings, one element per line. Fails on anything else,
-# including an element with a newline or a \u escape outside ASCII.
-json_array_lines() {
-    printf '%s' "$1" | awk '
-        { text = text (NR > 1 ? "\n" : "") $0 }
-        function ws() { while (substr(text, i, 1) ~ /[ \t\n\r]/) i++ }
-        function fail() { bad = 1; exit 1 }
-        END {
-            if (bad) exit 1
-            i = 1; ws()
-            if (substr(text, i++, 1) != "[") fail()
-            n = 0
-            while (1) {
-                ws()
-                if (substr(text, i++, 1) != "\"") fail()
-                s = ""
-                while (1) {
-                    c = substr(text, i++, 1)
-                    if (c == "") fail()
-                    if (c == "\"") break
-                    if (c == "\n") fail()
-                    if (c == "\\") {
-                        e = substr(text, i++, 1)
-                        if (e == "n" || e == "r") fail()
-                        else if (e == "t") c = "\t"
-                        else if (e == "u") {
-                            h = tolower(substr(text, i, 4)); i += 4; v = 0
-                            for (k = 1; k <= 4; k++) {
-                                d = index("0123456789abcdef", substr(h, k, 1))
-                                if (d == 0) fail()
-                                v = v * 16 + d - 1
-                            }
-                            if (v < 32 || v > 126) fail()
-                            c = sprintf("%c", v)
-                        } else if (e == "\"" || e == "\\" || e == "/") c = e
-                        else fail()
-                    }
-                    s = s c
-                }
-                out[++n] = s
-                ws()
-                c = substr(text, i++, 1)
-                if (c == "]") break
-                if (c != ",") fail()
-            }
-            ws()
-            if (i <= length(text)) fail()
-            for (k = 1; k <= n; k++) print out[k]
-        }'
 }
 json_number() { # json_number NAME JSON: a number field of flat, one-line JSON
     printf '%s\n' "$2" | sed -n 's/.*"'"$1"'":\([0-9.]*\).*/\1/p'
@@ -227,6 +151,13 @@ json_field() { # json_field NAME JSON: a string field of flat, one-line JSON
             }
             printf "%s", out
         }'
+}
+
+# The note an action returns (a pane placed elsewhere for lack of room), on
+# stderr so stdout stays the block ID.
+say_note() {
+    note=$(json_field note "$1")
+    [ -z "$note" ] || printf 'beside: %s\n' "$note" >&2
 }
 
 # Runs the Rex action $1 with key=value arguments and prints its JSON
@@ -259,74 +190,29 @@ rex_action() {
         printf '%s\n' "${msg#Error: }" | sed 's/^/beside: /' >&2
         exit $status
     fi
-    module=$(json_field version "$out")
-    if [ -n "$module" ] && [ "$module" != "$version" ]; then
-        echo "beside: warning: this command is $version but the module loaded in Rex is $module; update the older one" >&2
-    fi
     printf '%s\n' "$out"
 }
 
-# Like rex_action, adding -p and -r, and printing only the new block ID.
-open_pane() {
-    [ -n "$ratio" ] && set -- "$@" ratio="$ratio"
-    [ -n "$place" ] && set -- "$@" place="$place"
-    [ -n "$layout" ] && set -- "$@" layout="$layout"
-    result=$(rex_action "$@") || exit
-    json_field block_id "$result"
-}
-
-# ---- --version, --doctor, --close -----------------------------------------
-
 case $mode in
     edit)
-        if in_rex; then
-            set -- targets="$(json_argv "$@")" cwd="$PWD" search_path="$PATH"
-            [ -n "$focus" ] || set -- "$@" focus=0
-            [ -z "${REX_BESIDE_EDITOR:-}" ] || set -- "$@" beside_editor="$REX_BESIDE_EDITOR"
-            [ -z "${VISUAL:-}" ] || set -- "$@" visual="$VISUAL"
-            [ -z "${EDITOR:-}" ] || set -- "$@" editor="$EDITOR"
-            result=$(rex_action beside_edit "$@") || exit
-            message=$(json_field message "$result")
-            [ -z "$message" ] || printf 'beside: %s\n' "$message" >&2
-            ids=$(printf '%s\n' "$result" | sed -n 's/.*"block_ids":\(\[[^]]*\]\).*/\1/p')
-            [ -z "$ids" ] || json_array_lines "$ids"
-            exit 0
-        fi
-        # Outside Rex: the editor runs here, on every file, at the first
-        # one's line. Targets are read as inside Rex (lua/rex-beside/editor.lua).
-        first=1
-        for target do
-            shift
-            path=$target line=''
-            if [ ! -e "$target" ]; then
-                case $target in
-                    ?*:[0-9]*)
-                        rest=${target##*:}
-                        before=${target%:*}
-                        case $rest in *[!0-9]*) ;; *)
-                            line=$rest path=$before
-                            case $before in ?*:[0-9]*)
-                                l2=${before##*:}
-                                case $l2 in *[!0-9]*) ;; *) line=$l2 path=${before%:*} ;; esac
-                                ;;
-                            esac
-                            ;;
-                        esac
-                        ;;
-                esac
+        if ! in_rex; then
+            editor=${VISUAL:-${EDITOR:-}}
+            if [ -z "$editor" ]; then
+                if command -v nvim >/dev/null 2>&1; then editor="nvim"; else editor="vi"; fi
             fi
-            case $path in /*) ;; *) path=$PWD/$path ;; esac
-            if [ -n "$first" ] && [ -n "$line" ]; then set -- "$@" "+$line"; fi
-            first=''
-            set -- "$@" "$path"
-        done
-        editor=${REX_BESIDE_EDITOR:-${VISUAL:-${EDITOR:-}}}
-        if [ -z "$editor" ]; then
-            if command -v nvim >/dev/null 2>&1; then editor='nvim'; else editor='vi'; fi
+            set -f
+            # shellcheck disable=SC2086 # the editor is words, as $EDITOR is
+            exec $editor "$@"
         fi
-        set -f
-        # shellcheck disable=SC2086 # the editor is words, as $EDITOR is
-        exec $editor "$@"
+        set -- targets="$(json_argv "$@")" cwd="$PWD" search_path="$PATH"
+        [ -n "$focus" ] || set -- "$@" focus=0
+        [ -z "$place" ] || set -- "$@" place="$place"
+        [ -z "${VISUAL:-}" ] || set -- "$@" visual="$VISUAL"
+        [ -z "${EDITOR:-}" ] || set -- "$@" editor="$EDITOR"
+        result=$(rex_action beside_edit "$@") || exit
+        say_note "$result"
+        printf '%s\n' "$result" | sed -n 's/.*"block_ids":\[\([^]]*\)\].*/\1/p' | tr -d '"' | tr ',' '\n'
+        exit 0
         ;;
     version)
         echo "rex-beside $version"
@@ -351,8 +237,6 @@ case $mode in
         else
             check ok "in Rex pane $REX_BLOCK"
             set -- search_path="$PATH"
-            [ -z "$layout" ] || set -- "$@" layout="$layout"
-            [ -z "${REX_BESIDE_EDITOR:-}" ] || set -- "$@" beside_editor="$REX_BESIDE_EDITOR"
             [ -z "${VISUAL:-}" ] || set -- "$@" visual="$VISUAL"
             [ -z "${EDITOR:-}" ] || set -- "$@" editor="$EDITOR"
             if info=$(rex_action beside_info "$@" 2>&1); then
@@ -362,20 +246,16 @@ case $mode in
                 else
                     check FAIL "module $module loaded in Rex, but this command is $version"
                 fi
-                from=''
-                [ -z "$layout" ] || from=", from REX_BESIDE_LAYOUT"
-                check ok "layout: $(json_field layout "$info")$from; first pane $(json_field place "$info") at $(json_number ratio "$info")%"
-                v=$(json_field viewer "$info")
-                case $v in
-                    error:*) check FAIL "Markdown viewer: ${v#error: }" ;;
-                    *) check ok "Markdown viewer: $v" ;;
-                esac
-                e=$(json_field editor "$info")
-                case $e in
-                    error:*) check FAIL "editor: ${e#error: }" ;;
-                    *) check ok "editor: $e" ;;
-                esac
-                check ok "state: $(json_field state "$info")"
+                for what in viewer editor; do
+                    v=$(json_field "$what" "$info")
+                    name=$what
+                    [ "$what" = editor ] || name="Markdown viewer"
+                    case $v in
+                        error:*) check FAIL "$name: ${v#error: }" ;;
+                        *) check ok "$name: $v" ;;
+                    esac
+                done
+                check ok "a new column or row takes $(json_number ratio "$info")%; state: $(json_field state "$info")"
                 warnings=$(json_field warnings "$info")
                 [ -z "$warnings" ] || check warn "setup{} options: $warnings"
             else
@@ -389,38 +269,10 @@ case $mode in
         if [ -n "$skills" ]; then
             check ok "agent skill in $skills"
         else
-            check warn "agent skill not installed (optional; see install-skills.sh)"
+            check warn "agent skill not installed (optional; see the README)"
         fi
         [ $problems -eq 0 ]
         exit
-        ;;
-    layout)
-        in_rex || { echo "beside: not in a Rex pane" >&2; exit 1; }
-        set -- search_path="$PATH"
-        [ -z "$layout" ] || set -- "$@" layout="$layout"
-        info=$(rex_action beside_info "$@") || exit
-        case $(json_field setting_source "$info") in
-            env) source="from REX_BESIDE_LAYOUT" ;;
-            setup) source="set in setup{}" ;;
-            *) source="the default" ;;
-        esac
-        printf 'setting:    %s (%s)\n' "$(json_field setting "$info")" "$source"
-        printf 'auto picks: %s for this %s pane\n' "$(json_field auto_pick "$info")" "$(json_field size "$info")"
-        tab=$(json_field tab_layout "$info")
-        if [ "$tab" = none ]; then
-            echo "this tab:   no side panes yet; the next one sets the layout"
-        else
-            printf 'this tab:   %s, %s side panes\n' "$tab" "$(json_number tab_panes "$info")"
-        fi
-        exit 0
-        ;;
-    arrange)
-        in_rex || exit 0
-        set --
-        [ -z "$label" ] || set -- layout="$label"
-        result=$(rex_action beside_arrange "$@") || exit
-        printf 'arranged %s side panes as %s\n' "$(json_number moved "$result")" "$(json_field layout "$result")"
-        exit 0
         ;;
     status)
         in_rex || { echo "beside: not in a Rex pane" >&2; exit 1; }
@@ -435,23 +287,6 @@ case $mode in
         fi
         printf '%s\n' "$report" | awk -F '\t' '{ printf "%-14s %-8s %s\n", $1, $2, $3 }'
         exit 0
-        ;;
-    tail)
-        in_rex || { echo "beside: not in a Rex pane" >&2; exit 1; }
-        result=$(rex_action beside_status label="$label") || exit
-        block=$(json_field report "$result" | awk -F '\t' 'NR == 1 { print $4 }')
-        if [ -n "$block" ]; then
-            rex capture -b "$block" --trim --unwrap | tail -n "${lines:-20}"
-            exit 0
-        fi
-        saved="$(json_field runs "$result")/$(printf '%s' "$label" | tr -c 'A-Za-z0-9._-' '_').log"
-        if [ -f "$saved" ]; then
-            echo "beside: the $label pane is closed; output saved when it failed:" >&2
-            tail -n "${lines:-20}" "$saved"
-            exit 0
-        fi
-        echo "beside: no pane labelled $label in this tab, and no saved output" >&2
-        exit 1
         ;;
     close)
         in_rex || exit 0
@@ -471,8 +306,11 @@ esac
 if [ -n "$run" ]; then
     in_rex || exec "$@"
     set -- label="$label" argv="$(json_argv "$@")" cwd="$PWD"
-    [ -n "$keep" ] && set -- "$@" keep=1
-    block=$(open_pane beside_run "$@") || exit
+    [ -z "$keep" ] || set -- "$@" keep=1
+    [ -z "$place" ] || set -- "$@" place="$place"
+    result=$(rex_action beside_run "$@") || exit
+    say_note "$result"
+    block=$(json_field block_id "$result")
     if [ -z "$wait" ]; then
         [ -z "$block" ] || printf '%s\n' "$block"
         exit 0
@@ -505,6 +343,15 @@ fi
 
 # ---- Show Markdown ----------------------------------------------------------
 
+if ! in_rex; then
+    set -f
+    # shellcheck disable=SC2086 # the pager is words, as $PAGER is
+    set -- ${PAGER:-less}
+    set +f
+    [ "$file" = - ] && exec "$@"
+    exec "$@" "$file"
+fi
+
 if [ "$file" = - ]; then
     # One stdin file per calling pane, so piping again reuses it (and a live
     # viewer reloads) instead of leaving a new temp file behind each time.
@@ -512,7 +359,7 @@ if [ "$file" = - ]; then
     dir=${TMPDIR:-/tmp}/rex-beside-$(id -u)
     mkdir -m 700 "$dir" 2>/dev/null || [ -d "$dir" ] || exit 1
     find "$dir" -name 'stdin-*.md' -mtime +0 -exec rm -f {} + 2>/dev/null
-    name=$(printf '%s' "${REX_BLOCK:-$$}" | tr -c 'A-Za-z0-9-' '_')
+    name=$(printf '%s' "$REX_BLOCK" | tr -c 'A-Za-z0-9-' '_')
     file=$dir/stdin-$name.md
     cat >"$file.part" && mv "$file.part" "$file" || exit 1
 else
@@ -521,65 +368,9 @@ else
     file=$(cd -- "$dir" && pwd)/$(basename -- "$file")
 fi
 
-if ! in_rex; then
-    [ -e "$file" ] || : >"$file"
-    if [ -n "$app" ]; then
-        if [ "$(uname -s)" = Darwin ]; then
-            if [ "$app" = true ]; then exec open "$file"; else exec open -a "$app" "$file"; fi
-        fi
-        exec xdg-open "$file"
-    fi
-    if [ -n "$viewer" ]; then
-        # Words or a JSON array, with the file at {file} or appended: the
-        # same rules the Lua module applies inside Rex.
-        case $viewer in
-            \[*)
-                lines=$(json_array_lines "$viewer") && [ -n "$lines" ] || {
-                    echo "beside: viewer must be words or a JSON array of strings: $viewer" >&2
-                    exit 2
-                }
-                set --
-                while IFS= read -r word; do set -- "$@" "$word"; done <<EOF
-$lines
-EOF
-                ;;
-            *)
-                set -f
-                # shellcheck disable=SC2086 # the viewer is words, as with -v
-                set -- $viewer
-                set +f
-                ;;
-        esac
-        placed=''
-        for word do
-            shift
-            if [ "$word" = "{file}" ]; then
-                set -- "$@" "$file"
-                placed=1
-            else
-                set -- "$@" "$word"
-            fi
-        done
-        [ -n "$placed" ] || set -- "$@" "$file"
-        exec "$@"
-    fi
-    # Same order as auto_viewers in lua/rex-beside/viewer.lua.
-    for v in "leaf -w" "glow -t" "bat --paging=always -l md" less; do
-        command -v "${v%% *}" >/dev/null 2>&1 || continue
-        # leaf starts through the module's leaf.sh, as inside Rex, so its
-        # theme follows light/dark mode unless the user chose one.
-        if [ "${v%% *}" = leaf ] && dir=$(module_dir) && [ -f "$dir/leaf.sh" ]; then
-            exec /bin/sh "$dir/leaf.sh" "$(command -v leaf)" -w "$file"
-        fi
-        # shellcheck disable=SC2086
-        exec $v "$file"
-    done
-    echo "beside: no Markdown viewer found" >&2
-    exit 1
-fi
-
 # Lua finds the viewer on the caller's PATH, which the server may lack.
 set -- path="$file" search_path="$PATH"
-[ -n "$viewer" ] && set -- "$@" viewer="$viewer"
-[ -n "$app" ] && set -- "$@" app="$app"
-open_pane beside_markdown "$@"
+[ -z "$place" ] || set -- "$@" place="$place"
+result=$(rex_action beside_markdown "$@") || exit
+say_note "$result"
+json_field block_id "$result"

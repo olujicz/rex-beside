@@ -8,7 +8,7 @@ rp_session_start
 command -v nvim >/dev/null 2>&1 || { echo "test_editor: SKIP (no nvim)"; exit 0; }
 
 nvim_editor="nvim -u NONE -i NONE -n"
-edit() { rp_do beside_edit beside_editor="$nvim_editor" cwd="$RP_TMP" search_path="$PATH" "$@"; }
+edit() { rp_do beside_edit visual="$nvim_editor" cwd="$RP_TMP" search_path="$PATH" "$@"; }
 targets() { jq -cn '$ARGS.positional' --args "$@"; }
 socket() { jq -r '[.[] | select(.editor == "nvim")][-1].socket' "$XDG_STATE_HOME/rex-beside/panes.json"; }
 ask() { nvim --server "$(socket)" --remote-expr "$1"; }
@@ -86,27 +86,25 @@ ask 'execute("w")' >/dev/null
 rp_do beside_close label=editor >/dev/null || rp_fail "close a saved editor"
 rp_wait "[ \"\$(rp_count_label editor)\" = 0 ]" 5 || rp_fail "saved editor didn't close"
 
-# Any other editor: one pane per file, labelled edit:NAME; opening the same
-# file again focuses that pane and doesn't restart the editor.
+# Any other editor: one pane labelled editor, started once with every
+# file; another --edit refuses while it is open.
 cat >"$RP_TMP/fake-editor" <<'SH'
 #!/bin/sh
 # Records each start's arguments, then stays open like an editor.
 printf '%s\n' "$*" >>"$(dirname "$0")/starts"
 exec sleep 60
 SH
-plain() { rp_do beside_edit beside_editor="sh $RP_TMP/fake-editor" cwd="$RP_TMP" search_path="$PATH" "$@"; }
+plain() { rp_do beside_edit visual="sh $RP_TMP/fake-editor" cwd="$RP_TMP" search_path="$PATH" "$@"; }
 printf 'x\n' >"$RP_TMP/x.txt"
-plain targets="$(targets x.txt:5)" >/dev/null || rp_fail "plain open"
+plain targets="$(targets x.txt:5 a.txt)" >/dev/null || rp_fail "plain open"
 rp_wait "[ -s \"$RP_TMP/starts\" ]" 5 || rp_fail "fake editor never started"
-[ "$(cat "$RP_TMP/starts")" = "+5 $RP_TMP/x.txt" ] || rp_fail "plain argv: $(cat "$RP_TMP/starts")"
-[ "$(rp_count_label edit:x.txt)" = 1 ] || rp_fail "no edit:x.txt pane"
-out=$(plain targets="$(targets x.txt:9)") || rp_fail "plain reopen"
-[ "$(rp_count_label edit:x.txt)" = 1 ] || rp_fail "second edit:x.txt pane"
-sleep 0.5
+[ "$(cat "$RP_TMP/starts")" = "+5 $RP_TMP/x.txt $RP_TMP/a.txt" ] || rp_fail "plain argv: $(cat "$RP_TMP/starts")"
+[ "$(rp_count_label editor)" = 1 ] || rp_fail "no editor pane"
+err=$(plain targets="$(targets x.txt:9)" 2>&1) && rp_fail "plain reopen replaced the editor"
+printf '%s' "$err" | grep -q "the editor pane is open" || rp_fail "plain reopen: $err"
 [ "$(wc -l <"$RP_TMP/starts" | tr -d ' ')" = 1 ] || rp_fail "editor restarted: $(cat "$RP_TMP/starts")"
-printf '%s' "$out" | jq -r .message | grep -q "line 9 wasn't applied" || rp_fail "no note about the line: $out"
-rp_do beside_status | jq -r .report | grep -q "^edit:x.txt	editing	x.txt	" ||
+rp_do beside_status | jq -r .report | grep -q "^editor	editing	x.txt	" ||
     rp_fail "plain status: $(rp_do beside_status)"
 rp_do beside_close >/dev/null
-[ "$(rp_count_label edit:x.txt)" = 1 ] || rp_fail "bare close closed a per-file editor"
+[ "$(rp_count_label editor)" = 1 ] || rp_fail "bare close closed the editor"
 exit 0

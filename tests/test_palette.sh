@@ -1,6 +1,6 @@
 #!/bin/sh
-# The command palette flows (prompt, pane menu, layout menu, Markdown
-# picker), with scripted answers standing in for the person.
+# The command palette flows (prompt, pane menu, Markdown picker), with
+# scripted answers standing in for the person.
 set -u
 . "$(dirname "$0")/lib.sh"
 trap rp_session_stop EXIT

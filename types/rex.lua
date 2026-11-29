@@ -68,11 +68,6 @@ function rex.action(spec) end
 ---@param message string?
 function rex.log(level, message) end
 
----Binds a key chord to an action.
----@param keys string
----@param action string
-function rex.bind(keys, action) end
-
 ---A `rex do` script's KEY=VALUE arguments.
 ---@type table<string, any>
 rex.args = {}

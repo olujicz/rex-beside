@@ -1,6 +1,5 @@
 #!/bin/sh
-# Command panes report their state to Rex (OSC 7501), --status lists it,
-# and --tail reads a pane, or a failed command's saved output.
+# Command panes report their state to Rex (OSC 7501), and --status lists it.
 set -u
 . "$(dirname "$0")/lib.sh"
 trap rp_session_stop EXIT
@@ -33,27 +32,12 @@ out=$(cli --status) || rp_fail "--status failed: $out"
 printf '%s\n' "$out" | grep -q '^server  *working  *Running sh -c echo listening; sleep 60$' || rp_fail "--status server: $out"
 printf '%s\n' "$out" | grep -q '^failing  *error  *Exit 3 after 0s$' || rp_fail "--status failing: $out"
 [ "$(cli --status failing | wc -l | tr -d ' ')" = 1 ] || rp_fail "--status LABEL: $(cli --status failing)"
-err=$(cli --status nope 2>&1) && rp_fail "--status of a missing label succeeded"
+cli --status nope >/dev/null 2>&1 && rp_fail "--status of a missing label succeeded"
 
 # A Markdown pane says which file it shows.
 printf '# notes\n' >"$RP_TMP/notes.md"
-REX_BESIDE_MARKDOWN_VIEWER='["sh","-c","sleep 60","viewer"]' cli "$RP_TMP/notes.md" >/dev/null || rp_fail "open markdown"
+REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$(rp_harness_with long "{ markdown_viewer = { 'sh', '-c', 'sleep 60', 'viewer' } }") \
+    "$RP_REPO/bin/beside" "$RP_TMP/notes.md" >/dev/null || rp_fail "open markdown"
 cli --status markdown | grep -q "^markdown  *running  *Showing .*notes.md$" || rp_fail "markdown status: $(cli --status markdown)"
 
-# --tail reads a live pane, then the saved output once the pane is closed.
-rp_wait "cli --tail server | grep -q listening" 5 || rp_fail "--tail server: $(cli --tail server)"
-cli --close failing || rp_fail "close failing"
-out=$(cli --tail failing 2>&1) || rp_fail "--tail of a closed failed pane: $out"
-printf '%s' "$out" | grep -q "output saved when it failed" || rp_fail "--tail saved notice: $out"
-printf '%s' "$out" | grep -q "^trace line$" || rp_fail "--tail saved output: $out"
-[ -f "$XDG_STATE_HOME/rex-beside/runs/failing.log" ] || rp_fail "no saved log"
-err=$(cli --tail nope 2>&1) && rp_fail "--tail of an unknown label succeeded"
-printf '%s' "$err" | grep -q "no saved output" || rp_fail "--tail unknown: $err"
-cli --tail 2>/dev/null; [ $? -eq 2 ] || rp_fail "--tail without a label"
-
-# status = false runs the command unwrapped: no record.
-REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_REPO/tests/fixtures/init_nostatus.lua \
-    "$RP_REPO/bin/beside" plain -k -- sh -c 'echo plain' >/dev/null || rp_fail "open plain"
-sleep 1
-[ "$(record plain)" = null ] || rp_fail "status=false still reported: $(record plain)"
 exit 0

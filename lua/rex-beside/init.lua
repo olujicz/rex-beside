@@ -22,13 +22,6 @@ local category = "Beside"
 
 local keywords = "rex-beside pane split side beside markdown"
 
--- Adds the module's version to an action's result, so bin/beside can tell
--- when it talks to an older or newer module.
-function I.versioned(result)
-    result.version = M.version
-    return result
-end
-
 -- The actions setup registers, all in the Beside palette group. keywords
 -- adds words to the ones every action has.
 local actions = {
@@ -39,50 +32,37 @@ local actions = {
         args = {
             label = "string?",
             argv = "string?",
-            ratio = "number?",
-            place = "string?",
-            layout = "string?",
             keep = "string?",
             cwd = "string?",
+            place = "string?",
         },
         run = function(actx, args)
             if not args.argv then
                 if I.interactive(actx) then return I.run_prompt(actx) end
                 error("label and argv are required", 0)
             end
-            return I.versioned({
-                block_id = I.open_beside(actx, {
-                    label = args.label,
-                    argv = I.decode_argv(args.argv),
-                    ratio = args.ratio,
-                    place = args.place,
-                    layout = args.layout,
-                    keep = truthy(args.keep),
-                    wrap = true,
-                    cwd = args.cwd,
-                }),
+            local block_id, note = I.open_beside(actx, {
+                label = args.label,
+                argv = I.decode_argv(args.argv),
+                keep = truthy(args.keep),
+                wrap = true,
+                cwd = args.cwd,
+                place = args.place,
             })
+            return { block_id = block_id, note = note }
         end,
     },
     {
         name = "beside_markdown",
         title = "Show Markdown Beside…",
         description = "Shows a Markdown file beside the calling pane; from the palette, picks one in this repository.",
-        args = {
-            path = "string?",
-            viewer = "string?",
-            app = "string?",
-            ratio = "number?",
-            place = "string?",
-            layout = "string?",
-            search_path = "string?",
-        },
+        args = { path = "string?", search_path = "string?", place = "string?" },
         run = function(actx, args)
             if not args.path then
                 if I.interactive(actx) then return I.show_markdown_pick(actx) end
                 error("path is required", 0)
             end
-            return I.versioned(I.show_markdown(actx, args))
+            return I.show_markdown(actx, args)
         end,
     },
     {
@@ -95,21 +75,20 @@ local actions = {
             cwd = "string?",
             search_path = "string?",
             focus = "string?",
-            beside_editor = "string?",
             visual = "string?",
             editor = "string?",
+            place = "string?",
         },
         run = function(actx, args)
-            local result = I.edit(actx, {
+            return I.edit(actx, {
                 targets = I.decode_argv(args.targets),
                 cwd = args.cwd,
                 search_path = args.search_path,
                 focus = args.focus ~= "0",
-                beside_editor = args.beside_editor,
                 visual = args.visual,
                 editor = args.editor,
+                place = args.place,
             })
-            return I.versioned(result)
         end,
     },
     {
@@ -117,21 +96,7 @@ local actions = {
         title = "Close Side Panes",
         description = "Closes the panes rex-beside opened in this tab.",
         args = { label = "string?" },
-        run = function(actx, args)
-            return I.versioned({ closed = I.close_side_panes(actx, args.label) })
-        end,
-    },
-    {
-        name = "beside_arrange",
-        title = "Arrange Side Panes…",
-        description = "Moves this tab's side panes into a layout; without one, re-picks it for the pane's size.",
-        keywords = "layout arrange column row mixed",
-        args = { layout = "string?" },
-        run = function(actx, args)
-            if not args.layout and I.interactive(actx) then return I.arrange_menu(actx) end
-            local layout, moved = I.arrange(actx, args.layout)
-            return I.versioned({ layout = layout, moved = moved })
-        end,
+        run = function(actx, args) return { closed = I.close_side_panes(actx, args.label) } end,
     },
     {
         name = "beside_status",
@@ -141,21 +106,15 @@ local actions = {
         args = { label = "string?" },
         run = function(actx, args)
             if I.interactive(actx) then return I.panes_menu(actx) end
-            return I.versioned({ report = I.status(actx, args.label), runs = I.runs_dir() })
+            return { report = I.status(actx, args.label) }
         end,
     },
     {
         name = "beside_info",
         title = "rex-beside Info",
-        description = "Reports rex-beside's version, settings and Markdown viewer.",
-        args = {
-            search_path = "string?",
-            layout = "string?",
-            beside_editor = "string?",
-            visual = "string?",
-            editor = "string?",
-        },
-        run = function(actx, args) return I.info(args.search_path, actx, args.layout, args) end,
+        description = "Reports rex-beside's version, Markdown viewer and editor.",
+        args = { search_path = "string?", visual = "string?", editor = "string?" },
+        run = function(_, args) return I.info(args) end,
     },
 }
 
@@ -184,10 +143,6 @@ function M.setup(opts, ctx)
         spec.category = category
         spec.keywords = keywords .. (action.keywords and " " .. action.keywords or "")
         rex.action(spec)
-    end
-
-    for name, chord in pairs(M.config.keys) do
-        rex.bind(chord, I.key_actions[name])
     end
     return M
 end

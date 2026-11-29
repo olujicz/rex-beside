@@ -22,12 +22,8 @@ expected=$(jq -n --args '$ARGS.positional' -- 'a b' '"q"' "it's" '$HOME' 'back\s
 # It prints the new block ID on one line.
 printf '%s\n' "$out" | grep -qx 'block:[0-9a-f-]*' || rp_fail "output is not a block ID: $out"
 
-# -p, -r and -k reach the action.
-cli -p below -r 30 -k below -- true >/dev/null || rp_fail "flags rejected"
-[ "$(rp_count_label below)" = 1 ] || rp_fail "no pane from -p below"
-
-# Options may also follow the label.
-cli after -p below -k -- true >/dev/null || rp_fail "options after the label rejected"
+# -k reaches the action, and options may also follow the label.
+cli after -k -- true >/dev/null || rp_fail "options after the label rejected"
 [ "$(rp_count_label after)" = 1 ] || rp_fail "no pane from options after the label"
 
 # Backslashes survive with gawk too, when it is installed.
@@ -41,6 +37,15 @@ if command -v gawk >/dev/null 2>&1; then
         rp_fail "gawk changed argv: $(jq -c . "$gdump")"
 fi
 
+# -p takes right or below and reaches the action.
+cli -p below placed -- sleep 60 >/dev/null || rp_fail "-p below failed"
+place=$(jq -r --arg w "$RP_SESSION" '[.[] | select(.session_id == $w and .place == "below")] | length' "$XDG_STATE_HOME/rex-beside/panes.json")
+[ "$place" = 1 ] || rp_fail "-p below did not reach the state: $(cat "$XDG_STATE_HOME/rex-beside/panes.json")"
+cli --close placed
+cli -p left x -- true 2>/dev/null; [ $? -eq 2 ] || rp_fail "-p left accepted"
+cli -p 2>/dev/null; [ $? -eq 2 ] || rp_fail "-p without a value accepted"
+cli --status -p right 2>/dev/null; [ $? -eq 2 ] || rp_fail "--status took -p"
+
 # -w waits, prints what the pane shows and exits with the command's status.
 out=$(TMPDIR=$RP_TMP cli -w waited -- sh -c 'echo first; sleep 1; echo "last line"; exit 3')
 status=$?
@@ -50,7 +55,7 @@ status=$?
 [ -z "$(find "$RP_TMP" -maxdepth 1 -name 'beside.*')" ] || rp_fail "-w left its temp folder"
 
 # Shell syntax and status 0.
-out=$(cli -w waited -p below -- sh -c 'printf "%s\n" a b | wc -l | tr -d " "') || rp_fail "-w with status 0 failed"
+out=$(cli -w waited -- sh -c 'printf "%s\n" a b | wc -l | tr -d " "') || rp_fail "-w with status 0 failed"
 [ "$out" = 2 ] || rp_fail "-w pipeline output: $out"
 
 # A command that exits at once still reports its status.
@@ -91,14 +96,6 @@ err=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_REPO/tests/stub_old.lua "$RP_REP
 [ $? -eq 1 ] || rp_fail "old module did not exit 1"
 printf '%s' "$err" | grep -q "module loaded in Rex is older than this command" || rp_fail "old module message: $err"
 
-# A module of another version that still works: a warning, and the result.
-stub_new=$RP_TMP/stub_new.lua
-sed -e 's/keep = "string?" }/keep = "string?", cwd = "string?" }/' "$RP_REPO/tests/stub_old.lua" >"$stub_new"
-out=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$stub_new "$RP_REPO/bin/beside" x -- true 2>"$RP_TMP/warn")
-[ "$out" = block:old ] || rp_fail "mismatched module result: $out"
-grep -q "warning: this command is .* but the module loaded in Rex is 0.0.1" "$RP_TMP/warn" ||
-    rp_fail "no version warning: $(cat "$RP_TMP/warn")"
-
 # --version matches the module and the manifests.
 [ "$("$RP_REPO/bin/beside" --version)" = "rex-beside $(rp_version)" ] ||
     rp_fail "--version: $("$RP_REPO/bin/beside" --version)"
@@ -112,42 +109,30 @@ err=$(cli --close one 2>&1) && rp_fail "--close of a closed pane succeeded"
 printf '%s' "$err" | grep -q "no pane labelled one" || rp_fail "--close message: $err"
 cli --close || rp_fail "--close all failed"
 [ "$(rp_count_label two)" = 0 ] || rp_fail "--close left two"
-cli --close -p below 2>/dev/null; [ $? -eq 2 ] || rp_fail "--close took pane options"
-
-# --layout reports the setting, its source, auto's pick and the tab's
-# layout; --arrange moves the tab's panes.
-out=$(cli --layout) || rp_fail "--layout failed: $out"
-printf '%s' "$out" | grep -q "^setting:    auto (the default)" || rp_fail "--layout setting: $out"
-printf '%s' "$out" | grep -q "^auto picks: [a-z]* for this [0-9]*x[0-9]* pane" || rp_fail "--layout auto: $out"
-printf '%s' "$out" | grep -q "^this tab:   no side panes yet" || rp_fail "--layout tab: $out"
-REX_BESIDE_LAYOUT=row cli --layout | grep -q "^setting:    row (from REX_BESIDE_LAYOUT)" || rp_fail "--layout env"
-cli -l column one -- sleep 60 >/dev/null || rp_fail "open for --arrange"
-[ "$(cli --arrange row)" = "arranged 1 side panes as row" ] || rp_fail "--arrange row"
-cli --layout | grep -q "^this tab:   row, 1 side panes" || rp_fail "--layout after arrange: $(cli --layout)"
-cli --close
-cli --arrange -p below 2>/dev/null; [ $? -eq 2 ] || rp_fail "--arrange took pane options"
+cli --close -k 2>/dev/null; [ $? -eq 2 ] || rp_fail "--close took pane options"
 
 # --doctor reports the module and the viewer, and fails outside Rex.
 out=$(cli --doctor) || rp_fail "--doctor failed: $out"
 printf '%s' "$out" | grep -q "^ok    module .* loaded in Rex" || rp_fail "--doctor module line: $out"
 printf '%s' "$out" | grep -q "^ok    Markdown viewer: " || rp_fail "--doctor viewer line: $out"
-out=$(REX_BESIDE_LAYOUT=mixed cli --doctor) || rp_fail "--doctor with REX_BESIDE_LAYOUT failed: $out"
-printf '%s' "$out" | grep -q "^ok    layout: mixed, from REX_BESIDE_LAYOUT;" || rp_fail "--doctor layout from env: $out"
 out=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_REPO/tests/fixtures/init_typo.lua "$RP_REPO/bin/beside" --doctor 2>&1)
-printf '%s' "$out" | grep -q "^warn  setup{} options: .*unknown option markdown_veiwer" ||
-    rp_fail "--doctor does not show setup warnings: $out"
+warn=$(printf '%s' "$out" | grep "^warn  setup{} options: ")
+printf '%s' "$warn" | grep -q "unknown option markdown_veiwer" || rp_fail "--doctor lacks the typo warning: $out"
+printf '%s' "$warn" | grep -q "ratio must be" || rp_fail "--doctor lacks the ratio warning: $out"
 out=$(env -u REX_BLOCK "$RP_REPO/bin/beside" --doctor) && rp_fail "--doctor outside Rex passed"
 printf '%s' "$out" | grep -q "^FAIL  not in a Rex pane" || rp_fail "--doctor outside Rex: $out"
 
-# --edit: needs a target, takes no pane options, opens the file in the
-# editor beside us; --doctor says which editor it would use.
+# --edit: needs a target, takes no pane options, opens the file in
+# $VISUAL beside us; a second --edit refuses while that editor is open.
+# --doctor says which editor it would use.
 cli --edit 2>/dev/null; [ $? -eq 2 ] || rp_fail "--edit without a target"
 cli --edit -k x 2>/dev/null; [ $? -eq 2 ] || rp_fail "--edit took -k"
 printf 'exec sleep 60\n' >"$RP_TMP/fake-editor"
 printf 'a\nb\n' >"$RP_TMP/a.txt"
-(cd "$RP_TMP" && REX_BESIDE_EDITOR="sh $RP_TMP/fake-editor" cli --edit --no-focus a.txt:2 >/dev/null) || rp_fail "--edit a.txt:2"
-[ "$(rp_count_label edit:a.txt)" = 1 ] || rp_fail "--edit opened no edit:a.txt pane"
-out=$(cd "$RP_TMP" && REX_BESIDE_EDITOR="sh $RP_TMP/fake-editor" cli --edit a.txt:5 2>&1 >/dev/null) || rp_fail "--edit again"
-printf '%s' "$out" | grep -q "line 5 wasn't applied" || rp_fail "--edit again didn't say so: $out"
-cli --doctor | grep -q "^ok    editor: " || rp_fail "--doctor editor line: $(cli --doctor)"
+out=$(cd "$RP_TMP" && VISUAL="sh $RP_TMP/fake-editor" cli --edit --no-focus a.txt:2) || rp_fail "--edit a.txt:2"
+printf '%s\n' "$out" | grep -qx 'block:[0-9a-f-]*' || rp_fail "--edit output is not a block ID: $out"
+[ "$(rp_count_label editor)" = 1 ] || rp_fail "--edit opened no editor pane"
+err=$(cd "$RP_TMP" && VISUAL="sh $RP_TMP/fake-editor" cli --edit a.txt:5 2>&1) && rp_fail "--edit replaced an open editor"
+printf '%s' "$err" | grep -q "the editor pane is open" || rp_fail "--edit again: $err"
+VISUAL="vi" cli --doctor | grep -q "^ok    editor: .*vi (one editor pane)" || rp_fail "--doctor editor line: $(cli --doctor)"
 exit 0
