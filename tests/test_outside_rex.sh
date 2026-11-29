@@ -30,4 +30,8 @@ VISUAL="sh $dump $RP_TMP/e2.json" out --edit "x:5" || rp_fail "--edit of x:5"
 # A Markdown file that doesn't exist yet is created, as in Rex.
 PAGER="cat" out new.md || rp_fail "pager on a new file"
 [ -f new.md ] || rp_fail "new.md was not created"
+
+# --agents needs Rex.
+err=$(out --agents 2>&1); [ $? -eq 1 ] || rp_fail "--agents outside Rex: $err"
+[ "$err" = "beside: not in a Rex pane" ] || rp_fail "--agents outside Rex said: $err"
 exit 0

@@ -138,6 +138,12 @@ shown "beside --status"
 "$rp" --status | indent
 pause
 
+step "Other agents"
+say "Agents running in parallel check who else works where before they edit."
+shown "beside --agents"
+"$rp" --agents | indent
+pause
+
 step "Fix the bug and rerun in the same pane"
 say "add.sh subtracted instead of adding. After the fix, the same label replaces the"
 say "pane in its place."

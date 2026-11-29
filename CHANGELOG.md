@@ -10,6 +10,10 @@ First release.
 - `beside LABEL -- CMD` runs a command in a pane beside the caller without
   taking focus. Running it again with the same label replaces that pane.
   It only replaces panes it opened, never one you labelled yourself.
+- `beside --agents` lists the other coding agents in Rex with their state,
+  folder and branch, and marks one working in your git checkout. The skill
+  tells agents to use their own worktree then, and to remove it after the
+  merge.
 - `beside FILE.md`, or Markdown piped to `beside`, shows Markdown in your
   terminal viewer: `setup{ markdown_viewer = {...} }`, else the first of
   leaf, glow, bat and less it finds.
