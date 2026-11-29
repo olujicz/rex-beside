@@ -40,8 +40,9 @@ demo/run.sh --step    # waits for Enter before each step
 
 It works like a coding agent on a small project, in panes beside you: a
 live plan, a dev server and a log tail, a test run that fails, a fix and a
-passing rerun in the same pane, a pane refused because rex-beside didn't open
-it, and a summary piped into the Markdown pane. It runs on a copy of
+passing rerun in the same pane, a deploy that turns out slow and moves to a
+pane, a watcher that waits until the change is live, a pane refused because
+rex-beside didn't open it, and a summary piped into the Markdown pane. It runs on a copy of
 `demo/project` and closes its panes when it ends; `--keep` leaves them open.
 
 ## Requirements
@@ -378,7 +379,20 @@ and to use one label per purpose (`devserver`, `tests`, `logs`). It
 teaches it to arrange the tab for the work: documents and the editor in the
 column on the right, logs, servers and test runs in the row below. It leaves
 your viewer choice alone and doesn't open panes for output only the agent
-needs to read. Read it in [skills/rex-beside/SKILL.md](skills/rex-beside/SKILL.md).
+needs to read.
+
+It also tells the agent to notice when something it starts will take a
+while, an infrastructure change, a deploy, a build, a long test suite, a
+migration or a CI run, and to give you a pane that shows its progress:
+`--after` for a slow command, `--watch` for a change that takes effect after
+the command returns. The agent waits for the real end state (a finished
+rollout, a synced app, a record with the new value), collects the result
+without running past its own time limits, and tells you how it ended. It
+closes the panes of work that succeeded and leaves failed ones open.
+[skills/rex-beside/slow-work.md](skills/rex-beside/slow-work.md) has its
+recipes for Terraform, Kubernetes, Helm, Argo CD, Flux, cert-manager, AWS,
+GCP, Azure, DNS, builds, tests, migrations and CI, and a pattern for your own
+tools. Read the skill in [skills/rex-beside/SKILL.md](skills/rex-beside/SKILL.md).
 
 ## Development
 

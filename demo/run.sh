@@ -61,7 +61,7 @@ had_editor=$("$rp" --status editor >/dev/null 2>&1 && echo 1)
 editor_block=''
 cleanup() {
     [ -n "$keep" ] && return
-    for label in tests logs devserver markdown; do "$rp" --close "$label" 2>/dev/null; done
+    for label in live deploy tests logs devserver markdown; do "$rp" --close "$label" 2>/dev/null; done
     # The editor pane only if the demo started it, not one you had. It shows
     # the demo's own copy of add.sh, removed below, so close it directly.
     [ -n "$had_editor" ] || [ -z "$editor_block" ] || rex block close "$editor_block" >/dev/null 2>&1
@@ -150,6 +150,37 @@ printf '%s\n' "$out" | indent
 say "exit status: $status"
 tick "Fix the failures"
 git -c user.name=demo -c user.email=demo@example.com commit -qam "Fix add: sum instead of difference"
+pause
+
+step "A deploy that turns out slow"
+say "When an agent can't tell how long a command takes, --after gives it a moment."
+say "A quick command just returns its output. This one is still running, so it"
+say "moves to a pane and beside exits 75 (still running)."
+shown "beside --after 1 -p below deploy -- sh deploy.sh"
+cat >deploy.sh <<'EOF'
+echo "building release"; sleep 0.8
+echo "uploading"; sleep 0.8
+echo "deployed v2"
+EOF
+"$rp" --after 1 -p below deploy -- sh deploy.sh >/dev/null 2>&1
+say "exit status: $?"
+say "The agent works on, and collects the result when it is done:"
+shown "beside --wait deploy"
+"$rp" --wait deploy 2>&1 | indent
+say "Work that succeeded doesn't need its pane any more:"
+shown "beside --close deploy"
+"$rp" --close deploy
+pause
+
+step "Watch until the change takes effect"
+say "A deploy often returns before the change is live. --watch runs a status"
+say "command until a check passes, or a --fail check matches, or time runs out."
+shown "beside -p below live -w --watch --every 1 --timeout 30 --until 'grep -q v2' -- cat status"
+echo "v1" >status
+(sleep 2 && echo "v2" >status) &
+"$rp" -p below live -w --watch --every 1 --timeout 30 --until 'grep -q v2' -- cat status 2>&1 | indent
+say "Converged: the agent tells you and closes the watcher."
+"$rp" --close live
 pause
 
 step "Open a file for you to edit"
