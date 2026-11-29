@@ -1,6 +1,6 @@
 ---
 name: rex-beside
-description: Show what the user should look at in a Rex pane beside yours instead of pasting it into chat. Use whenever $REX_BLOCK is set and the user wants to see something - a diff or your changes ("show me the diff", "what did you change"), a plan or report you write, a file to read or edit, or output to watch while you keep working (a dev server, test watcher, log tail, build); when the user wants to review your changes and comment on them; or when you are about to start something that may take a while to finish or take effect, such as an infrastructure change (Terraform, Kubernetes, Helm, GitOps, cloud deploys, DNS), a build, a long test suite, a migration, or a CI run. Also before you edit a git repository, to see whether another agent works in the same checkout, and to clean up your worktree after a merge. Not for short commands whose output only you need.
+description: Show what the user should look at in a Rex pane beside yours instead of pasting it into chat. Use whenever $REX_BLOCK is set and the user wants to see something - a diff or your changes ("show me the diff", "what did you change"), a plan or report you write, a file to read or edit, or output to watch while you keep working (a dev server, test watcher, log tail, build); when the user wants to review your changes and comment on them; or when you are about to start something that may take a while to finish or take effect, such as an infrastructure change (Terraform, Kubernetes, Helm, GitOps, cloud deploys, DNS), a build, a long test suite, a migration, or a CI run. Also when the user deploys, changes production or works an incident and runs the commands themselves, to share a shell with them where you suggest and follow; before you edit a git repository, to see whether another agent works in the same checkout, and to clean up your worktree after a merge. Not for short commands whose output only you need.
 ---
 
 # rex-beside
@@ -125,6 +125,45 @@ succeeded; leave failed or timed-out ones open and say so.
 [slow-work.md](slow-work.md) has recipes (Terraform, Kubernetes, CI, long
 test suites, dev servers) and the pattern for any other tool, with the
 traps to avoid. Read it before you run or watch slow work.
+
+## Work together in a shared shell (`cowork`)
+
+When the user is about to deploy, change production, work an incident, or
+run something by hand that you should follow, offer a shared shell: "Want
+a shared shell for this?" Open it only when they agree or asked for it.
+They type and press Enter there; you suggest and read.
+
+```sh
+beside --cowork                    # open it on the left (or get the tab's one): block ID
+beside --suggest 'kubectl rollout status deploy/api'   # type it at the prompt, no Enter
+beside --next --timeout 90s        # wait for what happens next and print it
+```
+
+- Tell the user the shell is on the left and that nothing runs until they
+  press Enter.
+- Keep a `beside --next --timeout DUR` running whenever you wait on the
+  user, with DUR below your shell tool's limit; exit 75 means nothing new
+  yet, so call it again. It prints `finished (exit unknown)` with the new
+  output once the shell is back at its prompt (several commands together
+  if they all finished meanwhile), or `still running: PROGRAM` once a
+  running program's output has been still for 3 seconds.
+- After each report, say in chat what happened, whether it worked, and
+  what you'd do next. Exit status is usually unknown: judge success from
+  the output, and say so when you can't tell.
+- Suggest one command at a time with `--suggest`. Exit 3 means it refused
+  (the line isn't empty, a command or `ssh`/`kubectl exec` session runs
+  there, or the text has a newline): give the command in chat instead.
+- When the user says "just tell me", stop using `--suggest` and give
+  commands in chat; when they say "type it for me", use it again.
+- Show what a change will do (`terraform plan`, `helm diff`, `kubectl
+diff`) and let the user read it before you suggest the command that
+  applies it.
+- Never press Enter or send keys or text there any other way (`rex send`,
+  `rex send-key`), never type while a command runs, never put a secret in
+  a suggestion, and don't run the same production commands in your own
+  shell meanwhile.
+- When the work is done, say so; leave the shell open for the user to
+  close.
 
 ## Show Markdown (`plans`)
 

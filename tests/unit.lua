@@ -107,6 +107,7 @@ eq(
         "plans\ton\tplans and reports you write in the Markdown pane",
         "output\ton\tdev servers, tests and logs in a pane to watch",
         "slow_work\toff\ta pane for work that takes a while (-w --timeout, --watch)",
+        "cowork\ton\twork with the user in a shared shell for deploys and production changes",
         "files\ton\topen files for the user with --edit",
         "agents\ton\tcheck for other agents before editing; clean up worktrees",
     }, "\n"),

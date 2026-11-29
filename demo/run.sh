@@ -150,6 +150,22 @@ shown "beside --features"
 "$rp" --features | indent
 pause
 
+step "A shared shell"
+say "For a deploy or a production change, you run the commands; the agent"
+say "suggests and follows. The shared shell opens on the left, your own shell."
+shown "beside --cowork"
+"$rp" --cowork >/dev/null
+sleep 1
+shown "beside --suggest 'ls'"
+if "$rp" --suggest 'ls' 2>/dev/null; then
+    say "ls is typed at its prompt, and nothing runs until you press Enter."
+else
+    say "Your prompt wasn't recognised, so the agent would say ls in chat; nothing runs until you press Enter."
+fi
+say "The agent waits with beside --next and comments on what happened."
+pause
+"$rp" --close cowork >/dev/null
+
 step "Fix the bug and rerun in the same pane"
 say "add.sh subtracted instead of adding. After the fix, the same label replaces the"
 say "pane in its place."
