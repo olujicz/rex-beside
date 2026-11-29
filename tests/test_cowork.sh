@@ -34,6 +34,12 @@ again=$(cli --cowork) || rp_fail "--cowork again: $again"
 [ "$again" = "$id" ] || rp_fail "--cowork again gave $again, want $id"
 [ "$(rp_count_label cowork)" = 1 ] || rp_fail "a second cowork pane opened"
 
+# Asked from inside the cowork pane itself (the palette moves focus there),
+# it is still the same pane.
+inside=$(REX_BLOCK=$id rex do "$RP_HARNESS" --action beside_cowork | jq -r .block_id)
+[ "$inside" = "$id" ] || rp_fail "--cowork from the cowork pane gave $inside, want $id"
+[ "$(rp_count_label cowork)" = 1 ] || rp_fail "a second cowork pane opened from inside it"
+
 # --status lists it as idle while its shell waits at the prompt.
 rp_wait "cli --status cowork | grep -q '^cowork  *idle '" 10 || rp_fail "status: $(cli --status cowork)"
 
@@ -47,6 +53,10 @@ cli --suggest 'echo hi' || rp_fail "--suggest at an empty prompt: $?"
 rp_wait "last_line | grep -q '\\$ echo hi\$'" 5 || rp_fail "suggestion not typed: $(screen)"
 sleep 1
 screen | grep -qx 'hi' && rp_fail "the suggestion ran: $(screen)"
+
+# The first --next takes what is already there as seen: nothing new (75).
+cli --next --timeout 1 >/dev/null 2>&1
+[ $? = 75 ] || rp_fail "the first --next reported what was there before"
 
 # It refuses (3) when the line isn't empty, while a command runs, and for
 # text that could run or edit something.
@@ -63,12 +73,33 @@ case $err in *running*) ;; *) rp_fail "refusal reason: $err" ;; esac
 cli --suggest "$(printf 'ls\nrm x')" 2>/dev/null
 [ $? = 3 ] || rp_fail "--suggest with a newline didn't refuse"
 rp_wait "cli --status cowork | grep -q '^cowork  *idle '" 10 || rp_fail "sleep never ended"
+# A redirect being typed ends like a prompt; it is still the user's line.
+user_types 'echo a > '
+cli --suggest 'ls' 2>/dev/null
+[ $? = 3 ] || rp_fail "--suggest after a typed redirect didn't refuse: $(screen)"
+# The user moved back to the start of what they typed.
+rex send-key -s "$RP_SESSION" -b "$id" ctrl+a >/dev/null
+cli --suggest 'ls' 2>/dev/null
+[ $? = 3 ] || rp_fail "--suggest before the user's text didn't refuse: $(screen)"
+rex send-key -s "$RP_SESSION" -b "$id" ctrl+e ctrl+u >/dev/null
+# The shell's own read builtin waits for a line: not the prompt.
+user_types 'read answer'
+enter
+sleep 1
+cli --suggest 'yes' 2>/dev/null
+[ $? = 3 ] || rp_fail "--suggest into read didn't refuse: $(screen)"
+user_types 'no'
+enter
+# Far down the scrollback, the prompt is still found.
+user_types 'seq 200'
+enter
+rp_wait "screen | grep -qx 200" 5 || rp_fail "seq didn't run"
+cli --suggest 'echo deep' || rp_fail "--suggest below scrollback: $(screen | tail -n 3)"
+rp_wait "last_line | grep -q '\\$ echo deep\$'" 5 || rp_fail "not typed below scrollback: $(screen)"
+rex send-key -s "$RP_SESSION" -b "$id" ctrl+u >/dev/null
 
-# --next reports what happened since the last report. First take what is
-# already on screen; after that there's nothing new (75).
+# --next reports what happened since the last report.
 cli --next --timeout 2 >/dev/null 2>&1
-cli --next --timeout 1 >/dev/null 2>&1
-[ $? = 75 ] || rp_fail "--next with nothing new didn't exit 75"
 
 # Two commands that finish between calls come back together.
 user_types 'echo one'
@@ -98,6 +129,42 @@ user_types 'echo after'
 enter
 out=$(cli --next --timeout 5) || rp_fail "--next after clear: $out"
 printf '%s\n' "$out" | grep -qx after || rp_fail "after clear: $out"
+
+# A line the user cancelled with Ctrl+C is reported with what it showed
+# (bash prints no ^C, so it can look like a command with no output).
+user_types 'kubectl delete pod api-1'
+rex send-key -s "$RP_SESSION" -b "$id" ctrl+c >/dev/null
+out=$(cli --next --timeout 5) || rp_fail "--next after ctrl+c: $out"
+printf '%s\n' "$out" | grep -q 'kubectl delete pod api-1' || rp_fail "cancelled line: $out"
+
+# A full-screen program is named, not dumped; after it, old output doesn't
+# come back.
+printf 'pager line\n' >"$RP_TMP/page.txt"
+user_types "less $RP_TMP/page.txt"
+enter
+out=$(cli --next --timeout 10) || rp_fail "--next in less: $out"
+printf '%s\n' "$out" | sed -n 1p | grep -q '^full-screen program: less' || rp_fail "full-screen header: $out"
+printf '%s\n' "$out" | grep -q 'pager line' && rp_fail "full-screen screen dumped: $out"
+user_types 'q'
+user_types 'echo back'
+enter
+out=$(cli --next --timeout 5) || rp_fail "--next after less: $out"
+printf '%s\n' "$out" | grep -qx back || rp_fail "after less: $out"
+printf '%s\n' "$out" | grep -qx one && rp_fail "old output came back after less: $out"
+
+# Long output: the last 200 lines, saying how many aren't shown, even past
+# what one read of the scrollback holds.
+user_types 'seq 1 200000; echo marker'
+enter
+rp_wait "screen | tail -n 3 | grep -qx marker" 30 || rp_fail "long output didn't finish"
+out=$(cli --next --timeout 10) || rp_fail "--next after long output: $out"
+printf '%s\n' "$out" | grep -qx marker || rp_fail "long output lacks marker: $(printf '%s' "$out" | tail -n 3)"
+printf '%s\n' "$out" | sed -n 2p | grep -q 'not shown' || rp_fail "no note about lines not shown: $(printf '%s' "$out" | head -n 3)"
+[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" -le 203 ] || rp_fail "output not capped"
+user_types 'echo later'
+enter
+out=$(cli --next --timeout 5) || rp_fail "--next after the long output: $out"
+printf '%s\n' "$out" | grep -qx later || rp_fail "--next went quiet after long output: $out"
 
 # A command never replaces it.
 cli cowork -- true >/dev/null 2>&1 && rp_fail "a command replaced the cowork shell"

@@ -240,16 +240,23 @@ beside --suggest 'kubectl get pods'     # type it at your prompt; you press Ente
 beside --next --timeout 90s             # wait for what happens next and print it
 ```
 
-- `--suggest` types only when your line is empty and the shell is at its
-  prompt. It never sends Enter, and refuses (exit 3, saying why) when you
-  have started typing, a command or an `ssh` session runs there, or the text
-  has a newline. The agent then gives the command in chat.
-- `--next` prints `finished (exit unknown)` and the new output once the
-  shell is back at its prompt (several commands together when they all
-  finished meanwhile), or `still running: PROGRAM` once a running program's
-  output has been still for 3 seconds. `--timeout` exits 75 with nothing
-  new. Exit codes aren't visible from outside the shell, so the agent judges
-  success from the output.
+- `--suggest` never sends Enter. It types only when the shell is at its
+  prompt reading keys and the line looks empty: text before the cursor
+  ending in a prompt character, nothing of yours under the cursor, not a
+  redirect being typed or a `> ` continuation prompt. It refuses (exit 3,
+  saying why) otherwise, including while a command, `read` or an `ssh`
+  session runs there, or when the text has a newline; the agent then gives
+  the command in chat. It sends a bracketed paste when your shell asks for
+  one, and exits 4 when the line doesn't show the text as sent, so check
+  the line before you press Enter.
+- `--next` prints a header and the new output, at most the last 200 lines:
+  `finished (exit unknown)` once the shell is back at its prompt (several
+  commands together when they all finished meanwhile), `still running:
+PROGRAM` once a running program's output has been still for 3 seconds,
+  or `full-screen program: PROGRAM` while an editor or pager holds the
+  screen. Its first look after opening only notes what is there.
+  `--timeout` exits 75 with nothing new. Exit codes aren't visible from
+  outside the shell, so the agent judges success from the output.
 - A command never replaces it and a bare `--close` leaves it; close it with
   `beside --close cowork`, or `exit` in it.
 

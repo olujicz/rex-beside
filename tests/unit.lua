@@ -251,6 +251,7 @@ eq(
 -- cowork: is the login shell at its prompt?
 local login = { pid = 1, name = "login" }
 eq(I.shell_idle({ child = { pid = 5, name = "sh" }, foreground = { pid = 5 } }), true, "idle sh")
+eq(I.shell_idle({ child = { pid = 5, name = "sh" } }), false, "unknown foreground isn't idle")
 eq(
     I.shell_idle({ child = login, foreground = { pid = 2, name = "fish" }, ancestors = { login } }),
     true,
@@ -273,24 +274,65 @@ eq({
     I.has_control("x\127"),
 }, { true, true, true, true }, "controls")
 eq({ I.cursor_from_vt("\27[2;1Hfoo\27[5;12H") }, { 5, 12 }, "cursor")
-eq(I.utf8_prefix("~/p ❯ ls", 6), "~/p ❯ ", "utf8 prefix")
+-- The text before the cursor and the cell under it, counting columns as
+-- the terminal does: wide characters take two, joiners and selectors none.
+eq({ I.split_at_cursor("~/p ❯ ls", 7) }, { "~/p ❯ ", "l" }, "split at cursor")
+eq({ I.split_at_cursor("~/p ❯ ", 7) }, { "~/p ❯ ", "" }, "cursor past the text")
+eq({ I.split_at_cursor("👨‍💻 $ x", 8) }, { "👨‍💻 $ ", "x" }, "emoji with a joiner")
+eq({ I.split_at_cursor("日本 $ x", 8) }, { "日本 $ ", "x" }, "wide characters")
 eq(
     I.vt_line("\27[0mone\r\n\27[1;32m~/p\27[0m ❯ \27]8;;\7ls\r\n\27[2;8H", 2),
     "~/p ❯ ls",
     "vt line without escapes"
 )
+eq(I.vt_line("a\27[3Cb\27(Bc", 1), "a   bc", "cursor-forward is blanks; charset escapes go")
 eq(I.vt_line("one\r\n", 5), nil, "vt line past the end")
+eq(I.vt_line("old\r\nolder\r\nrow1\r\nrow2\27[2;3H", 1, 2), "row1", "screen row below scrollback")
 eq({
     I.line_is_empty("~/p ❯ "),
     I.line_is_empty("$ "),
+    I.line_is_empty("sh-3.2$ "),
+    I.line_is_empty("~/p> "),
+    I.line_is_empty("❯ "),
+}, { true, true, true, true, true }, "prompts with nothing typed")
+eq({
     I.line_is_empty("~/p ❯ ls"),
     I.line_is_empty(""),
-}, { true, true, false, false }, "line empty")
-eq(I.screen_lines("$ echo a\na\n$ \n\n"), { "$ echo a", "a" }, "complete lines")
-eq(I.screen_lines(""), {}, "no lines")
-eq(I.screen_lines("$ run\nstart\n\n", true), { "$ run", "start" }, "while running, keep the last")
-eq({ I.new_lines({ "a", "b", "c" }, 1) }, { { "b", "c" }, 3 }, "new lines")
-eq({ I.new_lines({ "x" }, 5) }, { { "x" }, 1 }, "cleared screen")
+    I.line_is_empty("$ kubectl get pods > "),
+    I.line_is_empty("> "),
+    I.line_is_empty("read> "),
+}, { false, false, false, false, false }, "typed text, redirects, continuation and read prompts")
+eq(I.cursor_ready("$ ", ""), true, "empty line, nothing under the cursor")
+eq(I.cursor_ready("$ ", " "), true, "a blank under the cursor")
+eq(I.cursor_ready("$ ", "k"), false, "the user's text after the cursor")
+-- What --suggest sends: a bracketed paste when the shell asked for one.
+eq(I.suggest_data("ls -l", true), "\27[200~ls -l\27[201~", "bracketed paste")
+eq(I.suggest_data("ls -l", false), "ls -l", "plain typing")
+-- What --next reports: lines after the byte offset seen, done lines only.
+eq({ I.unseen("a\nb\n$ ", 0, 0, false) }, { { "a", "b" }, 4, false, true }, "unseen from the start")
+eq({ I.unseen("a\nb\n$ ", 0, 2, false) }, { { "b" }, 4, false, true }, "unseen after seen")
+eq({ I.unseen("a\nb\n$ ", 0, 50, false) }, { { "a", "b" }, 4, false, true }, "unseen after clear")
+eq({ I.unseen("tial\nc\n$ ", 100, 50, false) }, { { "c" }, 107, true, true }, "unseen from a tail")
+eq(
+    { I.unseen("$ run\nstart", 0, 0, true) },
+    { { "$ run", "start" }, 11, false, true },
+    "while running"
+)
+eq(
+    { I.unseen("$ run\nstart\nmore", 0, 11, true) },
+    { { "more" }, 16, false, true },
+    "after a running report"
+)
+eq(
+    { I.unseen("a\ntwo\n", 0, 0, false) },
+    { {}, 0, false, false },
+    "idle before the prompt is drawn"
+)
+eq({ I.unseen("$ ", 0, 0, false) }, { {}, 0, false, true }, "nothing new")
+eq(I.cancelled({ "$ kubectl delete pod api-1^C", "$" }), true, "a line ending in ^C")
+eq(I.cancelled({ "$ ls", "a.txt" }), false, "no ^C")
+eq({ I.cap_lines({ 1, 2, 3, 4, 5 }, 3) }, { { 3, 4, 5 }, 2 }, "cap to the last lines")
+eq({ I.cap_lines({ 1, 2 }, 3) }, { { 1, 2 }, 0 }, "under the cap")
 
 -- side_place: by the caller's shape in pixels, whatever the display.
 eq({

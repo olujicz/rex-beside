@@ -83,7 +83,8 @@ Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] [--force] LABEL -- CMD [ARGS.
   --suggest   type TEXT at the cowork shell's prompt without pressing
               Enter; refuses (exit 3, saying why) when the line isn't
               empty, a command or remote session runs there, or TEXT has a
-              newline or other control character
+              newline or other control character. Exit 4: typed, but the
+              line doesn't show it as sent (the shell changed it)
   --next      wait until something happens in the cowork shell and print
               it: "finished (exit unknown)" and the new output once the
               shell is back at its prompt (several commands together if
@@ -616,8 +617,13 @@ case $mode in
         done
         ;;
     suggest)
-        out=$(rex_call beside_cowork_suggest typed reason -- text="$suggestion") || exit 1
-        [ "$(printf '%s\n' "$out" | sed -n 1p)" = true ] && exit 0
+        out=$(rex_call beside_cowork_suggest typed reason warning -- text="$suggestion") || exit 1
+        if [ "$(printf '%s\n' "$out" | sed -n 1p)" = true ]; then
+            warning=$(printf '%s\n' "$out" | sed -n 3p)
+            [ -n "$warning" ] || exit 0
+            printf 'beside: %s\n' "$warning" >&2
+            exit 4
+        fi
         printf 'beside: %s\n' "$(printf '%s\n' "$out" | sed -n 2p)" >&2
         exit 3
         ;;

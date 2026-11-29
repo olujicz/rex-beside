@@ -6,11 +6,11 @@ local M, I = core.M, core.I
 
 -- Whether the pane's login shell is at its prompt: it is the foreground
 -- process itself, or (on macOS, where it runs under login) the only
--- process between the foreground and login.
+-- process between the foreground and login. An unknown foreground isn't.
 function I.shell_idle(process)
     local child, fg = process.child, process.foreground
-    if not child then return false end
-    if not fg or fg.pid == child.pid then return true end
+    if not (child and fg) then return false end
+    if fg.pid == child.pid then return true end
     local up = process.ancestors
     return child.name == "login" and type(up) == "table" and #up == 1 and up[1].pid == child.pid
 end
@@ -30,28 +30,77 @@ function I.cursor_from_vt(vt)
     return row, col
 end
 
--- The first cols characters of s, counting UTF-8 characters as one column.
-function I.utf8_prefix(s, cols)
-    local out, n = {}, 0
-    for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-        if n >= cols then break end
-        out[#out + 1] = ch
-        n = n + 1
+-- A UTF-8 character's code point.
+local function codepoint(ch)
+    local b = ch:byte(1)
+    if b < 0x80 then return b end
+    local n = b >= 0xF0 and 3 or b >= 0xE0 and 2 or 1
+    local cp = b % (2 ^ (6 - n))
+    for i = 2, n + 1 do
+        cp = cp * 64 + (ch:byte(i) or 0x80) % 64
     end
-    return table.concat(out)
+    return cp
 end
 
--- Screen row row (from 1) of the vt format, which holds just the visible
--- screen, one row per line, as plain text; nil past the last row.
-function I.vt_line(vt, row)
+-- Cells a code point takes in the terminal: none for joiners, variation
+-- selectors and combining marks, two for wide characters (CJK, emoji).
+local zero_width =
+    { { 0x300, 0x36F }, { 0x200B, 0x200F }, { 0xFE00, 0xFE0F }, { 0xE0100, 0xE01EF } }
+local wide = {
+    { 0x1100, 0x115F },
+    { 0x2E80, 0xA4CF },
+    { 0xAC00, 0xD7A3 },
+    { 0xF900, 0xFAFF },
+    { 0xFE30, 0xFE4F },
+    { 0xFF00, 0xFF60 },
+    { 0xFFE0, 0xFFE6 },
+    { 0x1F300, 0x1FAFF },
+    { 0x20000, 0x3FFFD },
+}
+local function in_ranges(cp, ranges)
+    for _, r in ipairs(ranges) do
+        if cp >= r[1] and cp <= r[2] then return true end
+    end
+    return false
+end
+local function cells(ch)
+    local cp = codepoint(ch)
+    if in_ranges(cp, zero_width) then return 0 end
+    return in_ranges(cp, wide) and 2 or 1
+end
+
+-- A screen line split at the cursor's column (from 1): the text before the
+-- cursor, and the character in the cursor's cell ("" past the text).
+function I.split_at_cursor(line, col)
+    local before, used = {}, 0
+    for ch in line:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        local w = cells(ch)
+        if used >= col - 1 and w > 0 then return table.concat(before), ch end
+        before[#before + 1] = ch
+        used = used + w
+    end
+    return table.concat(before), ""
+end
+
+-- Screen row row (from 1) of the vt format as plain text; nil past the
+-- last row. The vt format holds the scrollback, then the screen's rows
+-- one per line; with rows (the screen's height) row counts from the top of
+-- the screen. Moving the cursor forward (how Rex writes blank cells)
+-- becomes blanks.
+function I.vt_line(vt, row, rows)
+    if rows then
+        local _, newlines = vt:gsub("\n", "")
+        row = newlines + 1 - rows + row
+    end
     local i = 0
     for line in (vt .. "\n"):gmatch("([^\n]*)\n") do
         i = i + 1
         if i == row then
             line = line:gsub("\27%][^\7\27]*\7", "") -- OSC ended by BEL
             line = line:gsub("\27%][^\27]*\27\\", "") -- OSC ended by ST
-            line = line:gsub("\27%[[%d;:?]*[ -/]*[@-~]", "") -- CSI
-            line = line:gsub("\27.", "")
+            line = line:gsub("\27%[(%d*)C", function(n) return (" "):rep(tonumber(n) or 1) end)
+            line = line:gsub("\27%[[%d;:?]*[ -/]*[@-~]", "") -- other CSI
+            line = line:gsub("\27[ -/]*[0-~]", "") -- charset and other escapes
             return (line:gsub("\r", ""))
         end
     end
@@ -62,49 +111,101 @@ end
 local prompt_ends = { "$", ">", "%", "#", "❯", "➜", "»" }
 
 -- Whether the user's line is empty, from the text before the cursor on the
--- cursor's line. What follows the cursor (a fish autosuggestion, a right
--- prompt) isn't typed input and doesn't count.
+-- cursor's line. Not when ">" follows a space or starts the line (a
+-- redirect being typed, a continuation or heredoc prompt), nor at fish's
+-- read prompt.
 function I.line_is_empty(before_cursor)
     local trimmed = before_cursor:gsub(" +$", "")
     if trimmed == before_cursor then return false end
+    if trimmed:sub(-1) == ">" then
+        local prev = trimmed:sub(-2, -2)
+        if prev == "" or prev == " " or trimmed:sub(-5) == "read>" then return false end
+    end
     for _, e in ipairs(prompt_ends) do
         if trimmed:sub(-#e) == e then return true end
     end
     return false
 end
 
--- The lines of a screen's text (the text format, trimmed) that are done:
--- all but the last non-empty line, which is the prompt, unless running
--- (then the cursor waits on an empty line below the output).
-function I.screen_lines(text, running)
-    local lines = {}
-    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
-        lines[#lines + 1] = line
-    end
-    while #lines > 0 and lines[#lines] == "" do
-        lines[#lines] = nil
-    end
-    if not running then lines[#lines] = nil end
-    return lines
+-- Whether a suggestion can be typed: the line is empty and nothing the
+-- user typed sits under the cursor (they may have moved back to its start).
+function I.cursor_ready(before, at) return I.line_is_empty(before) and (at == "" or at == " ") end
+
+-- What --suggest sends: text, as a bracketed paste when the shell turned
+-- that on, so the line editor inserts it as it is instead of reading keys.
+function I.suggest_data(text, bracketed)
+    if bracketed then return "\27[200~" .. text .. "\27[201~" end
+    return text
 end
 
--- The lines after the first seen, and how many lines there are now. When
--- there are fewer than seen (the screen was cleared), all of them are new.
-function I.new_lines(lines, seen)
-    if seen > #lines then seen = 0 end
-    local new = {}
-    for i = seen + 1, #lines do
-        new[#new + 1] = lines[i]
+-- The finished lines of a screen's text (the text format, trimmed) after
+-- the byte offset seen. text starts at byte offset base of the whole text
+-- (a tail, when it is long); a tail's first, partial line is dropped. The
+-- text's last line has no newline: it is the cursor's line. While idle
+-- that is the prompt, so only lines before it count, and only once it is
+-- drawn; while something runs it is output and counts too. seen past the
+-- end means the screen was cleared: all of it is new. Returns the lines,
+-- the new seen, whether lines were skipped (the text didn't reach back to
+-- seen), and whether the prompt (or running output) is drawn.
+function I.unseen(text, base, seen, running)
+    if seen > base + #text then seen = 0 end
+    local start, skipped = seen - base, false
+    if start < 0 then
+        start, skipped = text:find("\n", 1, true) or #text, true
+    elseif start > 0 and text:sub(start + 1, start + 1) == "\n" then
+        -- seen ended inside a line reported while running.
+        start = start + 1
     end
-    return new, #lines
+    local lines, ends = {}, {}
+    local pos = start + 1
+    while true do
+        local nl = text:find("\n", pos, true)
+        if not nl then break end
+        lines[#lines + 1] = text:sub(pos, nl - 1)
+        ends[#ends + 1] = nl
+        pos = nl + 1
+    end
+    local tail = text:sub(pos)
+    local drawn = tail ~= ""
+    if running and drawn then
+        lines[#lines + 1] = tail
+        ends[#ends + 1] = #text
+    end
+    while #lines > 0 and lines[#lines] == "" do
+        lines[#lines], ends[#ends] = nil, nil
+    end
+    if not running and not drawn then return {}, seen, skipped, false end
+    local last = ends[#ends]
+    return lines, last and base + last or seen, skipped, drawn
+end
+
+-- Whether a line ends in ^C, which some shells print when the user
+-- cancels a line or interrupts a command.
+function I.cancelled(lines)
+    for _, line in ipairs(lines) do
+        if line:find("%^C%s*$") then return true end
+    end
+    return false
+end
+
+-- The last n lines, and how many were left out.
+function I.cap_lines(lines, n)
+    if #lines <= n then return lines, 0 end
+    local kept = {}
+    for i = #lines - n + 1, #lines do
+        kept[#kept + 1] = lines[i]
+    end
+    return kept, #lines - n
 end
 
 -- This tab's cowork shell's state entry, and the tab's state, or nil and
--- the state.
+-- the state. The caller may be the cowork shell itself (the palette moves
+-- focus there).
 function I.cowork_entry(ctx)
     local st = I.tab_state(ctx)
-    for _, e in pairs(st.tab) do
-        if e.cowork then return e, st end
+    for _, e in ipairs(st.entries) do
+        local block = e.cowork and e.session_id == ctx.session_id and st.blocks[e.block_id]
+        if block and block.window_id == st.window then return e, st end
     end
     return nil, st
 end
@@ -153,83 +254,175 @@ function I.open_cowork(ctx, opts)
         window_id = st.window,
         place = "left",
         cowork = true,
-        seen = 0,
     }
     st.entries[#st.entries + 1] = entry
     I.write_state(st.entries)
     return block_id, true
 end
 
--- The text before the cursor on the cursor's line in block_id, or nil when
--- it can't be read.
-function I.cursor_line_before(ctx, block_id)
+-- The text before the cursor on its line in block_id and the character
+-- in the cursor's cell, or nil when they can't be read.
+function I.cursor_split(ctx, block_id)
     local screen =
         I.terminal_call("format", ctx.session_id, block_id, { format = "vt", extra_cursor = true })
     local vt = screen and screen.content
     if type(vt) ~= "string" then return nil end
+    local size = I.terminal_call("size", ctx.session_id, block_id)
     local row, col = I.cursor_from_vt(vt)
-    local line = row and I.vt_line(vt, row)
+    local line = row and size and size.rows and I.vt_line(vt, row, size.rows)
     if not line then return nil end
-    return I.utf8_prefix(line, col - 1)
+    return I.split_at_cursor(line, col)
 end
 
--- Types text at the cowork shell's prompt without Enter, when that is safe.
--- Returns { typed = true } or { typed = false, reason = WHY }.
+-- Whether the terminal has a mode on, by its name or DEC private number.
+local function mode_on(modes, name, number)
+    for _, m in ipairs(modes and modes.modes or {}) do
+        if m.name == name or (m.number == number and not m.ansi) then return m.set == true end
+    end
+    return false
+end
+
+-- Types text at the cowork shell's prompt without Enter, when that is safe:
+-- the login shell is at its prompt, its line editor is reading keys (not
+-- read or another line-at-a-time reader), and the line is empty. Then it
+-- checks that the line shows the text. Returns { typed = true }, with a
+-- warning when the line doesn't show it as sent, or { typed = false,
+-- reason = WHY }.
 function I.cowork_suggest(ctx, text)
     local function refuse(reason) return { typed = false, reason = reason } end
+    if type(text) ~= "string" or text == "" then return refuse("nothing to suggest") end
     if I.has_control(text) then return refuse("suggestion has a newline or control character") end
     local entry = I.cowork_entry(ctx)
     if not entry then return refuse("no cowork shell in this tab") end
-    local process = I.terminal_call("process", ctx.session_id, entry.block_id)
+    local s, b = ctx.session_id, entry.block_id
+    local process = I.terminal_call("process", s, b)
     if not (process and I.shell_idle(process)) then
         return refuse("a command or remote session is running there; suggest in chat")
     end
-    local before = I.cursor_line_before(ctx, entry.block_id)
-    if not (before and I.line_is_empty(before)) then
+    local input = I.terminal_call("input_mode", s, b)
+    if not input or input.canonical ~= false then
+        return refuse("the shell is reading a line (read or similar); suggest in chat")
+    end
+    local before, at = I.cursor_split(ctx, b)
+    if not (before and I.cursor_ready(before, at)) then
         return refuse("the line isn't empty; suggest in chat")
     end
-    if not I.terminal_call("write", ctx.session_id, entry.block_id, { data = text }) then
+    local bracketed = mode_on(I.terminal_call("modes", s, b), "bracketed_paste", 2004)
+    if not I.terminal_call("write", s, b, { data = I.suggest_data(text, bracketed) }) then
         return refuse("couldn't type into the cowork shell")
     end
-    return { typed = true }
+    -- The shell draws what it got a moment later.
+    local want = before .. text
+    for _ = 1, 10 do
+        local now = I.cursor_split(ctx, b)
+        if now and now:gsub(" +$", "") == want:gsub(" +$", "") then return { typed = true } end
+        rex.exec({ "/bin/sleep", "0.1" })
+    end
+    return {
+        typed = true,
+        warning = "the line doesn't show the suggestion as sent; check it before pressing Enter",
+    }
 end
+
+-- The cowork shell's text (the text format, trimmed and unwrapped) and the
+-- byte offset it starts at: all of it, or its last part when it is longer
+-- than one read.
+local read_cap = 900000
+function I.screen_text(ctx, block_id)
+    local s = ctx.session_id
+    local args = { format = "text", trim = true, unwrap = true, max_bytes = read_cap }
+    local reply = I.terminal_call("format", s, block_id, args)
+    if not (reply and type(reply.content) == "string") then return nil end
+    if not reply.id then return reply.content, 0 end
+    local base = math.max(0, (reply.total_size or #reply.content) - read_cap)
+    local parts, offset = {}, base
+    for _ = 1, 50 do
+        local part = I.terminal_call(
+            "blob_read",
+            s,
+            block_id,
+            { id = reply.id, offset = offset, max_bytes = read_cap }
+        )
+        if not (part and type(part.data) == "string") then return nil end
+        parts[#parts + 1] = part.data
+        offset = offset + #part.data
+        if part.eof or part.data == "" then break end
+    end
+    return table.concat(parts), base
+end
+
+-- How many lines --next shows at most.
+I.next_cap = 200
 
 -- One look at the cowork shell for --next. Returns { ready = "yes", header,
 -- output } when something new is there to report (and marks it reported),
 -- { ready = "no" } when not yet, { ready = "missing" } without a cowork
--- shell. New lines are reported when the shell is back at its prompt, or,
--- while something runs (a long command, ssh), once they have been the same
--- for 3 seconds.
+-- shell. The first look only notes what is there (a login banner). New
+-- lines are reported when the shell is back at its prompt, or, while
+-- something runs (a long command, ssh), once nothing new came for 3
+-- seconds. A full-screen program is named once, not read.
 function I.cowork_next(ctx)
     local entry, st = I.cowork_entry(ctx)
     if not entry then return { ready = "missing" } end
-    local process = I.terminal_call("process", ctx.session_id, entry.block_id)
-    local screen = I.terminal_call(
-        "format",
-        ctx.session_id,
-        entry.block_id,
-        { format = "text", trim = true, unwrap = true }
-    )
-    if not (process and screen and type(screen.content) == "string") then
+    local s, b = ctx.session_id, entry.block_id
+    local process, modes = I.terminal_call("process", s, b), I.terminal_call("modes", s, b)
+    if not (process and modes) then return { ready = "no" } end
+    local idle = I.shell_idle(process)
+    local fg = process.foreground or {}
+    local program = fg.argv0 or fg.name or "?"
+    if modes.screen == "alternate" then
+        if entry.fullscreen then return { ready = "no" } end
+        entry.fullscreen, entry.pending, entry.pending_since = true, nil, nil
+        I.write_state(st.entries)
+        return {
+            ready = "yes",
+            header = "full-screen program: " .. program .. " (not followed until it exits)",
+            output = "",
+        }
+    end
+    local changed = entry.fullscreen ~= nil
+    entry.fullscreen = nil
+    local text, base = I.screen_text(ctx, b)
+    if not text then return { ready = "no" } end
+    if entry.seen == nil then
+        local _, seen = I.unseen(text, base, 0, not idle)
+        entry.seen = seen
+        I.write_state(st.entries)
         return { ready = "no" }
     end
-    local idle = I.shell_idle(process)
-    local new, count = I.new_lines(I.screen_lines(screen.content, not idle), entry.seen or 0)
-    if #new == 0 then return { ready = "no" } end
-    local text = table.concat(new, "\n")
+    local lines, seen, skipped, drawn = I.unseen(text, base, entry.seen, not idle)
+    -- A command reported as still running that ends without more output
+    -- still gets its "finished".
+    local ended = idle and drawn and entry.ran
+    if #lines == 0 and not ended then
+        if changed then I.write_state(st.entries) end
+        return { ready = "no" }
+    end
     local header = "finished (exit unknown)"
     if not idle then
         local now = os.time()
-        if entry.pending ~= text then
-            entry.pending, entry.pending_since = text, now
+        if entry.pending ~= seen then
+            entry.pending, entry.pending_since = seen, now
             I.write_state(st.entries)
             return { ready = "no" }
         end
         if now - (entry.pending_since or now) < 3 then return { ready = "no" } end
-        local fg = process.foreground or {}
-        header = "still running: " .. (fg.argv0 or fg.name or "?") .. " (no new output for 3s)"
+        header = "still running: " .. program .. " (no new output for 3s)"
+        entry.ran = true
+    else
+        entry.ran = nil
+        if I.cancelled(lines) then
+            header = "cancelled or interrupted (a line ends in ^C; exit unknown)"
+        end
     end
-    entry.seen, entry.pending, entry.pending_since = count, nil, nil
+    local shown, dropped = I.cap_lines(lines, I.next_cap)
+    local out = table.concat(shown, "\n")
+    if skipped then
+        out = "(earlier lines not shown)\n" .. out
+    elseif dropped > 0 then
+        out = ("(%d earlier lines not shown)\n"):format(dropped) .. out
+    end
+    entry.seen, entry.pending, entry.pending_since = seen, nil, nil
     I.write_state(st.entries)
-    return { ready = "yes", header = header, output = text }
+    return { ready = "yes", header = header, output = out }
 end
