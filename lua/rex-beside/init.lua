@@ -73,7 +73,7 @@ local actions = {
     {
         name = "beside_markdown",
         title = "Show Markdown Beside…",
-        description = "Shows a Markdown file beside the calling pane; from the palette, picks one in this repository.",
+        description = "Shows a Markdown file beside the calling pane; from the palette, picks one in this repository, the most recently changed first.",
         args = { path = "string?", search_path = "string?", place = "string?" },
         run = function(actx, args)
             if not args.path then
@@ -85,11 +85,11 @@ local actions = {
     },
     {
         name = "beside_edit",
-        title = "Edit File Beside",
-        description = "Opens files in your editor beside the calling pane, at a line; Neovim is shared, so unsaved changes stay.",
+        title = "Edit File Beside…",
+        description = "Opens files in your editor beside the calling pane, at a line; Neovim is shared, so unsaved changes stay. From the palette, picks a file, the most recently changed first.",
         keywords = "edit editor neovim file",
         args = {
-            targets = "string",
+            targets = "string?",
             cwd = "string?",
             search_path = "string?",
             focus = "string?",
@@ -98,6 +98,10 @@ local actions = {
             place = "string?",
         },
         run = function(actx, args)
+            if not args.targets then
+                if I.interactive(actx) then return I.edit_pick(actx, args) end
+                error("targets is required", 0)
+            end
             return I.edit(actx, {
                 targets = I.decode_argv(args.targets),
                 cwd = args.cwd,
@@ -149,7 +153,7 @@ local actions = {
     {
         name = "beside_status",
         title = "Side Panes…",
-        description = "Lists this tab's side panes with what each is doing or how it ended.",
+        description = "Lists this tab's side panes with what each is doing or how it ended; from the palette, focuses, zooms or closes one.",
         keywords = "status running done error",
         args = { label = "string?" },
         run = function(actx, args)

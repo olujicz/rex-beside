@@ -67,8 +67,10 @@ First release.
 - Actions `beside_run`, `beside_markdown`, `beside_edit`, `beside_status`,
   `beside_close` and `beside_info`, grouped as "Beside" in the command
   palette. From the palette, Run Command Beside… asks for a command, Show
-  Markdown Beside… picks a file in the repository, and Side Panes… lists
-  the side panes with their state and focuses the one you pick.
+  Markdown Beside… and Edit File Beside… pick a file in the repository
+  (the most recently changed first, with how long ago), and Side Panes…
+  lists the side panes with their state, then focuses, zooms or closes the
+  one you pick.
 - Outside Rex, `beside -- CMD` runs the command in the current terminal;
   everything else says it needs Rex.
 - `setup{}` warns about unknown or invalid options and uses the defaults.

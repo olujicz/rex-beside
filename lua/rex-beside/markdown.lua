@@ -42,68 +42,21 @@ function I.show_markdown(ctx, args)
 end
 
 -- Markdown files under the caller's Git root (or its directory), for the
--- picker. Returns the root and the paths relative to it.
-function I.markdown_files(cwd)
-    local root = cwd
-    local in_repo, repo = exec_ok({ "/usr/bin/git", "-C", cwd, "rev-parse", "--show-toplevel" })
-    local files = {}
-    if in_repo then
-        root = repo.stdout:gsub("\n$", "")
-        local listed_ok, listed = exec_ok({
-            "/usr/bin/git",
-            "-C",
-            root,
-            "-c",
-            "core.quotePath=false",
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "--",
-            "*.md",
-        })
-        for name in (listed_ok and listed.stdout or ""):gmatch("[^%z]+") do
-            files[#files + 1] = name
-        end
-    else
-        local found_ok, found =
-            exec_ok({ "/usr/bin/find", cwd, "-maxdepth", "3", "-name", "*.md", "-type", "f" })
-        for line in (found_ok and found.stdout or ""):gmatch("[^\n]+") do
-            files[#files + 1] = line:sub(#cwd + 2)
-        end
-    end
-    table.sort(files)
-    return root, files
-end
-
--- rex.ui.pick shows at most this many items.
-I.pick_limit = 2000
-
--- Picker items for Markdown files: the name as title, its folder as
--- subtitle, cut to the picker's limit.
-function I.pick_items(root, files)
-    local items = {}
-    for i, rel in ipairs(files) do
-        if i > I.pick_limit then break end
-        local dir, name = rel:match("^(.*)/([^/]+)$")
-        items[#items + 1] = {
-            id = root .. "/" .. rel,
-            title = name or rel,
-            subtitle = dir,
-            icon = "document",
-        }
-    end
-    return items
-end
+-- picker. Returns the root and the paths relative to it, by name.
+function I.markdown_files(cwd) return I.project_files(cwd, "*.md") end
 
 function I.show_markdown_pick(ctx)
     I.require_pane(ctx)
     I.require_local(ctx)
     local root, files = I.markdown_files(I.caller_cwd(ctx))
     if #files == 0 then error("No Markdown files under " .. root, 0) end
-    local path =
-        I.picked(rex.ui.pick({ title = "Show Markdown Beside", items = I.pick_items(root, files) }))
+    local times
+    files, times = I.recent_first(root, files)
+    local path = I.picked(rex.ui.pick({
+        title = "Show Markdown Beside",
+        confirm = "Show",
+        items = I.pick_items(root, files, times, os.time()),
+    }))
     if not path then return nil end
     return I.show_markdown(ctx, { path = path })
 end

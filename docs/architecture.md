@@ -26,19 +26,19 @@ behaviour as the command.
 adds its functions to a shared internal table (`I`), which the tests reach
 through `require("rex-beside")._internal`.
 
-| Module     | Concern                                                               |
-| ---------- | --------------------------------------------------------------------- |
-| `core`     | The module table, the internal table and helpers every module uses.   |
-| `config`   | `setup{}` options, checked with warnings, and the `--doctor` report.  |
-| `state`    | The state file and the caller's tab as rex-beside sees it.            |
-| `layout`   | Where a new pane goes and how stacks are evened out.                  |
-| `panes`    | Opening, listing and closing side panes.                              |
-| `viewer`   | Finding the Markdown viewer.                                          |
-| `markdown` | Showing Markdown and the Markdown file picker.                        |
-| `editor`   | `--edit`: the shared Neovim, or one pane for any other editor.        |
-| `agents`   | `--agents`: other coding agents and whether they share your checkout. |
-| `palette`  | Asking for arguments when an action runs from the palette or a key.   |
-| `review`   | `--review`: review tool adapters, the review record, comment output.  |
+| Module     | Concern                                                                                   |
+| ---------- | ----------------------------------------------------------------------------------------- |
+| `core`     | The module table, the internal table and helpers every module uses.                       |
+| `config`   | `setup{}` options, checked with warnings, and the `--doctor` report.                      |
+| `state`    | The state file and the caller's tab as rex-beside sees it.                                |
+| `layout`   | Where a new pane goes and how stacks are evened out.                                      |
+| `panes`    | Opening, listing and closing side panes.                                                  |
+| `viewer`   | Finding the Markdown viewer.                                                              |
+| `markdown` | Showing Markdown and the Markdown file picker.                                            |
+| `editor`   | `--edit`: the shared Neovim, or one pane for any other editor.                            |
+| `agents`   | `--agents`: other coding agents and whether they share your checkout.                     |
+| `palette`  | Asking for arguments when an action runs from the palette or a key, and the file pickers. |
+| `review`   | `--review`: review tool adapters, the review record, comment output.                      |
 
 ## A call from start to end
 

@@ -39,7 +39,8 @@
 ---@field title string
 ---@field subtitle string?
 ---@field detail string?
----@field icon string? one of Rex's icon names, such as "document"
+---@field icon string? one of Rex's icon names: document, folder, branch, terminal, code,
+--- server, database, package, globe, link, person, tag, clock, star, gear, plus
 
 ---@class rex
 rex = {}
@@ -100,7 +101,7 @@ rex.ui = {}
 function rex.ui.input(spec) end
 
 ---Shows a picker. Returns the chosen item's id, or nil, a reason and detail.
----@param spec { title: string, items: RexPickItem[] }
+---@param spec { title: string, items: RexPickItem[], confirm: string? }
 ---@return string? id
 ---@return string? reason
 ---@return string? detail
