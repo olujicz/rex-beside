@@ -139,6 +139,34 @@ current terminal.
 rex-beside only replaces panes it opened. If a pane you labelled yourself has
 the same label, it refuses and asks for another label.
 
+### Slow commands
+
+When you don't know how long a command takes, `--after` runs it detached and
+waits up to a time you give. If it finishes in time you get its output and
+exit status, as if you had run it yourself. If not, it is followed in a pane
+beside you, the block ID is printed and the exit status is 75 ("still
+running"). The command keeps going whether or not the pane is open; closing
+the pane or `beside --close` never stops it, only Ctrl+C in the pane does.
+
+```sh
+beside --after 30s build -- make all      # fast: output and status; slow: a pane, exit 75
+beside --wait build                       # later: its output, exit with its status
+beside --wait build --timeout 5m          # give up after 5 minutes: exit 75
+beside --after 10s tests -w -- npm test   # keep waiting, then act as if it had finished
+```
+
+| Option          | Meaning                                                                                  |
+| --------------- | ---------------------------------------------------------------------------------------- |
+| `--after DUR`   | Wait up to `DUR` (`30`, `30s`, `5m` or `1h`) before following the command in a pane.     |
+| `-w`            | With `--after`: keep waiting after the pane opens, then print the result and its status. |
+| `--wait LABEL`  | Wait for the command that `LABEL` started, print its output and exit with its status.    |
+| `--timeout DUR` | With `--wait`: give up after `DUR`, say so on stderr and exit 75.                        |
+
+The command's stdin is `/dev/null`, and its stdout and stderr come back
+separately. A label whose command is still running can't be reused or closed:
+wait for it first. `beside --status` lists it as `detached` when its pane is
+closed. Outside Rex `--after` just runs the command, and `--wait` fails.
+
 ### Where panes go
 
 A tab has up to two places for side panes: a column on the right and a row
@@ -221,7 +249,9 @@ rex capture -b BLOCK-ID --trim --unwrap  # a pane's text
 ```
 
 Use the block ID with `rex capture`: labels are only unique within a tab.
-Rex keeps a pane open when its command fails, so you can read it.
+Rex keeps a pane open when its command fails, so you can read it. A command
+started with `--after` whose pane you closed shows as `detached` while it
+runs, then as `done` or `error` until you collect it with `beside --wait`.
 
 ### Close, check
 

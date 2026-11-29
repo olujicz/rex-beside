@@ -44,6 +44,8 @@ share it evenly. Always pass `-p`, chosen by what the pane holds:
 beside -p below devserver -- npm run dev
 beside -p below logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
 beside -p below tests -w -- npm test    # wait, print its output, exit with its status
+beside --after 30s build -- make all    # output and status if done in 30s, else a pane and exit 75
+beside --wait build [--timeout 5m]      # later: its output and status; 75 if still running
 ```
 
 - Without `-w` it prints the new pane's block ID and returns at once, before

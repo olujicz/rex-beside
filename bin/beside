@@ -13,6 +13,8 @@ version=0.1.0
 usage() {
     cat <<'EOF'
 Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
+       beside --after DUR [-p PLACE] [-w] LABEL -- CMD [ARGS...]
+       beside --wait LABEL [--timeout DUR]
        beside [-p PLACE] FILE.md
        CMD | beside [-p PLACE] [-]
        beside --edit [-p PLACE] [--no-focus] FILE[:LINE[:COL]]...
@@ -30,6 +32,16 @@ Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
               when CMD fails)
   -w          wait for CMD to exit, print what the pane shows and exit with
               CMD's status; the pane stays open (implies -k)
+  --after DUR run CMD detached and wait up to DUR (30, 30s, 5m, 1h). If it
+              finishes, print its stdout and stderr and exit with its status,
+              as if you had run it yourself. If not, follow it in a pane
+              beside you, print the pane's block ID and exit 75 (still
+              running); the command keeps going whether or not the pane is
+              open. With -w, keep waiting instead and then act as if it
+              had finished at once
+  --wait      wait for the command that LABEL started with --after, print its
+              output and exit with its status. With --timeout DUR it gives
+              up after DUR, says so on stderr and exits 75
   --edit      open files in your editor ($VISUAL, $EDITOR, nvim, else vi)
               beside you, at LINE (and COL), and move focus there
               (--no-focus keeps it here). Neovim is shared: later files open
@@ -234,16 +246,26 @@ if [ "${1:-}" = --_job ]; then
     esac
 fi
 
-mode='' keep='' wait='' pos='' run='' focus=1 place=''
+mode='' keep='' kflag='' wait='' pos='' run='' focus=1 place='' after='' tmo=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
 while [ $# -gt 0 ]; do
     case $1 in
         --) run=1; shift; break ;;
-        -k) keep=1; shift ;;
+        -k) keep=1 kflag=1; shift ;;
+        --after)
+            [ $# -ge 2 ] || bad_usage
+            after=$(dur_secs "$2") || exit
+            shift 2
+            ;;
+        --timeout)
+            [ $# -ge 2 ] || bad_usage
+            tmo=$(dur_secs "$2") || exit
+            shift 2
+            ;;
         -p) set_place "$@"; shift 2 ;;
         -w) wait=1 keep=1; shift ;;
-        --close | --status | --doctor | --version)
+        --close | --status | --doctor | --version | --wait)
             [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
         --edit)
             # Its targets are the rest of the arguments. --no-focus and -p
@@ -275,23 +297,29 @@ done
 
 if [ -n "$mode" ]; then
     # --close and --status take an optional label; nothing takes options.
-    { [ -z "$run$keep" ] && [ "$pos" != - ]; } || bad_usage
+    { [ -z "$run$keep$after" ] && [ "$pos" != - ]; } || bad_usage
     [ -z "$place" ] || [ "$mode" = edit ] || bad_usage
     case $mode in
         close | status | edit) ;;
+        wait) [ -n "$pos" ] || bad_usage ;;
         *) [ -z "$pos" ] || bad_usage ;;
     esac
     label=$pos
 elif [ -n "$run" ]; then
     { [ -n "$pos" ] && [ "$pos" != - ] && [ $# -ge 1 ]; } || bad_usage
+    [ -z "$after" ] || [ -z "$kflag" ] || bad_usage
     label=$pos
 else
+    [ -z "$after" ] || bad_usage
     # Markdown: the positional is the file; no file and a terminal on stdin
     # means the user forgot something.
     [ -z "$keep" ] || bad_usage
     [ -n "$pos" ] || [ ! -t 0 ] || bad_usage
     file=${pos:--}
 fi
+
+# --timeout belongs to --wait alone.
+[ -z "$tmo" ] || [ "$mode" = wait ] || bad_usage
 
 tab=$(printf '\t') cr=$(printf '\r') nl='
 '
@@ -380,7 +408,44 @@ rex_action() {
     printf '%s\n' "$out"
 }
 
+# wait_status DIR [SECS]: succeeds once the job in DIR has a status, fails
+# after SECS seconds (no limit without SECS).
+wait_status() {
+    ws_i=0
+    until [ -f "$1/status" ]; do
+        [ -z "${2:-}" ] || [ "$ws_i" -lt $(($2 * 10)) ] || return 1
+        sleep 0.1
+        ws_i=$((ws_i + 1))
+    done
+}
+
+# job_result DIR: prints the finished job's result (for run, stdout and
+# stderr unchanged; for watch, the last view), removes its folder and exits
+# with its status.
+job_result() {
+    read -r jr_status <"$1/status"
+    if [ "$(cat "$1/kind" 2>/dev/null)" = watch ]; then
+        cat "$1/view" 2>/dev/null
+    else
+        cat "$1/out" 2>/dev/null
+        cat "$1/err" >&2 2>/dev/null
+    fi
+    rm -rf "$1"
+    exit "${jr_status:-1}"
+}
+
 case $mode in
+    wait)
+        in_rex || { echo "beside: not in a Rex pane" >&2; exit 1; }
+        result=$(rex_action beside_job_find label="$label") || exit
+        job=$(json_field job_dir "$result")
+        [ -n "$job" ] || { echo "beside: no folder for $label" >&2; exit 1; }
+        if ! wait_status "$job" "$tmo"; then
+            echo "beside: $label is still running" >&2
+            exit 75
+        fi
+        job_result "$job"
+        ;;
     edit)
         if ! in_rex; then
             editor=${VISUAL:-${EDITOR:-}}
@@ -519,6 +584,29 @@ esac
 
 if [ -n "$run" ]; then
     in_rex || exec "$@"
+    if [ -n "$after" ]; then
+        # --after: run detached, give it $after seconds, then either hand
+        # back its result or follow it in a pane.
+        job_cleanup
+        rex_action beside_job_check label="$label" >/dev/null || exit
+        base=$(user_dir) || exit 1
+        job=$(mktemp -d "$base/job-XXXXXX") || exit 1
+        start_job "$job" run "$label" -- "$@"
+        if wait_status "$job" "$after"; then job_result "$job"; fi
+        set -- label="$label" job_dir="$job" cwd="$PWD"
+        [ -z "$place" ] || set -- "$@" place="$place"
+        result=$(rex_action beside_job_show "$@") || exit
+        say_note "$result"
+        block=$(json_field block_id "$result")
+        printf 'beside: still running after %s; following it in pane %s %s (%s)\n' \
+            "$(fmt_secs "$after")" "$label" "${place:-beside}" "$block" >&2
+        if [ -z "$wait" ]; then
+            printf '%s\n' "$block"
+            exit 75
+        fi
+        wait_status "$job"
+        job_result "$job"
+    fi
     set -- label="$label" argv="$(json_argv "$@")" cwd="$PWD"
     [ -z "$keep" ] || set -- "$@" keep=1
     [ -z "$place" ] || set -- "$@" place="$place"

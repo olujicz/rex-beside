@@ -13,6 +13,10 @@ dump="$RP_REPO/tests/argv_dump.sh"
 [ "$(out x -- echo hi)" = hi ] || rp_fail "command did not run here"
 out -w x -- sh -c 'exit 4'
 [ $? -eq 4 ] || rp_fail "-w lost the exit status"
+out --after 1 x -- sh -c 'exit 4'
+[ $? -eq 4 ] || rp_fail "--after lost the exit status"
+out --wait x 2>/dev/null
+[ $? -eq 1 ] || rp_fail "--wait outside Rex did not exit 1"
 
 # Markdown opens in $PAGER, which may have arguments; piped Markdown too.
 PAGER="sh $dump $RP_TMP/p1.json --flag" out "a b.md" || rp_fail "pager failed"

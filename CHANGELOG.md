@@ -33,6 +33,13 @@ First release.
 - Command panes report their state to Rex with the Program Status Protocol
   (working, done, error with the exit status, idle), shown in Rex's tab and
   session indicators. `beside --status` lists them.
+- `beside --after DUR LABEL -- CMD` runs a command detached and waits up to
+  DUR: if it finishes, you get its stdout, stderr and exit status; if not, it
+  is followed in a pane and beside exits 75. `beside --wait LABEL
+[--timeout DUR]` collects the result later. The command outlives the pane
+  and the caller, and its label can't be reused or closed while it runs.
+  `beside --status` shows such a command as `detached` when its pane is
+  closed.
 - `-w` waits for the command, prints what the pane shows and exits with the
   command's status.
 - `beside --close [LABEL]`, `--doctor` and `--version`.
