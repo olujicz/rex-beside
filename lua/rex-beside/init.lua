@@ -41,6 +41,7 @@ local actions = {
                 if I.interactive(actx) then return I.run_prompt(actx) end
                 error("label and argv are required", 0)
             end
+            if not args.label or args.label == "" then error("label is required", 0) end
             local block_id, note = I.open_beside(actx, {
                 label = args.label,
                 argv = I.decode_argv(args.argv),

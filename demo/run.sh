@@ -9,6 +9,7 @@
 #   --fast   don't pause between steps (the tests use this)
 #   --keep   leave the demo's panes and project open at the end
 # Run it from a Rex pane. Needs python3 and curl for the dev server step.
+# REX_BESIDE_DEMO_DELAY sets the pause between steps in seconds (default 3).
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 rp=$repo/bin/beside
@@ -57,11 +58,13 @@ git init -q && git add -A && git -c user.name=demo -c user.email=demo@example.co
 
 # An editor pane you already had is yours; the demo never closes it.
 had_editor=$("$rp" --status editor >/dev/null 2>&1 && echo 1)
+editor_block=''
 cleanup() {
     [ -n "$keep" ] && return
     for label in tests logs devserver markdown; do "$rp" --close "$label" 2>/dev/null; done
-    # The editor pane only if the demo started it, not one you had.
-    [ -n "$had_editor" ] || "$rp" --close editor 2>/dev/null
+    # The editor pane only if the demo started it, not one you had. It shows
+    # the demo's own copy of add.sh, removed below, so close it directly.
+    [ -n "$had_editor" ] || [ -z "$editor_block" ] || rex block close "$editor_block" >/dev/null 2>&1
     cd / && rm -rf "$work"
 }
 trap cleanup EXIT
@@ -74,7 +77,7 @@ step "A plan beside you"
 say "Agents keep a plan open where you can see it. Edits show up live."
 shown "beside -p right PLAN.md"
 "$rp" -p right PLAN.md >/dev/null || exit 1
-say "Documents go in a full-height column on the right; your pane keeps its size."
+say "Documents go in a full-height column on the right."
 pause
 
 step "A dev server"
@@ -153,7 +156,7 @@ step "Open a file for you to edit"
 say "When you ask an agent to open a file for you, it opens your editor beside you"
 say "at the exact line. Focus moves there; --no-focus keeps this demo running."
 shown "beside --edit --no-focus add.sh:4"
-"$rp" --edit --no-focus add.sh:4 >/dev/null || exit 1
+editor_block=$("$rp" --edit --no-focus add.sh:4) || exit 1
 say "Opened add.sh at line 4 ($("$rp" --status | awk '$2 == "editing" { print $1; exit }'))"
 pause
 

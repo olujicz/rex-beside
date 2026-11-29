@@ -77,6 +77,8 @@ c, w = config_of({ markdown_veiwer = { "glow" } })
 eq(w, { "unknown option markdown_veiwer" }, "typo warns")
 c, w = config_of({ ratio = 150 })
 eq({ c.ratio, #w }, { 45, 1 }, "bad ratio falls back")
+c, w = config_of({ ratio = 0.3 })
+eq({ c.ratio, #w }, { 45, 1 }, "a ratio that rounds to no pane falls back")
 c, w = config_of({ markdown_viewer = "glow" })
 eq({ c.markdown_viewer == nil, #w }, { true, 1 }, "viewer must be a list")
 c, w = config_of("x")
@@ -140,6 +142,12 @@ local st = {
 }
 eq(I.tab_place(st), "below", "last place in the tab")
 eq(I.tab_place({ entries = {}, tab = {} }), nil, "no panes, no place")
+eq(
+    I.tab_place({ entries = { { block_id = "old", place = "left" } }, tab = { old = true } }),
+    nil,
+    "places older versions saved are ignored"
+)
+eq({ I.valid_place("right"), I.valid_place("above"), I.valid_place(nil) }, { "right" }, "valid")
 eq(
     { I.stack_direction("right"), I.stack_direction("below") },
     { "vertical", "horizontal" },

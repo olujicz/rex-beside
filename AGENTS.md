@@ -34,7 +34,8 @@ make lint    # StyLua, lua-language-server, shellcheck, Prettier
 make test    # needs a running local Rex server and jq
 ```
 
-`make test-offline` runs only the installer tests (what CI runs). Fix the
+`make test-offline` runs the offline unit tests and the tests that need no
+Rex (what CI runs). Fix the
 cause of a shellcheck warning; disable one only with a comment saying why.
 New behaviour needs a test in `tests/`. Tests create their own Rex sessions
 and temp folders and must clean them up.

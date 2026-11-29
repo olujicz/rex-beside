@@ -37,9 +37,8 @@ exists "$RP_BLOCK" || rp_fail "caller pane was closed"
 # keep=1 leaves the pane open after the command exits; without it, it closes.
 kept=$(rp_do beside_run label=kept keep=1 argv='["sh","-c","sleep 0.5"]' | jq -r .block_id)
 gone=$(rp_do beside_run label=gone argv='["sh","-c","sleep 0.5"]' | jq -r .block_id)
-sleep 2
+rp_wait "! exists '$gone'" 10 || rp_fail "pane without keep stayed open"
 exists "$kept" || rp_fail "keep=1 pane closed"
-exists "$gone" && rp_fail "pane without keep stayed open"
 
 # Without a caller pane the action refuses.
 err=$(env -u REX_BLOCK rex do "$RP_HARNESS" --action beside_run label=x argv='["true"]' 2>&1) &&

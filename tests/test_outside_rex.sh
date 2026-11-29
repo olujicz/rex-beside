@@ -19,7 +19,15 @@ PAGER="sh $dump $RP_TMP/p1.json --flag" out "a b.md" || rp_fail "pager failed"
 [ "$(jq -c . p1.json)" = '["--flag","a b.md"]' ] || rp_fail "pager got $(jq -c . p1.json)"
 [ "$(printf '# hi\n' | PAGER="cat" out)" = "# hi" ] || rp_fail "piped Markdown did not reach the pager"
 
-# --edit runs $VISUAL here with the targets as given.
-VISUAL="sh $dump $RP_TMP/e.json" out --edit "a b.txt:4" c.txt || rp_fail "--edit outside Rex"
-[ "$(jq -c . e.json)" = '["a b.txt:4","c.txt"]' ] || rp_fail "--edit outside Rex got $(jq -c . e.json)"
+# --edit runs $VISUAL here at the first target's line, options may follow
+# targets, and a file named like a target stays as it is.
+VISUAL="sh $dump $RP_TMP/e.json" out --edit "a b.txt:4:2" c.txt:9 --no-focus || rp_fail "--edit outside Rex"
+[ "$(jq -c . e.json)" = '["+4","a b.txt","c.txt"]' ] || rp_fail "--edit outside Rex got $(jq -c . e.json)"
+: >"x:5"
+VISUAL="sh $dump $RP_TMP/e2.json" out --edit "x:5" || rp_fail "--edit of x:5"
+[ "$(jq -c . e2.json)" = '["x:5"]' ] || rp_fail "--edit of an existing x:5 got $(jq -c . e2.json)"
+
+# A Markdown file that doesn't exist yet is created, as in Rex.
+PAGER="cat" out new.md || rp_fail "pager on a new file"
+[ -f new.md ] || rp_fail "new.md was not created"
 exit 0

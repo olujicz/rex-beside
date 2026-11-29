@@ -1,7 +1,7 @@
 {
   "name": "rex-beside",
   "version": "0.1.0",
-  "description": "Teaches coding agents to show dev servers, logs and Markdown plans in a Rex pane beside them, without taking focus.",
+  "description": "Teaches coding agents to show dev servers, logs and Markdown plans in a Rex pane beside them without taking focus, and to open files for you to edit.",
   "author": { "name": "olujicz" },
   "homepage": "https://github.com/olujicz/rex-beside",
   "repository": "https://github.com/olujicz/rex-beside",

@@ -52,22 +52,29 @@ function I.open_beside(ctx, opts)
     -- Which stack: the one asked for, else the replaced pane's, else the
     -- one the tab used last, else the one that suits the caller's size.
     local replaced = replace[1] and st.tab[replace[1]]
+    local replaced_place = replaced and I.valid_place(replaced.place or "right")
+    local _, rects, zoomed = I.window_layout(ctx)
+    local caller = rects[ctx.block_id]
+    -- The window in cells: the caller's cells over its share of the window,
+    -- or its own cells while it is zoomed to fill the window. From that,
+    -- the caller's cells in the layout, which decide its shape.
     local cols, rows, cw, ch = I.caller_size(ctx)
+    local win
+    if cols and caller then
+        win = zoomed and { cols, rows } or { cols / caller[3], rows / caller[4] }
+        cols, rows = caller[3] * win[1], caller[4] * win[2]
+    end
     local wanted = opts.place
-        or (replaced and replaced.place)
+        or replaced_place
         or I.tab_place(st)
         or I.side_place(cols, rows, cw, ch)
-    if wanted ~= "right" and wanted ~= "below" then error("place must be right or below", 0) end
+    if not I.valid_place(wanted) then error("place must be right or below", 0) end
     local pct = config.ratio or 45
-    local _, rects = I.window_layout(ctx)
-    local in_place = replaced and (replaced.place or "right") == wanted
+    local in_place = replaced_place == wanted
     -- A new pane goes in the other place when there is no room for a
-    -- readable one where it was wanted. The window's size in cells follows
-    -- from the caller's size and its share of the window.
+    -- readable one where it was wanted.
     local place, note = wanted, nil
-    local caller = rects[ctx.block_id]
-    if not in_place and cols and caller then
-        local win = { cols / caller[3], rows / caller[4] }
+    if not in_place and win then
         place = I.roomy_place(wanted, function(p)
             local members = {}
             for _, id in ipairs(I.stack_members(st, rects, p)) do
@@ -186,14 +193,22 @@ function I.status(ctx, label)
 end
 
 -- Closes the panes rex-beside opened in the caller's window, only those
--- labelled label when it is given (editors only then, and a Neovim with
--- unsaved changes not at all), and evens out what is left. Returns the
+-- labelled label when it is given (editors only then, and never a Neovim
+-- with unsaved changes or another editor, which it can't check), and evens
+-- out what is left. Returns the
 -- count.
 function I.close_side_panes(ctx, label)
     local st = I.tab_state(ctx)
     local ids = {}
     for id, entry in pairs(st.tab) do
         if label == nil and not entry.editor or label ~= nil and st.blocks[id].label == label then
+            if label and entry.editor == "plain" then
+                error(
+                    "the editor pane runs an editor rex-beside can't check for unsaved changes;"
+                        .. " save and quit in it, or close its pane yourself",
+                    0
+                )
+            end
             if label and entry.editor == "nvim" then
                 local modified = I.nvim_modified(entry.socket, entry.nvim)
                 if not modified then

@@ -9,22 +9,26 @@ cli() { REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_HARNESS "$RP_REPO/bin/beside" 
 dump=$RP_TMP/argv.json
 nl=$(printf 'two\nlines')
 tab=$(printf 'tab\there')
+ctl=$(printf 'esc\033[1m bell\a ff\f')
 
 # Arguments reach the program unchanged.
 # shellcheck disable=SC2016 # literal $HOME on purpose
 out=$(cli dump -- sh "$RP_REPO/tests/argv_dump.sh" "$dump" \
-    'a b' '"q"' "it's" '$HOME' 'back\slash' "$nl" "$tab" 'žćč 🚀' '') || rp_fail "rex-beside failed: $out"
+    'a b' '"q"' "it's" '$HOME' 'back\slash' "$nl" "$tab" "$ctl" 'žćč 🚀' '') || rp_fail "rex-beside failed: $out"
 rp_wait "[ -s '$dump' ]" 10 || rp_fail "the command never ran"
-expected=$(jq -n --args '$ARGS.positional' -- 'a b' '"q"' "it's" '$HOME' 'back\slash' "$nl" "$tab" 'žćč 🚀' '')
+expected=$(jq -n --args '$ARGS.positional' -- 'a b' '"q"' "it's" '$HOME' 'back\slash' "$nl" "$tab" "$ctl" 'žćč 🚀' '')
 [ "$(jq -c . "$dump")" = "$(printf '%s' "$expected" | jq -c .)" ] ||
     rp_fail "argv changed: $(jq -c . "$dump")"
 
 # It prints the new block ID on one line.
 printf '%s\n' "$out" | grep -qx 'block:[0-9a-f-]*' || rp_fail "output is not a block ID: $out"
 
-# -k reaches the action, and options may also follow the label.
+# -k reaches the action (the pane outlives its command), and options may
+# also follow the label. Without -k the same pane closes.
 cli after -k -- true >/dev/null || rp_fail "options after the label rejected"
-[ "$(rp_count_label after)" = 1 ] || rp_fail "no pane from options after the label"
+cli unkept -- true >/dev/null || rp_fail "pane without -k"
+rp_wait "[ \"\$(rp_count_label unkept)\" = 0 ]" 10 || rp_fail "a pane without -k stayed open"
+[ "$(rp_count_label after)" = 1 ] || rp_fail "-k did not keep the pane open"
 
 # Backslashes survive with gawk too, when it is installed.
 if command -v gawk >/dev/null 2>&1; then
@@ -79,6 +83,13 @@ grep -q "closed before the command finished" "$errf" || rp_fail "closed pane mes
 [ "$(env -u REX_BLOCK "$RP_REPO/bin/beside" x -- echo hi)" = hi ] || rp_fail "outside Rex did not run the command"
 env -u REX_BLOCK "$RP_REPO/bin/beside" -w x -- sh -c 'exit 4'
 [ $? -eq 4 ] || rp_fail "outside Rex -w lost the status"
+
+# The action itself needs a label, not just argv.
+err=$(rp_do beside_run argv='["ls","-l"]' 2>&1) && rp_fail "beside_run without a label ran"
+printf '%s' "$err" | grep -q "label is required" || rp_fail "no-label message: $err"
+
+# An empty label is bad usage, not "every pane".
+cli --close "" 2>/dev/null; [ $? -eq 2 ] || rp_fail "--close with an empty label"
 
 # Bad usage exits 2 with the usage text.
 err=$("$RP_REPO/bin/beside" x echo 2>&1)

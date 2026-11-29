@@ -79,18 +79,29 @@ function I.balance_steps(tree, ordered, direction)
     return steps
 end
 
--- The caller's tiled layout tree and its leaf rects.
+-- The caller's layout tree, its leaf rects, and whether the caller is
+-- zoomed to fill the window.
 function I.window_layout(ctx)
     local view = call("session.view", { session_id = ctx.session_id })
     for _, w in ipairs(view.windows or {}) do
         for _, layer in ipairs(w.layers or {}) do
             if layer.layout then
                 local rects = I.leaf_rects(layer.layout)
-                if rects[ctx.block_id] then return layer.layout, rects end
+                if rects[ctx.block_id] then
+                    local zoomed = w.zoomed_block_id == ctx.block_id
+                        or w.tiled_zoomed_block_id == ctx.block_id
+                    return layer.layout, rects, zoomed
+                end
             end
         end
     end
-    return nil, {}
+    return nil, {}, false
+end
+
+-- place when it is one rex-beside uses now, else nil (older versions saved
+-- others, such as left).
+function I.valid_place(place)
+    if place == "right" or place == "below" then return place end
 end
 
 -- The smallest pane worth reading, in cells.
@@ -131,7 +142,7 @@ end
 function I.tab_place(st)
     local place
     for _, e in ipairs(st.entries) do
-        if st.tab[e.block_id] and e.place then place = e.place end
+        if st.tab[e.block_id] and I.valid_place(e.place) then place = e.place end
     end
     return place
 end

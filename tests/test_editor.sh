@@ -107,4 +107,8 @@ rp_do beside_status | jq -r .report | grep -q "^editor	editing	x.txt	" ||
     rp_fail "plain status: $(rp_do beside_status)"
 rp_do beside_close >/dev/null
 [ "$(rp_count_label editor)" = 1 ] || rp_fail "bare close closed the editor"
+# It can't be checked for unsaved changes, so closing it by label refuses.
+err=$(rp_do beside_close label=editor 2>&1) && rp_fail "closed a plain editor"
+printf '%s' "$err" | grep -q "can't check for unsaved changes" || rp_fail "plain close error: $err"
+[ "$(rp_count_label editor)" = 1 ] || rp_fail "refused close still closed the plain editor"
 exit 0

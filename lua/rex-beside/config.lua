@@ -16,10 +16,10 @@ function I.check_config(opts, warn)
     end
     for k, v in pairs(opts) do
         if k == "ratio" then
-            if type(v) == "number" and v > 0 and v < 100 then
+            if type(v) == "number" and v >= 1 and v <= 99 then
                 config.ratio = v
             else
-                warn("ratio must be a number between 0 and 100; using " .. default_ratio)
+                warn("ratio must be a number from 1 to 99; using " .. default_ratio)
             end
         elseif k == "markdown_viewer" then
             if I.is_string_list(v) then
