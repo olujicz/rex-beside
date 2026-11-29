@@ -1,0 +1,61 @@
+# Contributing
+
+Thanks for helping with rex-beside. [docs/architecture.md](docs/architecture.md)
+explains how the parts fit together, and [AGENTS.md](AGENTS.md) has the
+project's rules: where code goes, the version and changelog, and how coding
+agents share the repository.
+
+## Set up
+
+```sh
+brew install stylua lua-language-server shellcheck prettier jq
+git clone https://github.com/olujicz/rex-beside
+cd rex-beside
+make hooks   # lint before each commit
+```
+
+To try your changes in Rex, run `./install.sh` from your clone. It links
+the module folder and the `beside` command, so Rex runs whatever the clone
+holds. Run `rex config reload` after changing Lua.
+
+## Check your change
+
+```sh
+make fmt            # StyLua and Prettier
+make lint           # StyLua, lua-language-server, shellcheck, Prettier
+make test           # every test; needs a running local Rex server and jq
+make test-offline   # the unit tests and the tests that need no Rex
+```
+
+CI runs `make lint` and `make test-offline` on macOS and Linux. It can't
+run the pane tests, so run `make test` before you open a pull request. The
+tests make their own Rex sessions and temp folders and remove them. If a
+layout test fails while other tests run in Rex, run it again on its own
+before you look for a bug.
+
+New behaviour needs a test in `tests/`. Fix the cause of a shellcheck
+warning; disable one only with a comment that says why.
+
+When the command's behaviour changes, update `README.md`, the skill in
+`skills/rex-beside/` and `demo/run.sh` in the same commit.
+`tests/test_demo.sh` runs the demo.
+
+## Write for both shells and both systems
+
+- Shell scripts are POSIX `sh`, not bash, and must work with the macOS and
+  GNU versions of the tools they call.
+- Lua is 5.1, as Rex runs it. A new `rex.*` call needs its type in
+  `types/rex.lua`.
+- `setup` only registers actions and warns about bad options. It must never
+  raise, write files or start processes.
+
+## Release
+
+1. Set the new version in `bin/beside`, `lua/rex-beside/core.lua`,
+   `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`.
+2. Give it a dated section in `CHANGELOG.md` that lists the user-visible
+   changes.
+3. Run `make lint test`. `tests/test_versions.sh` checks that the versions
+   agree.
+4. Merge, then tag the merge commit `vX.Y.Z` and push the tag. Amber's
+   `version` ranges match these tags.
