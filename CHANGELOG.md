@@ -45,14 +45,10 @@ First release.
 - Command panes report their state to Rex with the Program Status Protocol
   (working, done, error with the exit status, idle), shown in Rex's tab and
   session indicators. `beside --status` lists them.
-- `beside --after DUR LABEL -- CMD` runs a command detached and waits up to
-  DUR: if it finishes, you get its stdout, stderr and exit status; if not, it
-  is followed in a pane and beside exits 75. `beside --wait LABEL
-[--timeout DUR]` collects the result later. The command outlives the pane
-  and the caller, and its label can't be reused or closed while it runs.
-  `beside --status` shows such a command as `detached` when its pane is
-  closed. If the pane can't be opened, beside waits for the result instead
-  of exiting 1 while the command runs on.
+- `beside -w --timeout DUR LABEL -- CMD` waits up to DUR: if the command
+  finishes, you get its output and exit status; if not, it keeps running in
+  its pane and beside exits 75. `beside --wait LABEL [--timeout DUR]`
+  collects the result later, from the pane, as often as you ask.
 - `beside LABEL --watch [--every DUR] [--timeout DUR] [--until CHECK]
 [--fail CHECK] -- STATUS-CMD` polls a status command (every 5s, for up to
   30m) in a pane that shows its latest output, until it succeeds or
@@ -67,8 +63,8 @@ First release.
   palette. From the palette, Run Command Beside… asks for a command, Show
   Markdown Beside… picks a file in the repository, and Side Panes… lists
   the side panes with their state and focuses the one you pick.
-- Outside Rex, `beside` runs the command, `$PAGER` or the editor in the
-  current terminal.
+- Outside Rex, `beside -- CMD` runs the command in the current terminal;
+  everything else says it needs Rex.
 - `setup{}` warns about unknown or invalid options and uses the defaults.
 - `demo/run.sh`, a guided tour of the features on a sample project.
 - The `rex-beside` agent skill, a Claude Code and a Codex plugin, and

@@ -106,7 +106,7 @@ eq(
         "changes\ton\tshow your changes and diffs with --review",
         "plans\ton\tplans and reports you write in the Markdown pane",
         "output\ton\tdev servers, tests and logs in a pane to watch",
-        "slow_work\toff\ta pane for work that takes a while (--after, --watch)",
+        "slow_work\toff\ta pane for work that takes a while (-w --timeout, --watch)",
         "files\ton\topen files for the user with --edit",
         "agents\ton\tcheck for other agents before editing; clean up worktrees",
     }, "\n"),
@@ -227,6 +227,44 @@ eq(
     "wrapped command"
 )
 eq(I.run_script:match("/run%.sh$") ~= nil, true, "run.sh beside the module")
+eq(
+    I.wrap_command("w", { "make" }, "Watching make"),
+    { "/bin/sh", I.run_script, "w", "-m", "Watching make", "make" },
+    "wrapped command with a message"
+)
+
+-- watch_argv: watch.sh around a status command, with checked options.
+do
+    local argv, message = I.watch_argv(
+        "tf",
+        { "kubectl", "get", "pods" },
+        { until_check = "grep -q ok" }
+    )
+    eq(argv, {
+        "/bin/sh",
+        I.watch_script,
+        "tf",
+        "5",
+        "1800",
+        "grep -q ok",
+        "",
+        "--",
+        "kubectl",
+        "get",
+        "pods",
+    }, "watch defaults")
+    eq(message, "Watching kubectl get pods", "watch message")
+    eq((I.watch_argv("x", { "true" }, { every = "2", timeout = "60" }))[4], "2", "watch every")
+    fails(I.watch_argv, "every must be a whole number", "every 0", "x", { "true" }, { every = "0" })
+    fails(
+        I.watch_argv,
+        "timeout must be a whole number",
+        "bad timeout",
+        "x",
+        { "true" },
+        { timeout = "5m" }
+    )
+end
 
 -- label_for: a short label for a command typed in the palette.
 eq({

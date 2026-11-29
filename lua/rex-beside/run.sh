@@ -3,9 +3,15 @@
 # Status Protocol (OSC 7501): working while it runs, then done, error (with
 # the exit status) or idle (stopped by the user).
 #
-# Usage: run.sh LABEL COMMAND [ARGS...]
+# Usage: run.sh LABEL [-m MESSAGE] COMMAND [ARGS...]
+#   MESSAGE is what Rex shows while it runs (default: Running COMMAND).
 label=$1
 shift
+msg=''
+if [ "${1:-}" = -m ]; then
+    msg=$2
+    shift 2
+fi
 clean() { printf '%s' "$1" | tr -d '\000-\037\177' | cut -c "1-$2"; }
 b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
 report() { # report STATE MESSAGE
@@ -15,7 +21,7 @@ report() { # report STATE MESSAGE
 }
 # Ctrl+C stops the command, not this script, so the outcome is reported.
 trap : INT TERM
-report working "Running $*"
+report working "${msg:-Running $*}"
 start=$(date +%s)
 "$@"
 status=$?

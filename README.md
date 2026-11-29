@@ -155,6 +155,7 @@ beside devserver -- npm run dev
 beside logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
 beside report -k -- git log --oneline -20
 beside tests -w -- npm test
+beside deploy -- env AWS_PROFILE=prod make deploy
 ```
 
 | Option | Meaning                                                                                                          |
@@ -165,55 +166,44 @@ beside tests -w -- npm test
 
 Without `-w` it prints the new pane's block ID and returns straight away.
 `-w` suits one-shot commands, such as a test run, where you want to watch
-the run and the caller needs the result. Outside Rex the command runs in the
-current terminal.
+the run and the caller needs the result.
+
+The command runs in the folder you call from, with Rex's environment, not
+your shell's: put variables in the command, as with `env` above. Outside Rex
+the command runs in the current terminal; everything else rex-beside does
+needs Rex.
 
 rex-beside only replaces panes it opened. If a pane you labelled yourself has
 the same label, it refuses and asks for another label.
 
 ### Slow commands
 
-When you don't know how long a command takes, `--after` runs it detached and
-waits up to a time you give. If it finishes in time you get its output and
-exit status, as if you had run it yourself. If not, it is followed in a pane
-beside you, the block ID is printed and the exit status is 75 ("still
-running"). The command keeps going whether or not the pane is open; closing
-the pane or `beside --close` never stops it, only Ctrl+C in the pane does.
+When you don't know how long a command takes, give `-w` a time limit. If the
+command finishes in time you get its output and exit status. If not, beside
+says so on stderr and exits 75 ("still running"); the command keeps going in
+its pane, and `--wait` collects it later.
 
 ```sh
-beside --after 30s build -- make all      # fast: output and status; slow: a pane, exit 75
-beside --wait build                       # later: its output, exit with its status
-beside --wait build --timeout 5m          # give up after 5 minutes: exit 75
-beside --after 10s tests -w -- npm test   # keep waiting, then act as if it had finished
+beside -w --timeout 30s build -- make all   # fast: output and status; slow: exit 75
+beside --wait build                         # later: its output, exit with its status
+beside --wait build --timeout 5m            # give up after 5 minutes: exit 75
+beside -k build -- make all                 # start it and return at once; --wait later
 ```
 
-| Option          | Meaning                                                                                  |
-| --------------- | ---------------------------------------------------------------------------------------- |
-| `--after DUR`   | Wait up to `DUR` (`30`, `30s`, `5m` or `1h`) before following the command in a pane.     |
-| `-w`            | With `--after`: keep waiting after the pane opens, then print the result and its status. |
-| `--wait LABEL`  | Wait for what `LABEL` started (`--after` or `--watch`), print its output and status.     |
-| `--timeout DUR` | With `--wait`: give up after `DUR`, say so on stderr and exit 75.                        |
+| Option          | Meaning                                                                             |
+| --------------- | ----------------------------------------------------------------------------------- |
+| `--timeout DUR` | With `-w` or `--wait`: give up after `DUR` (`30`, `30s`, `5m` or `1h`) and exit 75. |
+| `--wait LABEL`  | Wait for the command in the pane labelled `LABEL`, as `-w` does.                    |
 
-The command's stdin is `/dev/null`, and its stdout and stderr come back
-separately. A label whose command is still running can't be reused or closed:
-wait for it first. `beside --status` lists it as `detached` when its pane is
-closed. If the pane can't be opened, beside says so on stderr and waits for
-the result instead, so its exit status is always the command's or 75. Outside
-Rex `--after` just runs the command, and `--wait` fails.
-
-The command runs in its own process group, so Ctrl+C in the pane reaches it
-and a tool that stops your shell's process group doesn't stop it. That needs
-`setsid -f` (util-linux, as on most Linux systems) or a shell with job
-control such as macOS's `sh`. Without either (busybox, as on Alpine, or dash
-when there's no terminal) the command stays in your process group: Ctrl+C in
-the pane may not reach it, and whatever kills your shell's process group
-kills it too.
+`--wait` reads the pane, so the pane must still be open: start the command
+with `-k` or `-w` (a pane whose command fails stays open anyway). You can
+`--wait` as often as you like. Closing the pane stops the command.
 
 ### Watch until done
 
 `--watch` polls a status command and shows its latest output in a pane until
 the work has settled. It prints the block ID and exits 0 at once; with `-w`
-it waits and exits with the result. `--wait LABEL` collects it later.
+it waits and exits with the result. `beside --wait LABEL` collects it later.
 
 ```sh
 beside deploy --watch --until "grep -q 'ready'" -- kubectl get pods
@@ -230,8 +220,7 @@ beside deploy --watch --every 10s --timeout 1h --fail "grep -q Failed" -w -- mak
 | `-w`            | Wait, then print the last output and a closing line.                             |
 
 Without `--until`, a round that exits 0 ends the watch. Ctrl+C in the pane
-stops it (exit 130). `--watch` can't be combined with `--after` or `-k`.
-Outside Rex it polls in the current terminal and prints the last round.
+stops it (exit 130). The pane stays open, so `-k` isn't needed.
 
 ### Where panes go
 
@@ -275,7 +264,6 @@ git log -5 | beside         # piped Markdown
 There's one Markdown pane per tab, labelled `markdown`. A second file
 replaces the first. Piped Markdown goes to one temporary file per pane, so
 piping again updates the same pane, and files left for a day are removed.
-Outside Rex the Markdown opens in `$PAGER`.
 
 ### Edit files
 
@@ -294,7 +282,7 @@ The editor is `$VISUAL`, else `$EDITOR`, else `nvim` if installed, else
 socket, so later files open in the same Neovim at their line, with `:drop`,
 and files you have open there, with their unsaved changes, stay. Any other
 editor can't be reached once it runs, so `beside --edit` refuses while its
-pane is open. Outside Rex the editor runs in the current terminal.
+pane is open.
 
 A bare `beside --close` leaves editor panes alone. `beside --close editor`
 refuses while Neovim has unsaved changes or doesn't answer, and always for
@@ -334,9 +322,7 @@ exits 75; `beside --review-comments -w` then waits for the same review.
 `--review-comments` reads the review beside last opened for this
 repository in this Rex session. `--staged` reviews only staged changes,
 where the tool can (tuicr can't). The tool is tuicr unless you set
-`review_tool` (see [Review tools](#review-tools)). Outside Rex,
-`beside --review` runs tuicr in the current terminal; read the comments
-there.
+`review_tool` (see [Review tools](#review-tools)).
 
 ### Status
 
@@ -353,9 +339,7 @@ rex capture -b BLOCK-ID --trim --unwrap  # a pane's text
 ```
 
 Use the block ID with `rex capture`: labels are only unique within a tab.
-Rex keeps a pane open when its command fails, so you can read it. A command
-started with `--after` whose pane you closed shows as `detached` while it
-runs, then as `done` or `error` until you collect it with `beside --wait`.
+Rex keeps a pane open when its command fails, so you can read it.
 
 ### Close, check
 
@@ -566,7 +550,7 @@ agent = {
   changes = true,    -- show their changes and diffs with --review
   plans = true,      -- plans and reports they write in the Markdown pane
   output = true,     -- dev servers, tests and logs in a pane to watch
-  slow_work = true,  -- a pane for work that takes a while (--after, --watch)
+  slow_work = true,  -- a pane for work that takes a while (-w --timeout, --watch)
   files = true,      -- open files for you with --edit
   agents = true,     -- check for other agents before editing; clean up worktrees
 }
@@ -609,7 +593,7 @@ needs to read.
 It also tells the agent to notice when something it starts will take a
 while, an infrastructure change, a deploy, a build, a long test suite, a
 migration or a CI run, and to give you a pane that shows its progress:
-`--after` for a slow command, `--watch` for a change that takes effect after
+`-w --timeout` for a slow command, `--watch` for a change that takes effect after
 the command returns. The agent waits for the real end state (a finished
 rollout, a synced app, a record with the new value), collects the result
 without running past its own time limits, and tells you how it ended. It
