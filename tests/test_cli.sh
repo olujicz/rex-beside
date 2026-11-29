@@ -126,6 +126,12 @@ cli --close -k 2>/dev/null; [ $? -eq 2 ] || rp_fail "--close took pane options"
 out=$(cli --doctor) || rp_fail "--doctor failed: $out"
 printf '%s' "$out" | grep -q "^ok    module .* loaded in Rex" || rp_fail "--doctor module line: $out"
 printf '%s' "$out" | grep -q "^ok    Markdown viewer: " || rp_fail "--doctor viewer line: $out"
+# The review tool: found on PATH, else a warning (reviews are optional).
+mkdir -p "$RP_TMP/rbin" && printf '#!/bin/sh\n' >"$RP_TMP/rbin/tuicr" && chmod +x "$RP_TMP/rbin/tuicr"
+out=$(PATH="$RP_TMP/rbin:$PATH" cli --doctor)
+printf '%s' "$out" | grep -q "^ok    review tool: tuicr ($RP_TMP/rbin/tuicr)" || rp_fail "--doctor review line: $out"
+out=$(PATH=/usr/bin:/bin:$(dirname "$(command -v rex)") cli --doctor)
+printf '%s' "$out" | grep -q "^warn  review tool: no review tool found" || rp_fail "--doctor without a review tool: $out"
 out=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_REPO/tests/fixtures/init_typo.lua "$RP_REPO/bin/beside" --doctor 2>&1)
 warn=$(printf '%s' "$out" | grep "^warn  setup{} options: ")
 printf '%s' "$warn" | grep -q "unknown option markdown_veiwer" || rp_fail "--doctor lacks the typo warning: $out"
@@ -146,6 +152,15 @@ printf '%s\n' "$out" | grep -qx 'block:[0-9a-f-]*' || rp_fail "--edit output is 
 err=$(cd "$RP_TMP" && VISUAL="sh $RP_TMP/fake-editor" cli --edit a.txt:5 2>&1) && rp_fail "--edit replaced an open editor"
 printf '%s' "$err" | grep -q "the editor pane is open" || rp_fail "--edit again: $err"
 VISUAL="vi" cli --doctor | grep -q "^ok    editor: .*vi (one editor pane)" || rp_fail "--doctor editor line: $(cli --doctor)"
+
+# --review and --review-comments: bad combinations are usage errors.
+for args in "--review --commits" "--review --commits X --staged" "--review-comments --no-focus" \
+    "--review -k" "--review LABEL" "--review --timeout 5" "--review-comments --commits X" \
+    "--review -- echo"; do
+    # shellcheck disable=SC2086 # the words are the arguments
+    cli $args >/dev/null 2>&1
+    [ $? -eq 2 ] || rp_fail "beside $args was accepted"
+done
 
 # --agents takes nothing, and lists other agents or says there are none.
 cli --agents x 2>/dev/null; [ $? -eq 2 ] || rp_fail "--agents took a label"

@@ -73,6 +73,10 @@ function I.tab_state(ctx)
             if I.job_known(e) then
                 entries[#entries + 1] = e
                 if e.window_id == window then jobs[#jobs + 1] = e end
+            elseif type(e.review) == "table" then
+                -- A review is read after its pane closes; the next review
+                -- in the same repository replaces its record.
+                entries[#entries + 1] = e
             end
         else
             entries[#entries + 1] = e
@@ -97,7 +101,9 @@ function I.close_blocks(ctx, st, ids)
     local kept = {}
     for _, e in ipairs(st.entries) do
         -- A job's record stays until its folder is removed (--wait).
-        if not gone[e.block_id] or I.job_known(e) then kept[#kept + 1] = e end
+        if not gone[e.block_id] or I.job_known(e) or type(e.review) == "table" then
+            kept[#kept + 1] = e
+        end
     end
     st.entries = kept
     return closed

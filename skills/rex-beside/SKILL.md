@@ -1,12 +1,12 @@
 ---
 name: rex-beside
-description: Show long-running output or a Markdown document in a Rex pane beside your own, without taking the user's focus. Use when $REX_BLOCK is set and the user should watch something while you keep working (a dev server, test watcher, log tail, build, or a plan you are writing); when you are about to start something that may take a while to finish or take effect, such as an infrastructure change (Terraform, Kubernetes, Helm, GitOps, cloud deploys, DNS), a build, a long test suite, a migration, or a CI run; or when the user asks to show something "beside" or "in a pane", or to open a file for them to edit. Also before you edit a git repository, to see whether another agent works in the same checkout, and to clean up your worktree after a merge. Not for short commands whose output only you need.
+description: Show long-running output or a Markdown document in a Rex pane beside your own, without taking the user's focus. Use when $REX_BLOCK is set and the user should watch something while you keep working (a dev server, test watcher, log tail, build, or a plan you are writing); when you are about to start something that may take a while to finish or take effect, such as an infrastructure change (Terraform, Kubernetes, Helm, GitOps, cloud deploys, DNS), a build, a long test suite, a migration, or a CI run; or when the user asks to show something "beside" or "in a pane", or to open a file for them to edit; or when the user wants to review your changes in a diff and comment on them. Also before you edit a git repository, to see whether another agent works in the same checkout, and to clean up your worktree after a merge. Not for short commands whose output only you need.
 ---
 
 # rex-beside
 
 `beside` opens a pane next to yours that runs a command or shows Markdown.
-Focus stays with the user, except for `--edit`. Each label has one pane per
+Focus stays with the user, except for `--edit` and `--review`. Each label has one pane per
 tab: running again with the same label replaces that pane.
 
 ## Before you start
@@ -137,6 +137,34 @@ Only do this when the user asks to see or edit a file. Give the exact line.
 Focus moves to the editor; add `--no-focus` when the user didn't ask to
 switch to it. If `--edit` refuses (the editor is busy or already open), tell
 the user what it said; don't retry, and never close an editor pane.
+
+## Have the user review your changes
+
+When the user asks to review your changes, or has asked for a review
+before you commit, finish the change, then:
+
+```sh
+beside --review -w --timeout 9m                      # uncommitted changes
+beside --review -w --timeout 9m --commits main..HEAD # or commits
+```
+
+It opens the user's review tool beside you, with focus there, and waits
+until they close it. Then it prints a summary line and their comments, each
+under its `file:line` (or `(file) PATH`, or `(review)` for the whole
+review).
+
+- Keep `--timeout` below your tool's command timeout. Exit 75 means the
+  review is still open: tell the user you're waiting, then run
+  `beside --review-comments -w --timeout 9m` until it exits 0.
+- Treat every comment as the user's instruction about that code: fix it,
+  or answer it in chat if it's a question, then say what you did for each.
+- `Nothing reviewed: ...` means they closed it without looking; ask what
+  they want. `Reviewed N of M files, no comments.` with N equal to M is an
+  approval.
+- Never add review comments of your own, and don't open a review the user
+  didn't ask for.
+- Exit 1 means the comments couldn't be read; show the user the message.
+  If `beside --doctor` reports no review tool, say tuicr isn't installed.
 
 ## Working beside other agents
 

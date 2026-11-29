@@ -39,6 +39,7 @@ through `require("rex-beside")._internal`.
 | `editor`   | `--edit`: the shared Neovim, or one pane for any other editor.        |
 | `agents`   | `--agents`: other coding agents and whether they share your checkout. |
 | `palette`  | Asking for arguments when an action runs from the palette or a key.   |
+| `review`   | `--review`: review tool adapters, the review record, comment output.  |
 
 ## A call from start to end
 
@@ -81,6 +82,7 @@ The file is a JSON array with one entry per pane:
 | `socket`, `nvim`   | The Neovim socket and program, for a Neovim pane.        |
 | `file`             | The first file of a `plain` editor pane.                 |
 | `job_dir`, `label` | The job folder and label, for a pane that follows a job. |
+| `review`           | The review a `review` pane shows (see Reviews).          |
 
 Writes go to a temporary file that is renamed over the old one, so a
 reader never sees half a file. Each action reads the file, works out the
@@ -89,10 +91,45 @@ caller's tab (`I.tab_state`) and writes it back:
 - Entries from other sessions are kept, since another Rex server may share
   the file.
 - Entries of this session whose pane is gone are dropped, unless a job
-  folder still holds their result.
+  folder still holds their result, or they record a review, whose
+  comments are read after its pane closes. The next review in the same
+  repository replaces that record.
 
 rex-beside never replaces or closes a pane missing from the state file.
 Asking for a pane with its label is an error.
+
+## Reviews
+
+`beside --review` opens a review tool on the caller's repository, and the
+comments come back through the `beside_review_comments` action.
+
+A review tool is an adapter table in `review.lua`: the program, the argv
+that opens it with a `{scope}` element, the args each scope (`worktree`,
+`staged`, `commits`) puts there, and two functions. `snapshot` records what
+the tool already holds before the pane opens. `result` turns the tool's
+comments into the common result (`status`, `reviewed_files`, `files`,
+`comments`), which `format_review` prints as text and `review_json` as
+JSON. tuicr is built in. A `review_tool` table from `setup{}` becomes an
+adapter whose `result` runs its `comments` command and checks the JSON it
+prints.
+
+`beside_review` stores a record on the pane's state entry: the tool (a
+built-in's name or the custom table), the repository root, the scope and
+revset, HEAD, when it opened (UTC), and the snapshot. For tuicr, the
+review's session is the newest one updated since then for that scope (tuicr
+reuses a session per change and deletes an empty one on exit, so none means
+nothing was reviewed), and comments in the snapshot are left out unless
+`all` is asked for.
+
+With `-w`, `bin/beside` runs `rex wait` on the pane (with `--for` when
+`--timeout` is given), then asks `beside_review_comments` with
+`if_closed=1` and the pane's `block`, so a second review of the same
+repository (from another tab) isn't taken for it. Opening a review drops
+only the records of earlier reviews whose pane is gone. The action answers
+`open` while the pane's tool still runs, raises when the tool failed (Rex
+keeps its pane open with the error), and otherwise reads the comments.
+`open` is how a timeout is told apart from a closed review, since `rex wait
+--for` exits 1 for both.
 
 ## Where panes go
 

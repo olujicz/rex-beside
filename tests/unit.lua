@@ -329,4 +329,216 @@ eq(
 )
 eq(I.agent_in_args("node /srv/app/server.js"), nil, "a script that isn't an agent")
 
+-- format_review: a summary line, then comments: the review's, then by file
+-- and line, file comments before line comments.
+local review = I.check_review_result({
+    status = "ok",
+    reviewed_files = 3,
+    files = 10,
+    comments = {
+        {
+            path = "src/b.rs",
+            start_line = 88,
+            end_line = 91,
+            side = "old",
+            body = "Why was this removed?",
+        },
+        {
+            path = "src/a.rs",
+            start_line = 42,
+            side = "new",
+            type = "issue",
+            body = "Handle the empty case here.",
+        },
+        { path = "README.md", body = "Mention the new flag." },
+        { body = "Looks good otherwise." },
+    },
+})
+eq(
+    I.format_review(review),
+    "Reviewed 3 of 10 files, 4 comments.\n\n"
+        .. "(review)\nLooks good otherwise.\n\n"
+        .. "(file) README.md\nMention the new flag.\n\n"
+        .. "src/a.rs:42 (new) [issue]\nHandle the empty case here.\n\n"
+        .. "src/b.rs:88-91 (old)\nWhy was this removed?\n",
+    "full review"
+)
+eq(
+    I.format_review(
+        I.check_review_result({ status = "ok", reviewed_files = 10, files = 10, comments = {} })
+    ),
+    "Reviewed 10 of 10 files, no comments.\n",
+    "approved"
+)
+eq(
+    I.format_review(I.check_review_result({ status = "ok", comments = { { body = "x" } } })),
+    "1 comment.\n\n(review)\nx\n",
+    "no counts"
+)
+eq(
+    I.format_review(I.check_review_result({ status = "nothing_reviewed", comments = {} })),
+    "Nothing reviewed: the review was closed without comments or reviewed files.\n",
+    "nothing reviewed"
+)
+eq(
+    I.format_review(I.check_review_result({
+        status = "ok",
+        comments = {
+            { path = "a", start_line = 1, end_line = 1, type = "none", body = "y" },
+            { path = "a", body = "file" },
+        },
+    })),
+    "2 comments.\n\n(file) a\nfile\n\na:1\ny\n",
+    "untyped, one-line range, file first"
+)
+eq(
+    { I.check_review_result({ status = "maybe", comments = {} }) },
+    { nil, "status must be ok or nothing_reviewed" },
+    "bad status"
+)
+eq({ I.check_review_result({ status = "ok" }) }, { nil, "comments must be a list" }, "no comments")
+eq(
+    { I.check_review_result({ status = "ok", comments = { { path = "a" } } }) },
+    { nil, "comment 1 has no body" },
+    "no body"
+)
+eq({ I.check_review_result("x") }, { nil, "not a JSON object" }, "not a table")
+-- review_json: comments stay an array when empty, counts null when unknown.
+eq(
+    I.review_json(I.check_review_result({ status = "nothing_reviewed", comments = {} })),
+    '{"status":"nothing_reviewed","reviewed_files":null,"files":null,"comments":[]}',
+    "json, nothing reviewed"
+)
+
+-- resolve_review_tool: the setting, else the first built-in installed.
+eq(I.resolve_review_tool(nil, finder({ "tuicr" })).name, "tuicr", "auto tuicr")
+fails(
+    I.resolve_review_tool,
+    "no review tool found; install tuicr (brew install tuicr) or set review_tool",
+    "no review tool",
+    nil,
+    finder({})
+)
+fails(I.resolve_review_tool, "review tool not found: tuicr", "named, missing", "tuicr", finder({}))
+fails(I.resolve_review_tool, "unknown review tool: difft", "unknown name", "difft", finder({}))
+
+-- review_open_argv: the scope's args spliced in, the revset filled.
+local tuicr = I.resolve_review_tool("tuicr", finder({ "tuicr" }))
+eq(tuicr.path, "/bin/tuicr", "tuicr path")
+eq(I.review_open_argv(tuicr, "worktree"), { "/bin/tuicr", "--no-update-check", "-w" }, "worktree")
+eq(
+    I.review_open_argv(tuicr, "commits", "main..HEAD"),
+    { "/bin/tuicr", "--no-update-check", "-r", "main..HEAD" },
+    "commits"
+)
+fails(I.review_open_argv, "tuicr can't review staged changes", "staged", tuicr, "staged")
+fails(I.review_open_argv, "--commits needs a revset", "commits without revset", tuicr, "commits")
+
+-- custom_review_tool: argv lists from setup.
+local custom = assert(I.custom_review_tool({
+    open = { "mytool", "{scope}" },
+    comments = { "mytool-c", "{repo}" },
+    scopes = { worktree = { "--uncommitted" } },
+}))
+eq(custom.name, "mytool", "custom name")
+eq(
+    I.review_open_argv(I.resolve_review_tool(custom, finder({ "mytool" })), "worktree"),
+    { "/bin/mytool", "--uncommitted" },
+    "custom open"
+)
+eq(
+    { I.custom_review_tool({ open = { "x" } }) },
+    { nil, "review_tool needs open, comments and scopes" },
+    "custom incomplete"
+)
+eq(
+    { I.custom_review_tool({ open = { "x" }, comments = { "y" }, scopes = { worktree = "-w" } }) },
+    { nil, "review_tool scopes must map worktree, staged or commits to lists of strings" },
+    "custom bad scopes"
+)
+
+-- tuicr: the review's session is the newest one touched since it opened,
+-- for its scope; only comments new since the snapshot unless all.
+local rows = {
+    {
+        slug = "spike@master/staged-and-unstaged/7881787",
+        kind = "local",
+        updated_at = "2026-11-29T17:16:58.397825+00:00",
+        reviewed_count = 1,
+        file_count = 3,
+    },
+    {
+        slug = "spike@master/commits/2504a65..2504a65",
+        kind = "local",
+        updated_at = "2026-11-29T17:20:00.000000+00:00",
+        reviewed_count = 0,
+        file_count = 1,
+    },
+    {
+        slug = "spike@master/staged-and-unstaged/1111111",
+        kind = "local",
+        updated_at = "2026-11-29T16:00:00.000000+00:00",
+        reviewed_count = 0,
+        file_count = 1,
+    },
+}
+local tuicr_comments = {
+    { id = "r1", location = "review", content = "Review comment", comment_type = "none" },
+    {
+        id = "o1",
+        path = "f.txt",
+        start_line = 2,
+        end_line = 2,
+        side = "old",
+        content = "Old side",
+        comment_type = "none",
+    },
+    {
+        id = "l1",
+        path = "f.txt",
+        start_line = 2,
+        end_line = 2,
+        side = "new",
+        content = "Line comment",
+        comment_type = "none",
+    },
+    { id = "g1", path = "g.txt", content = "File comment", comment_type = "issue" },
+}
+local record = {
+    scope = "worktree",
+    opened_at = "2026-11-29T17:10:00",
+    before = { ["spike@master/staged-and-unstaged/7881787"] = { r1 = true } },
+}
+eq(I.tuicr_session(rows, record).slug, rows[1].slug, "session for the scope")
+eq(
+    I.tuicr_session(rows, { scope = "commits", opened_at = "2026-11-29T17:10:00" }).slug,
+    rows[2].slug,
+    "commits session"
+)
+eq(
+    I.tuicr_session(rows, { scope = "worktree", opened_at = "2026-11-29T17:30:00" }),
+    nil,
+    "no session touched since"
+)
+local res = I.tuicr_result(rows[1], tuicr_comments, record, false)
+eq({ res.status, #res.comments, res.reviewed_files, res.files }, { "ok", 3, 1, 3 }, "new only")
+eq(
+    res.comments[3],
+    { path = "g.txt", type = "issue", body = "File comment" },
+    "file comment mapped"
+)
+eq(#I.tuicr_result(rows[1], tuicr_comments, record, true).comments, 4, "all comments")
+eq(I.tuicr_result(nil, nil, record, false).status, "nothing_reviewed", "session gone")
+
+-- check_config: review_tool by name or table; anything else warns.
+c, w = config_of({ review_tool = "tuicr" })
+eq({ c.review_tool, w }, { "tuicr", {} }, "review_tool name")
+c, w = config_of({ review_tool = 3 })
+eq({ c.review_tool, w }, {
+    nil,
+    {
+        "review_tool must be a tool name or a table with open, comments and scopes; ignoring it",
+    },
+}, "bad review_tool")
+
 return "ok"

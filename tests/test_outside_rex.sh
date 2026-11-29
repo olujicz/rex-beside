@@ -54,4 +54,13 @@ PAGER="cat" out new.md || rp_fail "pager on a new file"
 # --agents needs Rex.
 err=$(out --agents 2>&1); [ $? -eq 1 ] || rp_fail "--agents outside Rex: $err"
 [ "$err" = "beside: not in a Rex pane" ] || rp_fail "--agents outside Rex said: $err"
+# --review outside Rex runs tuicr here and points at it for the comments.
+mkdir -p "$RP_TMP/rbin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"%s/tuicr.args"\n' "$RP_TMP" >"$RP_TMP/rbin/tuicr"
+chmod +x "$RP_TMP/rbin/tuicr"
+out=$(PATH="$RP_TMP/rbin:$PATH" out --review) || rp_fail "--review outside Rex failed: $out"
+[ "$(tr '\n' ' ' <"$RP_TMP/tuicr.args")" = "--no-update-check -w " ] || rp_fail "tuicr args: $(cat "$RP_TMP/tuicr.args")"
+[ "$out" = "beside: review finished; read the comments with tuicr" ] || rp_fail "--review outside Rex said: $out"
+err=$(PATH=/usr/bin:/bin out --review 2>&1) && rp_fail "--review without tuicr succeeded"
+case $err in *"no review tool found; install tuicr (brew install tuicr)"*) ;; *) rp_fail "no tuicr outside Rex: $err" ;; esac
 exit 0

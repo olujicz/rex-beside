@@ -10,6 +10,14 @@ First release.
 - `beside LABEL -- CMD` runs a command in a pane beside the caller without
   taking focus. Running it again with the same label replaces that pane.
   It only replaces panes it opened, never one you labelled yourself.
+- `beside --review` opens your review tool (tuicr) on the repository's
+  uncommitted changes, or `--commits REVSET`, beside you. With `-w` it waits
+  until you close the review and prints your comments: a summary line, then
+  each under its file and line (`--json` for JSON). `--timeout` exits 75
+  while it is still open, and `beside --review-comments -w` keeps waiting.
+  Only comments from this review are printed (`--all` adds earlier ones).
+  `setup{ review_tool = ... }` names a tool or describes another with an
+  open and a comments command; `--doctor` shows the one in use.
 - `beside --agents` lists the other coding agents in Rex with their state,
   folder and branch, and marks one working in your git checkout. The skill
   tells agents to use their own worktree then, and to remove it after the

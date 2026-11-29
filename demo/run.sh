@@ -61,7 +61,7 @@ had_editor=$("$rp" --status editor >/dev/null 2>&1 && echo 1)
 editor_block=''
 cleanup() {
     [ -n "$keep" ] && return
-    for label in live deploy tests logs devserver markdown; do "$rp" --close "$label" 2>/dev/null; done
+    for label in live deploy tests logs devserver markdown review; do "$rp" --close "$label" 2>/dev/null; done
     # The editor pane only if the demo started it, not one you had. It shows
     # the demo's own copy of add.sh, removed below, so close it directly.
     [ -n "$had_editor" ] || [ -z "$editor_block" ] || rex block close "$editor_block" >/dev/null 2>&1
@@ -195,6 +195,20 @@ say "at the exact line. Focus moves there; --no-focus keeps this demo running."
 shown "beside --edit --no-focus add.sh:4"
 editor_block=$("$rp" --edit --no-focus add.sh:4) || exit 1
 say "Opened add.sh at line 4 ($("$rp" --status | awk '$2 == "editing" { print $1; exit }'))"
+pause
+
+step "Review the fix"
+if "$rp" --doctor 2>/dev/null | grep -q '^ok    review tool:'; then
+    say "Before it moves on, an agent can open the change in your review tool beside you."
+    say "With -w it waits until you close the review, then reads your comments back."
+    shown "beside --review --commits HEAD~1..HEAD --no-focus"
+    "$rp" --review --commits HEAD~1..HEAD --no-focus >/dev/null || exit 1
+    say "Opened a review of the fix ($("$rp" --status review | awk '{ print $1; exit }'))"
+    pause
+    "$rp" --close review
+else
+    say "No review tool found (beside --doctor says why); install tuicr to try it. Skipping."
+fi
 pause
 
 own=$(rex block inspect "$REX_BLOCK" --json 2>/dev/null | sed -n 's/.*"label": *"\([^"]*\)".*/\1/p' | sed -n 1p)

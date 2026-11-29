@@ -28,6 +28,15 @@ function I.check_config(opts, warn)
             else
                 warn("markdown_viewer must be a list of strings; ignoring it")
             end
+        elseif k == "review_tool" then
+            if type(v) == "string" or (type(v) == "table" and I.custom_review_tool(v)) then
+                config.review_tool = v
+            else
+                warn(
+                    "review_tool must be a tool name or a table with open, comments and scopes;"
+                        .. " ignoring it"
+                )
+            end
         else
             warn("unknown option " .. tostring(k))
         end
@@ -42,6 +51,7 @@ function I.info(args)
     local function find(name) return I.find_executable(name, args.search_path) end
     local ok, viewer = pcall(I.resolve_viewer, config.markdown_viewer, find)
     local ok_editor, editor = pcall(I.resolve_editor, args, find)
+    local ok_review, review = pcall(I.resolve_review_tool, config.review_tool, find)
     local editor_text
     if ok_editor then
         editor_text = table.concat(editor.argv, " ")
@@ -52,6 +62,8 @@ function I.info(args)
         ratio = config.ratio,
         viewer = ok and table.concat(viewer, " ") or ("error: " .. tostring(viewer)),
         editor = editor_text or ("error: " .. tostring(editor)),
+        review = ok_review and (review.name .. " (" .. review.path .. ")")
+            or ("error: " .. tostring(review)),
         state = I.state_path(),
         warnings = table.concat(M.warnings or {}, "; "),
     }
