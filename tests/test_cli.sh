@@ -146,4 +146,11 @@ printf '%s\n' "$out" | grep -qx 'block:[0-9a-f-]*' || rp_fail "--edit output is 
 err=$(cd "$RP_TMP" && VISUAL="sh $RP_TMP/fake-editor" cli --edit a.txt:5 2>&1) && rp_fail "--edit replaced an open editor"
 printf '%s' "$err" | grep -q "the editor pane is open" || rp_fail "--edit again: $err"
 VISUAL="vi" cli --doctor | grep -q "^ok    editor: .*vi (one editor pane)" || rp_fail "--doctor editor line: $(cli --doctor)"
+
+# --agents takes nothing, and lists other agents or says there are none.
+cli --agents x 2>/dev/null; [ $? -eq 2 ] || rp_fail "--agents took a label"
+cli --agents -k 2>/dev/null; [ $? -eq 2 ] || rp_fail "--agents took -k"
+out=$(cli --agents) || rp_fail "--agents failed: $out"
+printf '%s\n' "$out" | grep -qvE '^(no other agents|(claude|codex|opencode|pi|gemini|aider) )' &&
+    rp_fail "--agents output: $out"
 exit 0

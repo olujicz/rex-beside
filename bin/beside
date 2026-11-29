@@ -18,6 +18,7 @@ Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
        beside --edit [-p PLACE] [--no-focus] FILE[:LINE[:COL]]...
        beside --status [LABEL]
        beside --close [LABEL]
+       beside --agents
        beside --doctor | --version | --help
   -p PLACE    right (a column beside you) or below (a row under you); a
               tab can have both. Default: where the pane with this LABEL
@@ -39,6 +40,8 @@ Usage: beside [-p PLACE] [-k] [-w] LABEL -- CMD [ARGS...]
   --close     close the pane labelled LABEL, or every pane rex-beside opened
               in this tab except the editor (closing the editor refuses while
               Neovim has unsaved changes, and always for other editors)
+  --agents    list the other coding agents in Rex: state, session, folder,
+              branch, and SAME CHECKOUT when one works in your git checkout
   --doctor    check that rex-beside is set up and show what it would use
   With -- it runs CMD; without, it shows FILE.md (created if missing) or
   Markdown piped on stdin. For pipes or shell syntax in CMD use sh -c '...'.
@@ -68,7 +71,7 @@ while [ $# -gt 0 ]; do
         -k) keep=1; shift ;;
         -p) set_place "$@"; shift 2 ;;
         -w) wait=1 keep=1; shift ;;
-        --close | --status | --doctor | --version)
+        --close | --status | --agents | --doctor | --version)
             [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
         --edit)
             # Its targets are the rest of the arguments. --no-focus and -p
@@ -312,6 +315,17 @@ case $mode in
         fi
         [ $problems -eq 0 ]
         exit
+        ;;
+    agents)
+        in_rex || { echo "beside: not in a Rex pane" >&2; exit 1; }
+        result=$(rex_action beside_agents cwd="$PWD") || exit
+        report=$(json_field report "$result")
+        if [ -z "$report" ]; then
+            echo "no other agents"
+            exit 0
+        fi
+        printf '%s\n' "$report" | awk -F '\t' '{ printf "%-9s %-8s %-15s %s  %s  %s\n", $1, $2, $3, $4, $5, $6 }'
+        exit 0
         ;;
     status)
         in_rex || { echo "beside: not in a Rex pane" >&2; exit 1; }

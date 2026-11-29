@@ -12,7 +12,7 @@ harness=$(rp_harness_with demo "{ markdown_viewer = { 'sh', '-c', 'sleep 60', 'v
 out=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$harness TMPDIR=$RP_TMP VISUAL="sh $RP_TMP/editor" \
     "$RP_REPO/demo/run.sh" --fast 2>&1) ||
     rp_fail "demo failed: $out"
-for want in "1. A plan beside you" "ERROR add() returned the wrong total" "tests failed" \
+for want in "1. A plan beside you" "Other agents" "ERROR add() returned the wrong total" "tests failed" \
     "exit status: 1" "all tests passed" "exit status: 0" "Opened add.sh at line 4 (editor)" "Exit 1 after" "Done. Closing the demo's panes."; do
     printf '%s' "$out" | grep -qF "$want" || rp_fail "demo output lacks '$want': $out"
 done

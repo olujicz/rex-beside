@@ -1,6 +1,6 @@
 ---
 name: rex-beside
-description: Show long-running output or a Markdown document in a Rex pane beside your own, without taking the user's focus. Use when $REX_BLOCK is set and the user should watch something while you keep working (a dev server, test watcher, log tail, build, or a plan you are writing), or when the user asks to show something "beside" or "in a pane", or to open a file for them to edit. Not for short commands whose output only you need.
+description: Show long-running output or a Markdown document in a Rex pane beside your own, without taking the user's focus. Use when $REX_BLOCK is set and the user should watch something while you keep working (a dev server, test watcher, log tail, build, or a plan you are writing), or when the user asks to show something "beside" or "in a pane", or to open a file for them to edit. Also before you edit a git repository, to see whether another agent works in the same checkout, and to clean up your worktree after a merge. Not for short commands whose output only you need.
 ---
 
 # rex-beside
@@ -80,6 +80,34 @@ Only do this when the user asks to see or edit a file. Give the exact line.
 Focus moves to the editor; add `--no-focus` when the user didn't ask to
 switch to it. If `--edit` refuses (the editor is busy or already open), tell
 the user what it said; don't retry, and never close an editor pane.
+
+## Working beside other agents
+
+```sh
+beside --agents   # other agents: program, state, session, folder, branch, relation
+```
+
+- Run it before your first edit in a repository and before switching
+  branches. The folder is where each agent was started, not where its shell
+  is now.
+- If it shows `SAME CHECKOUT`, another agent works in your checkout: don't
+  switch branches or commit there. Work in your own worktree: your
+  harness's worktree feature, or `git worktree add ../REPO-BRANCH -b BRANCH`
+  and tell the user to start you there, since `cd` alone doesn't change the
+  folder others see.
+- After your work is merged, remove only your own worktree, from the main
+  checkout:
+
+  ```sh
+  git worktree remove PATH   # refuses with uncommitted changes: don't force it
+  git branch -d BRANCH       # refuses when unmerged: never use -D
+  git worktree prune
+  ```
+
+  Skip a worktree that `beside --agents` shows another agent working in.
+  `git worktree remove` also deletes ignored files such as `.env`: copy out
+  anything you need first. After a squash or rebase merge `git branch -d`
+  refuses: leave the branch and tell the user.
 
 ## Check and close
 

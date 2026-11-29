@@ -237,6 +237,27 @@ matches the command's version, which Markdown viewer and editor it would use,
 and whether it finds the agent skill (in your skills folders or a plugin
 install).
 
+### Other agents
+
+```sh
+beside --agents
+```
+
+```
+claude    working  morning-dune    ~/Projects/app      feature/x  SAME CHECKOUT
+codex     idle     restless-ridge  ~/Projects/api      main
+claude    blocked  morning-marsh   ~/Projects/app-fix  fix/y      same repo, own worktree
+```
+
+Lists the other coding agents running in Rex (`claude`, `codex`, `opencode`,
+`pi`, `gemini`, `aider`) with their state, session, folder and branch.
+The folder is where each agent was started. `SAME CHECKOUT` marks one
+working in your git checkout, where switching
+branches or committing would get in its way. The skill tells agents to check
+before editing, to use their own worktree then, and to remove their worktree
+and merged branch after the merge, without forcing either. It only reads;
+nothing is changed.
+
 ### Actions
 
 rex-beside's actions are grouped under "Beside" in the command palette. Run

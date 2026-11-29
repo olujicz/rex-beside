@@ -290,4 +290,38 @@ eq(I.parse_target("./x.txt:2", "/p", no), { line = 2, path = "/p/x.txt" }, "./ i
 eq(I.parse_target("a/../b/./x", "/p/", no), { path = "/p/b/x" }, ".. and . are resolved")
 eq(I.parse_target("../x", "/p/q", no), { path = "/p/x" }, ".. above cwd")
 
+-- Agents: which panes run one, and whether they share the caller's checkout.
+local proc = function(argv0) return { foreground = { argv0 = argv0, name = "2.1.0" } } end
+eq(I.agent_name(proc("claude")), "claude", "agent by argv0")
+eq(I.agent_name(proc("-claude")), "claude", "login-style argv0")
+eq(I.agent_name(proc("/Users/x/.local/bin/codex")), "codex", "argv0 with a folder")
+eq(I.agent_name(proc("fish")), nil, "not an agent")
+eq(I.agent_name({}), nil, "no foreground")
+local repo_a = { top = "/r", common = "/r/.git" }
+eq(
+    I.checkout_relation(repo_a, { top = "/r", common = "/r/.git" }),
+    "SAME CHECKOUT",
+    "same checkout"
+)
+eq(
+    I.checkout_relation(repo_a, { top = "/r-wt", common = "/r/.git" }),
+    "same repo, own worktree",
+    "worktree"
+)
+eq(I.checkout_relation(repo_a, { top = "/o", common = "/o/.git" }), nil, "other repo")
+eq(I.checkout_relation(nil, repo_a), nil, "caller not in a repo")
+eq(I.checkout_relation(repo_a, nil), nil, "agent not in a repo")
+
+eq(
+    I.agent_in_args("/opt/homebrew/bin/node /opt/x/gemini-cli/bundle/gemini.js --yolo"),
+    "gemini",
+    "node script"
+)
+eq(
+    I.agent_in_args("/usr/bin/python3 /Users/x/.local/bin/aider --model y"),
+    "aider",
+    "python script"
+)
+eq(I.agent_in_args("node /srv/app/server.js"), nil, "a script that isn't an agent")
+
 return "ok"
