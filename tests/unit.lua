@@ -531,7 +531,7 @@ eq(
 )
 
 -- tuicr: the review's session is the newest one touched since it opened,
--- for its scope; only comments new since the snapshot unless all.
+-- for its scope; only comments created since it opened unless all.
 local rows = {
     {
         slug = "spike@master/staged-and-unstaged/7881787",
@@ -556,7 +556,13 @@ local rows = {
     },
 }
 local tuicr_comments = {
-    { id = "r1", location = "review", content = "Review comment", comment_type = "none" },
+    {
+        id = "r1",
+        location = "review",
+        content = "Review comment",
+        comment_type = "none",
+        created_at = "2026-11-29T17:05:00.000000+00:00",
+    },
     {
         id = "o1",
         path = "f.txt",
@@ -565,6 +571,7 @@ local tuicr_comments = {
         side = "old",
         content = "Old side",
         comment_type = "none",
+        created_at = "2026-11-29T17:10:00.500000+00:00",
     },
     {
         id = "l1",
@@ -577,11 +584,7 @@ local tuicr_comments = {
     },
     { id = "g1", path = "g.txt", content = "File comment", comment_type = "issue" },
 }
-local record = {
-    scope = "worktree",
-    opened_at = "2026-11-29T17:10:00",
-    before = { ["spike@master/staged-and-unstaged/7881787"] = { r1 = true } },
-}
+local record = { scope = "worktree", opened_at = "2026-11-29T17:10:00" }
 eq(I.tuicr_session(rows, record).slug, rows[1].slug, "session for the scope")
 eq(
     I.tuicr_session(rows, { scope = "commits", opened_at = "2026-11-29T17:10:00" }).slug,
@@ -621,31 +624,19 @@ local function fake_run(list, comments)
         return true, comments, ""
     end
 end
-local snap_record = { scope = "worktree", head = "7881787aaaa" }
--- Literal JSON, as tuicr prints it (the offline stand-in for rex.json
--- encodes something that isn't JSON).
-local rows_json = '[{"slug":"spike@master/staged-and-unstaged/7881787"},'
-    .. '{"slug":"spike@master/commits/2504a65..2504a65"},'
-    .. '{"slug":"spike@master/staged-and-unstaged/1111111"}]'
-eq(
-    tuicr_tool:snapshot("/r", fake_run(rows_json, '[{"id":"a"}]'), snap_record),
-    { ["spike@master/staged-and-unstaged/7881787"] = { a = true } },
-    "snapshot reads the reusable session"
+-- result: the review's session, then its comments, from tuicr's own CLI.
+local rows_json = '[{"slug":"s/staged-and-unstaged/abc","updated_at":"2026-11-29T17:11:00"}]'
+local got = tuicr_tool:result(
+    "/r",
+    { scope = "worktree", opened_at = "2026-11-29T17:10:00" },
+    fake_run(rows_json, '[{"id":"a","content":"new","created_at":"2026-11-29T17:12:00+00:00"}]'),
+    false
 )
+eq({ got.status, got.comments[1].body }, { "ok", "new" }, "result reads the session's comments")
 eq(
-    { tuicr_tool:snapshot("/r", fake_run(rows_json, '"nope"'), snap_record) },
+    { tuicr_tool:result("/r", record, fake_run(rows_json, '"nope"'), false) },
     { nil, "tuicr review comments printed no JSON" },
-    "snapshot with comments that aren't a list"
-)
-eq(
-    { tuicr_tool:snapshot("/r", fake_run(rows_json, "[3]"), snap_record) },
-    { nil, "tuicr printed a comment that isn't a JSON object" },
-    "snapshot with a comment that isn't an object"
-)
-eq(
-    { tuicr_tool:snapshot("/r", fake_run("[1]", "[]"), snap_record) },
-    { {} },
-    "snapshot skips rows that aren't objects"
+    "result with comments that aren't a list"
 )
 
 -- check_config: review_tool by name or table; anything else warns.

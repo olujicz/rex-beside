@@ -123,8 +123,8 @@ end
 -- ---- Review tools -----------------------------------------------------------
 -- A tool is a table: name, program, open (argv with a {scope} element),
 -- scopes (scope -> args that replace {scope}; {revset} in them is filled
--- in), snapshot(repo, run) -> what exists before the pane opens, and
--- result(repo, record, run, all) -> a checked result, or nil and why.
+-- in), and result(repo, record, run, all) -> a checked result, or nil and
+-- why.
 -- run(argv) runs a program in the repo: ok, stdout, stderr.
 
 local scope_names = { worktree = true, staged = true, commits = true }
@@ -153,16 +153,18 @@ end
 
 local not_object = "tuicr printed a comment that isn't a JSON object"
 
--- tuicr's session row and its comments as a result. Comments that were
--- there before the review opened (record.before) are left out unless all.
--- Returns nil and why when a comment isn't an object.
+-- tuicr's session row and its comments as a result. tuicr reuses a
+-- session for the same changes, so comments written before the review
+-- opened (created_at, UTC, before record.opened_at) are left out unless
+-- all. Returns nil and why when a comment isn't an object.
 function I.tuicr_result(row, comments, record, all)
     if not row then return I.check_review_result({ status = "nothing_reviewed", comments = {} }) end
-    local before = (record.before or {})[row.slug] or {}
+    local opened = record.opened_at or ""
     local list = {}
     for _, c in ipairs(comments or {}) do
         if type(c) ~= "table" then return nil, not_object end
-        if all or not before[c.id] then
+        local created = type(c.created_at) == "string" and c.created_at:sub(1, 19) or opened
+        if all or created >= opened then
             list[#list + 1] = {
                 path = c.path,
                 start_line = c.start_line,
@@ -192,44 +194,6 @@ local tuicr = {
     open = { "tuicr", "--no-update-check", "{scope}" },
     scopes = { worktree = { "-w" }, commits = { "-r", "{revset}" } },
 }
-
--- Every session's comment ids, so comments from an earlier review of the
--- same scope (tuicr reuses its session) aren't handed back again.
--- Only the sessions this review could reuse are read: its scope's, and for
--- uncommitted changes the one for HEAD. Returns nil and why when tuicr
--- can't say, so the review doesn't open and hand old comments back as new.
-function tuicr.snapshot(self, repo, run, record)
-    local ok, out, err = run({ self.path, "review", "list", "--repo", repo })
-    if not ok then return nil, err end
-    local rows = decode(out)
-    if type(rows) ~= "table" then return nil, "tuicr review list printed no JSON" end
-    local segment = record.scope == "commits" and "/commits/" or "/staged-and-unstaged/"
-    local head = record.scope ~= "commits" and record.head and record.head:sub(1, 7)
-    local before = {}
-    for _, row in ipairs(rows) do
-        local slug = type(row) == "table" and row.slug
-        if
-            type(slug) == "string"
-            and slug:find(segment, 1, true)
-            and (not head or slug:sub(-#head - 1) == "/" .. head)
-        then
-            local got, text, why =
-                run({ self.path, "review", "comments", "--repo", repo, "--session", slug })
-            if not got then return nil, why end
-            local comments = decode(text)
-            if type(comments) ~= "table" then
-                return nil, "tuicr review comments printed no JSON"
-            end
-            local ids = {}
-            for _, c in ipairs(comments) do
-                if type(c) ~= "table" then return nil, not_object end
-                if c.id then ids[c.id] = true end
-            end
-            before[slug] = ids
-        end
-    end
-    return before
-end
 
 function tuicr.result(self, repo, record, run, all)
     local ok, out, err = run({ self.path, "review", "list", "--repo", repo })
@@ -278,7 +242,6 @@ function I.custom_review_tool(t)
         comments = t.comments,
         scopes = t.scopes,
         custom = t,
-        snapshot = function() return {} end,
         result = function(self, repo, _, run)
             local argv = {}
             for i, a in ipairs(self.comments) do
@@ -349,14 +312,11 @@ end
 
 local exec_ok = core.exec_ok
 
--- The git repository cwd is in: its root and HEAD. Raises when it isn't in
--- one.
+-- The root of the git repository cwd is in. Raises when it isn't in one.
 local function repo_of(cwd)
     local ok, root = exec_ok({ "/usr/bin/git", "-C", cwd, "rev-parse", "--show-toplevel" })
     if not ok then error(cwd .. " is not in a git repository", 0) end
-    local dir = root.stdout:gsub("\n$", "")
-    local has_head, head = exec_ok({ "/usr/bin/git", "-C", dir, "rev-parse", "HEAD" })
-    return dir, has_head and head.stdout:gsub("\n$", "") or nil
+    return (root.stdout:gsub("\n$", ""))
 end
 
 -- A runner for a tool's commands: in the repo, on the caller's PATH.
@@ -378,7 +338,7 @@ end
 function I.open_review(ctx, args)
     I.require_local(ctx)
     local cwd = args.cwd or I.caller_cwd(ctx)
-    local repo, head = repo_of(cwd)
+    local repo = repo_of(cwd)
     local scope = args.scope or "worktree"
     if not scope_names[scope] then error("scope must be worktree, staged or commits", 0) end
     local tool = I.resolve_review_tool(
@@ -391,12 +351,8 @@ function I.open_review(ctx, args)
         repo = repo,
         scope = scope,
         revset = args.revset,
-        head = head,
         opened_at = os.date("!%Y-%m-%dT%H:%M:%S"),
     }
-    local before, why = tool:snapshot(repo, runner(repo, args.search_path), record)
-    if not before then error(("couldn't read %s's sessions: %s"):format(tool.name, why), 0) end
-    record.before = before
     local block_id, note = I.open_beside(ctx, {
         label = "review",
         argv = argv,

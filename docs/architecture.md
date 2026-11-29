@@ -112,9 +112,8 @@ comments come back through the `beside_review_comments` action.
 
 A review tool is an adapter table in `review.lua`: the program, the argv
 that opens it with a `{scope}` element, the args each scope (`worktree`,
-`staged`, `commits`) puts there, and two functions. `snapshot` records what
-the tool already holds before the pane opens. `result` turns the tool's
-comments into the common result (`status`, `reviewed_files`, `files`,
+`staged`, `commits`) puts there, and a `result` function that turns the
+tool's comments into the common result (`status`, `reviewed_files`, `files`,
 `comments`), which `format_review` prints as text and `review_json` as
 JSON. tuicr is built in. A `review_tool` table from `setup{}` becomes an
 adapter whose `result` runs its `comments` command and checks the JSON it
@@ -122,11 +121,11 @@ prints.
 
 `beside_review` stores a record on the pane's state entry: the tool (a
 built-in's name or the custom table), the repository root, the scope and
-revset, HEAD, when it opened (UTC), and the snapshot. For tuicr, the
-review's session is the newest one updated since then for that scope (tuicr
-reuses a session per change and deletes an empty one on exit, so none means
-nothing was reviewed), and comments in the snapshot are left out unless
-`all` is asked for.
+revset, and when it opened (UTC). For tuicr, the review's session is the
+newest one updated since then for that scope (tuicr reuses a session per
+change and deletes an empty one on exit, so none means nothing was
+reviewed). Since the session is reused, comments created before the review
+opened (tuicr's `created_at`) are left out unless `all` is asked for.
 
 With `-w`, `bin/beside` runs `rex wait` on the pane (with `--for` when
 `--timeout` is given), then asks `beside_review_comments` with
