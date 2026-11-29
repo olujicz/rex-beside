@@ -1,9 +1,15 @@
 # Contributing
 
-Thanks for helping with rex-beside. [docs/architecture.md](docs/architecture.md)
-explains how the parts fit together, and [AGENTS.md](AGENTS.md) has the
-project's rules: where code goes, the version and changelog, and how coding
-agents share the repository.
+Thanks for helping with rex-beside.
+[docs/architecture.md](docs/architecture.md) explains how the parts fit
+together. [AGENTS.md](AGENTS.md) has the project's rules: where code goes,
+the version and changelog, and how coding agents share the repository.
+
+## Report a bug
+
+Open an issue with what you ran, what you expected and what happened. The
+output of `beside --doctor` and `beside --version` helps, along with your
+Rex version.
 
 ## Set up
 
@@ -17,6 +23,10 @@ make hooks   # lint before each commit
 To try your changes in Rex, run `./install.sh` from your clone. It links
 the module folder and the `beside` command, so Rex runs whatever the clone
 holds. Run `rex config reload` after changing Lua.
+
+To keep what Rex runs stable while you switch branches, run
+`./install.sh` from a checkout you don't edit and work in a separate
+worktree.
 
 ## Check your change
 
@@ -38,7 +48,8 @@ warning; disable one only with a comment that says why.
 
 When the command's behaviour changes, update `README.md`, the skill in
 `skills/rex-beside/` and `demo/run.sh` in the same commit.
-`tests/test_demo.sh` runs the demo.
+`tests/test_demo.sh` runs the demo. Record user-visible changes in
+`CHANGELOG.md`.
 
 ## Write for both shells and both systems
 
@@ -59,3 +70,10 @@ When the command's behaviour changes, update `README.md`, the skill in
    agree.
 4. Merge, then tag the merge commit `vX.Y.Z` and push the tag. Amber's
    `version` ranges match these tags.
+5. Publish a GitHub release for the tag, with that version's `CHANGELOG.md`
+   section as its notes:
+
+   ```sh
+   awk '/^## X.Y.Z/{f=1;next} /^## /{f=0} f' CHANGELOG.md >notes.md
+   gh release create vX.Y.Z --verify-tag --title "rex-beside X.Y.Z" --notes-file notes.md
+   ```
