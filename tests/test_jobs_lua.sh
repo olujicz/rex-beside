@@ -61,4 +61,29 @@ rm -rf "$J1"
 err=$(rp_do beside_job_find label=slow 2>&1) && rp_fail "find succeeded after removal"
 case $err in *"no command labelled slow"*) ;; *) rp_fail "find message: $err" ;; esac
 
+# A closed job's record survives an action run in another window, which
+# rewrites the state file without seeing the job as its own.
+J3=$RP_TMP/jobs/j3
+mkdir -p "$J3"
+printf 'run\n' >"$J3/kind"
+printf 'keep\n' >"$J3/label"
+rp_do beside_job_show label=keep job_dir="$J3" place=below >/dev/null || rp_fail "show keep"
+rex api call block.close "{\"session_id\":\"$RP_SESSION\",\"block_id\":\"$(id_of keep)\"}" >/dev/null
+rp_wait "[ \"\$(rp_count_label keep)\" = 0 ]" 5 || rp_fail "keep pane still there"
+state=$XDG_STATE_HOME/rex-beside/panes.json
+jq --arg d "$J3" 'map(if .job_dir == $d then .window_id = "elsewhere" else . end)' "$state" >"$state.new" && mv "$state.new" "$state"
+status_of keep >/dev/null
+rp_do beside_run label=filler argv='["true"]' >/dev/null || rp_fail "filler"
+jq -e --arg d "$J3" 'any(.[]; .job_dir == $d)' "$state" >/dev/null || rp_fail "job record erased by another window's write"
+jq --arg d "$J3" 'map(if .job_dir == $d then .window_id = "'"$RP_WINDOW"'" else . end)' "$state" >"$state.new" && mv "$state.new" "$state"
+
+# A bare close of a finished, unread job's pane keeps its record.
+printf '0\n' >"$J3/status"
+rp_do beside_job_show label=keep job_dir="$J3" place=below >/dev/null || rp_fail "show keep again"
+rp_wait "status_of keep | grep -q '^keep	done'" 10 || rp_fail "keep not done: $(status_of keep)"
+rp_do beside_close >/dev/null || rp_fail "bare close of finished job"
+rp_wait "[ \"\$(rp_count_label keep)\" = 0 ]" 5 || rp_fail "bare close left the pane"
+status_of keep | grep -q '^keep	done	Finished, unread; beside --wait keep	-$' || rp_fail "unread status after close: $(status_of keep)"
+rp_do beside_job_find label=keep | jq -e --arg d "$J3" '.job_dir == $d' >/dev/null || rp_fail "find after close"
+
 exit 0

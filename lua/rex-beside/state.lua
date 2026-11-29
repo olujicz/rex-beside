@@ -68,9 +68,11 @@ function I.tab_state(ctx)
         if e.session_id ~= ctx.session_id then
             entries[#entries + 1] = e
         elseif not live[e.block_id] then
-            if e.job_dir and e.window_id == window and I.file_exists(e.job_dir .. "/kind") then
+            -- A job outlives its pane: keep its record while its folder
+            -- exists, and list it as this tab's when the window matches.
+            if e.job_dir and I.file_exists(e.job_dir .. "/kind") then
                 entries[#entries + 1] = e
-                jobs[#jobs + 1] = e
+                if e.window_id == window then jobs[#jobs + 1] = e end
             end
         else
             entries[#entries + 1] = e
@@ -94,7 +96,10 @@ function I.close_blocks(ctx, st, ids)
     end
     local kept = {}
     for _, e in ipairs(st.entries) do
-        if not gone[e.block_id] then kept[#kept + 1] = e end
+        -- A job's record stays until its folder is removed (--wait).
+        if not gone[e.block_id] or (e.job_dir and I.file_exists(e.job_dir .. "/kind")) then
+            kept[#kept + 1] = e
+        end
     end
     st.entries = kept
     return closed
