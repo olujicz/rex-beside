@@ -251,7 +251,8 @@ claude    blocked  morning-marsh   ~/Projects/app-fix  fix/y      same repo, own
 
 Lists the other coding agents running in Rex (`claude`, `codex`, `opencode`,
 `pi`, `gemini`, `aider`) with their state, session, folder and branch.
-`SAME CHECKOUT` marks one working in your git checkout, where switching
+The folder is where each agent was started. `SAME CHECKOUT` marks one
+working in your git checkout, where switching
 branches or committing would get in its way. The skill tells agents to check
 before editing, to use their own worktree then, and to remove their worktree
 and merged branch after the merge, without forcing either. It only reads;

@@ -312,4 +312,16 @@ eq(I.checkout_relation(repo_a, { top = "/o", common = "/o/.git" }), nil, "other 
 eq(I.checkout_relation(nil, repo_a), nil, "caller not in a repo")
 eq(I.checkout_relation(repo_a, nil), nil, "agent not in a repo")
 
+eq(
+    I.agent_in_args("/opt/homebrew/bin/node /opt/x/gemini-cli/bundle/gemini.js --yolo"),
+    "gemini",
+    "node script"
+)
+eq(
+    I.agent_in_args("/usr/bin/python3 /Users/x/.local/bin/aider --model y"),
+    "aider",
+    "python script"
+)
+eq(I.agent_in_args("node /srv/app/server.js"), nil, "a script that isn't an agent")
+
 return "ok"

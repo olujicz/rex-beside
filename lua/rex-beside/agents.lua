@@ -16,6 +16,33 @@ function I.agent_name(process)
     return agent_programs[name] and name or nil
 end
 
+-- The agent in a command line run by an interpreter (gemini is a node
+-- script, aider a Python one): a later word whose file name, without an
+-- extension such as .js, is an agent's.
+function I.agent_in_args(args)
+    local first = true
+    for word in (args or ""):gmatch("%S+") do
+        local name = word:match("[^/]*$"):gsub("%.%w+$", "")
+        if not first and agent_programs[name] then return name end
+        first = false
+    end
+    return nil
+end
+
+local interpreters = { node = true, bun = true, deno = true, python = true, ruby = true }
+
+-- The agent a pane runs, also when an interpreter runs it: Rex reports
+-- the interpreter then, so its command line is read with ps.
+local function pane_agent(process)
+    local name = I.agent_name(process)
+    local fg = process and process.foreground
+    if name or not (fg and fg.pid) then return name end
+    local program = (fg.argv0 or fg.name or ""):match("[^/]*$"):gsub("^%-", ""):gsub("[%d.]+$", "")
+    if not interpreters[program:lower()] then return nil end
+    local ok, result = exec_ok({ "/bin/ps", "-o", "args=", "-p", tostring(fg.pid) })
+    return ok and I.agent_in_args(result.stdout) or nil
+end
+
 -- How another agent's checkout relates to the caller's; each is
 -- { top, common } from git, or nil outside a repository.
 function I.checkout_relation(mine, theirs)
@@ -86,7 +113,7 @@ function I.agents(ctx, cwd)
                     terminal .. ".process",
                     { session_id = session.session_id, block_id = block.block_id, args = {} }
                 )
-                local name = I.agent_name(process)
+                local name = pane_agent(process)
                 if name then
                     local dir = (process and process.foreground and process.foreground.cwd) or ""
                     local theirs = dir ~= "" and info(dir) or nil

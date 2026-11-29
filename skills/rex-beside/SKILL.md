@@ -88,11 +88,13 @@ beside --agents   # other agents: program, state, session, folder, branch, relat
 ```
 
 - Run it before your first edit in a repository and before switching
-  branches.
+  branches. The folder is where each agent was started, not where its shell
+  is now.
 - If it shows `SAME CHECKOUT`, another agent works in your checkout: don't
-  switch branches or commit there. Work in your own worktree, with your
-  harness's worktree feature or
-  `git worktree add ../REPO-BRANCH -b BRANCH`.
+  switch branches or commit there. Work in your own worktree: your
+  harness's worktree feature, or `git worktree add ../REPO-BRANCH -b BRANCH`
+  and tell the user to start you there, since `cd` alone doesn't change the
+  folder others see.
 - After your work is merged, remove only your own worktree, from the main
   checkout:
 
@@ -103,6 +105,9 @@ beside --agents   # other agents: program, state, session, folder, branch, relat
   ```
 
   Skip a worktree that `beside --agents` shows another agent working in.
+  `git worktree remove` also deletes ignored files such as `.env`: copy out
+  anything you need first. After a squash or rebase merge `git branch -d`
+  refuses: leave the branch and tell the user.
 
 ## Check and close
 

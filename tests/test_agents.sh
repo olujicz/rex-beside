@@ -21,6 +21,10 @@ fake "$RP_TMP/repo" a1 "$RP_TMP/bin/claude"
 fake "$RP_TMP/wt b" a2 "$RP_TMP/bin/claude"
 fake "$outside/plain" a3 "$RP_TMP/bin/claude"
 fake "$RP_TMP/repo" notagent sleep
+# Script agents (gemini, aider) run under an interpreter: Rex reports python3.
+printf '#!/usr/bin/env python3\nimport time\ntime.sleep(60)\n' >"$RP_TMP/bin/aider"
+chmod +x "$RP_TMP/bin/aider"
+fake "$RP_TMP/repo" a4 "$RP_TMP/bin/aider"
 sleep 1
 
 # The report shows folders under the home folder as ~/...
@@ -32,7 +36,8 @@ printf '%s\n' "$out" | grep -q "^claude${tab}[a-z]*${tab}[^${tab}]*${tab}[^${tab
     rp_fail "same checkout line: $out"
 printf '%s\n' "$out" | grep -q "/wt b${tab}side${tab}same repo, own worktree$" || rp_fail "worktree line: $out"
 printf '%s\n' "$out" | grep -q "/plain${tab}${tab}$" || rp_fail "plain line: $out"
-[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 3 ] || rp_fail "expected 3 agents under the test folder: $out"
+printf '%s\n' "$out" | grep -q "^aider${tab}.*/repo${tab}main${tab}SAME CHECKOUT$" || rp_fail "script agent: $out"
+[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 4 ] || rp_fail "expected 4 agents under the test folder: $out"
 [ "$(printf '%s\n' "$out" | head -1 | awk -F "$tab" '{ print $6 }')" = "SAME CHECKOUT" ] || rp_fail "SAME CHECKOUT not first: $out"
 
 # From outside a repo, nothing shares the caller's checkout.
