@@ -95,19 +95,23 @@ beside --agents   # other agents: program, state, session, folder, branch, relat
   harness's worktree feature, or `git worktree add ../REPO-BRANCH -b BRANCH`
   and tell the user to start you there, since `cd` alone doesn't change the
   folder others see.
-- After your work is merged, remove only your own worktree, from the main
-  checkout:
+- After your work is merged, remove only your own worktree (TARGET is the
+  branch you merged into, such as `main`):
 
   ```sh
   git worktree remove PATH   # refuses with uncommitted changes: don't force it
-  git branch -d BRANCH       # refuses when unmerged: never use -D
+  git merge-base --is-ancestor BRANCH TARGET && git branch -D BRANCH
   git worktree prune
   ```
 
+  The branch is deleted only once TARGET contains it. (`git branch -d`
+  checks against whatever is checked out where you run it, so it refuses
+  while another agent has that checkout on another branch.)
+
   Skip a worktree that `beside --agents` shows another agent working in.
   `git worktree remove` also deletes ignored files such as `.env`: copy out
-  anything you need first. After a squash or rebase merge `git branch -d`
-  refuses: leave the branch and tell the user.
+  anything you need first. After a squash or rebase merge the check fails:
+  leave the branch and tell the user.
 
 ## Check and close
 
