@@ -107,10 +107,11 @@ codex plugin add rex-beside@rex-beside
 
 Start a new session afterwards so the agent loads the skill.
 
-The Claude Code plugin also runs a hook at the start of each session. In a
-Rex pane it tells the agent to use beside on its own, without waiting to be
-asked, and lists the [agent features](#agent-features) you turned off.
-Outside Rex it prints nothing.
+Both plugins also bring a hook (`hooks/hooks.json`) that runs at the start
+of each session. In a Rex pane it tells the agent to use beside on its own,
+without waiting to be asked, and lists the
+[agent features](#agent-features) you turned off. Outside Rex it prints
+nothing. Codex asks you to trust a new hook once before it runs it.
 
 If plugin marketplaces are blocked where you work, `install.sh --skills`
 links the skill into `~/.claude/skills` for Claude Code and
@@ -119,10 +120,12 @@ agent that reads Agent Skills can use
 `npx skills add olujicz/rex-beside --skill rex-beside`.
 
 `install.sh --skills` also adds the session-start hook to
-`~/.claude/settings.json`, once, and `--uninstall` takes it out again; it
-leaves the rest of the file as it is. That needs `jq`. Without it, or when
-`settings.json` isn't valid JSON, the installer says so and you add the
-hook yourself, with the path to your checkout:
+`~/.claude/settings.json` for Claude Code and `~/.codex/hooks.json` for
+Codex, once, for each agent you have installed, and `--uninstall` takes it
+out again; it leaves the rest of each file as it is. That needs `jq`.
+Without it, or when a file isn't valid JSON, the installer says so and you
+add the hook yourself, in the same form in either file, with the path to
+your checkout:
 
 ```json
 {
@@ -572,8 +575,7 @@ agent = {
 All are on unless you set one to `false`. An agent then does what it would
 without rex-beside, and uses that feature only when you ask for a pane.
 `beside` itself keeps every feature for you. `beside --features` lists them,
-and agents read that list (Claude Code's session-start hook hands it to
-them).
+and agents read that list (the session-start hook hands it to them).
 
 ## Your themes and settings
 

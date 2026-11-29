@@ -6,7 +6,9 @@ trap 'rm -rf "$RP_TMP"' EXIT
 mkdir -p "$RP_TMP/bin" "$RP_TMP/config"
 printf 'rex.bind("ctrl+a", "x")\n' >"$RP_TMP/config/init.lua"
 before=$(cksum <"$RP_TMP/config/init.lua")
-# The user's own CLAUDE_CONFIG_DIR must never reach a test install.
+# The user's own CLAUDE_CONFIG_DIR and CODEX_HOME must never reach a test
+# install.
+unset CODEX_HOME
 inst() { env -u CLAUDE_CONFIG_DIR HOME="$RP_TMP/home" sh "$RP_REPO/install.sh" --prefix "$RP_TMP/bin" --config-dir "$RP_TMP/config" "$@"; }
 
 [ -x "$RP_REPO/install.sh" ] || rp_fail "install.sh is not executable"
@@ -102,6 +104,23 @@ printf '%s' "$err" | grep -qF "$settings isn't valid JSON" || rp_fail "broken se
 [ "$(cat "$settings")" = "{ broken" ] || rp_fail "broken settings.json changed"
 inst_skills --uninstall >/dev/null 2>&1
 rm -f "$settings"
+
+# With Codex, --skills adds the same hook to its hooks.json, once, and
+# --uninstall takes it out; without Codex there is no hooks.json.
+codex_hooks=$RP_TMP/home/.codex/hooks.json
+rm -rf "$RP_TMP/home/.codex"
+inst_skills >/dev/null || rp_fail "skills install without Codex failed"
+[ -e "$codex_hooks" ] && rp_fail "wrote a Codex hooks.json without Codex"
+mkdir -p "$RP_TMP/home/.codex"
+out=$(inst_skills) || rp_fail "skills install with Codex failed: $out"
+[ "$(settings=$codex_hooks ours)" = 1 ] || rp_fail "no hook in Codex hooks.json: $(cat "$codex_hooks")"
+printf '%s' "$out" | grep -qF "added the session-start hook to $codex_hooks" || rp_fail "no Codex hook message: $out"
+inst_skills >/dev/null
+[ "$(settings=$codex_hooks ours)" = 1 ] || rp_fail "Codex hook added twice"
+[ "$(ours)" = 1 ] || rp_fail "Claude hook missing beside the Codex one"
+inst_skills --uninstall >/dev/null || rp_fail "uninstall with the Codex hook failed"
+[ "$(settings=$codex_hooks ours)" = 0 ] || rp_fail "uninstall left the Codex hook"
+rm -f "$settings" "$codex_hooks"
 
 # Someone else's skill with the same name is never replaced.
 mkdir -p "$RP_TMP/home/.claude/skills/rex-beside"

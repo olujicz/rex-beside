@@ -1,5 +1,6 @@
 #!/bin/sh
-# Claude Code SessionStart hook (hooks/hooks.json). In a Rex pane with
+# SessionStart hook for Claude Code and Codex (hooks/hooks.json, or added
+# to their settings by install.sh --skills). In a Rex pane with
 # beside installed, tells the agent at the start of each session to show
 # what the user should look at beside them, so the user doesn't have to ask
 # for it, and which features setup's agent option turned off. Prints

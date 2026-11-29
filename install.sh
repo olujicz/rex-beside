@@ -1,7 +1,8 @@
 #!/bin/sh
 # Installs rex-beside from this checkout by symlinking its files. It never
 # edits your Rex init.lua; it prints the line to add. With --skills it adds
-# Claude Code's session-start hook to its settings.json (needs jq).
+# the session-start hook to Claude Code's settings.json and Codex's
+# hooks.json (needs jq).
 #
 # Usage: install.sh [--prefix DIR] [--config-dir DIR] [--bin-only] [--skills] [--uninstall]
 #   --prefix DIR      where the beside command goes (default ~/.local/bin)
@@ -10,6 +11,7 @@
 #   --skills          also link the agent skill into ~/.claude/skills and
 #                     ~/.agents/skills (Codex), for the agents you have, and
 #                     add the session-start hook to ~/.claude/settings.json
+#                     and ~/.codex/hooks.json
 #   --uninstall       remove the links this checkout made, the skill's and
 #                     the hook's too
 set -u
@@ -21,7 +23,7 @@ config_dir=$(dirname "$config_file")
 bin_only='' skills='' uninstall=''
 tab=$(printf '\t')
 
-usage() { sed -n '6,15s/^# \{0,1\}//p' "$0"; }
+usage() { sed -n '7,17s/^# \{0,1\}//p' "$0"; }
 while [ $# -gt 0 ]; do
     case $1 in
         --prefix) [ $# -ge 2 ] || { usage >&2; exit 2; }; prefix=$2; shift 2 ;;
@@ -54,26 +56,27 @@ links() {
     return 0
 }
 
-# Claude Code's session-start hook. A linked skill doesn't get the plugin's
-# hooks/hooks.json, so --skills adds the hook to settings.json itself. jq
-# rewrites the file in place (through a link, keeping its mode), and only
-# when it holds a JSON object.
+# The session-start hook (hooks/session-start.sh), for Claude Code in its
+# settings.json and for Codex in its hooks.json; both take the same format.
+# A linked skill doesn't get the plugins' hooks/hooks.json, so --skills adds
+# the hook itself. jq rewrites a file in place (through a link, keeping its
+# mode), and only when it holds a JSON object.
 claude_dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
-claude_settings=$claude_dir/settings.json
+codex_dir=${CODEX_HOME:-$HOME/.codex}
 hook=$repo/hooks/session-start.sh
 # A hook entry is ours when its command is this checkout's hook, quoted or not.
 # shellcheck disable=SC2016 # $hook is jq's --arg, not the shell's
 hook_jq='def ours: ((.command? // "") | tostring | ltrimstr("\"") | rtrimstr("\"")) == $hook;'
 
-hook_count() {
-    jq --arg hook "$hook" "$hook_jq"' [.hooks.SessionStart[]?.hooks[]? | select(ours)] | length' "$claude_settings"
+hook_count() { # hook_count FILE
+    jq --arg hook "$hook" "$hook_jq"' [.hooks.SessionStart[]?.hooks[]? | select(ours)] | length' "$1"
 }
 
-# settings_edit FILTER: applies the jq FILTER to settings.json.
+# settings_edit FILE FILTER: applies the jq FILTER to FILE.
 settings_edit() {
-    se_tmp=$(mktemp "$claude_settings.XXXXXX") || return 1
-    if jq --arg hook "$hook" "$hook_jq $1" "$claude_settings" >"$se_tmp"; then
-        cat "$se_tmp" >"$claude_settings"
+    se_tmp=$(mktemp "$1.XXXXXX") || return 1
+    if jq --arg hook "$hook" "$hook_jq $2" "$1" >"$se_tmp"; then
+        cat "$se_tmp" >"$1"
         se_status=$?
     else
         se_status=1
@@ -82,37 +85,37 @@ settings_edit() {
     return $se_status
 }
 
-settings_ok() { jq -e 'type == "object"' "$claude_settings" >/dev/null 2>&1; }
+settings_ok() { jq -e 'type == "object"' "$1" >/dev/null 2>&1; }
 
-add_hook() {
+add_hook() { # add_hook FILE
     if ! command -v jq >/dev/null 2>&1; then
-        echo "Note: jq not found, so the session-start hook wasn't added to $claude_settings; see the README."
+        echo "Note: jq not found, so the session-start hook wasn't added to $1; see the README."
         return 0
     fi
-    if [ ! -e "$claude_settings" ] && ! printf '{}\n' >"$claude_settings"; then
-        echo "install.sh: couldn't create $claude_settings" >&2
+    if [ ! -e "$1" ] && ! printf '{}\n' >"$1"; then
+        echo "install.sh: couldn't create $1" >&2
         return 1
     fi
-    if ! settings_ok; then
-        echo "install.sh: $claude_settings isn't valid JSON, so the session-start hook wasn't added; add it by hand (see the README)" >&2
+    if ! settings_ok "$1"; then
+        echo "install.sh: $1 isn't valid JSON, so the session-start hook wasn't added; add it by hand (see the README)" >&2
         return 1
     fi
-    [ "$(hook_count)" = 0 ] || return 0
+    [ "$(hook_count "$1")" = 0 ] || return 0
     # shellcheck disable=SC2016 # $hook is jq's --arg, not the shell's
-    if ! settings_edit '.hooks.SessionStart = ((.hooks.SessionStart // []) + [{hooks: [{type: "command", command: ("\"" + $hook + "\""), timeout: 10}]}])'; then
-        echo "install.sh: couldn't add the session-start hook to $claude_settings" >&2
+    if ! settings_edit "$1" '.hooks.SessionStart = ((.hooks.SessionStart // []) + [{hooks: [{type: "command", command: ("\"" + $hook + "\""), timeout: 10}]}])'; then
+        echo "install.sh: couldn't add the session-start hook to $1" >&2
         return 1
     fi
-    echo "added the session-start hook to $claude_settings"
+    echo "added the session-start hook to $1"
 }
 
-remove_hook() {
+remove_hook() { # remove_hook FILE
     command -v jq >/dev/null 2>&1 || return 0
-    [ -f "$claude_settings" ] && settings_ok || return 0
-    [ "$(hook_count)" != 0 ] || return 0
-    settings_edit '.hooks.SessionStart |= (map(.hooks |= map(select(ours | not))) | map(select((.hooks | length) > 0)))
+    [ -f "$1" ] && settings_ok "$1" || return 0
+    [ "$(hook_count "$1")" != 0 ] || return 0
+    settings_edit "$1" '.hooks.SessionStart |= (map(.hooks |= map(select(ours | not))) | map(select((.hooks | length) > 0)))
         | if .hooks.SessionStart == [] then del(.hooks.SessionStart) else . end' &&
-        echo "removed the session-start hook from $claude_settings"
+        echo "removed the session-start hook from $1"
 }
 
 ours() { [ -L "$1" ] && case $(readlink "$1") in "$repo"/*) true ;; *) false ;; esac; }
@@ -122,7 +125,8 @@ if [ -n "$uninstall" ]; then
     links | while IFS="$tab" read -r src dst; do
         if ours "$dst"; then rm "$dst" && echo "removed $dst"; fi
     done
-    remove_hook
+    remove_hook "$claude_dir/settings.json"
+    remove_hook "$codex_dir/hooks.json"
     exit 0
 fi
 
@@ -151,7 +155,10 @@ $(links)
 EOF
 
 if [ -n "$skills" ] && [ -d "$claude_dir" ]; then
-    add_hook || status=1
+    add_hook "$claude_dir/settings.json" || status=1
+fi
+if [ -n "$skills" ] && [ -d "$codex_dir" ]; then
+    add_hook "$codex_dir/hooks.json" || status=1
 fi
 if [ -n "$skills" ] && [ -z "$(skill_dirs)" ]; then
     echo "Note: found neither ~/.claude nor ~/.codex, so the agent skill wasn't linked."
