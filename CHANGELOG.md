@@ -3,7 +3,7 @@
 Versions follow [Semantic Versioning](https://semver.org). Releases are
 tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-11-30)
 
 First release.
 
