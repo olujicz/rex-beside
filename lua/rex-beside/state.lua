@@ -53,7 +53,9 @@ end
 -- Live state for the caller's tab: the entries to save (other sessions'
 -- kept, as they may belong to another Rex server sharing the file; this
 -- session's dead ones dropped), the caller's window, and this tab's live
--- rex-beside panes as block_id -> entry (never the caller).
+-- rex-beside panes as block_id -> entry (never the caller), and its jobs:
+-- entries whose pane is gone but whose job folder still exists (kept in
+-- entries, until the folder is removed).
 function I.tab_state(ctx)
     I.require_pane(ctx)
     local blocks = list_blocks(ctx.session_id)
@@ -61,18 +63,23 @@ function I.tab_state(ctx)
     for _, block in ipairs(blocks) do
         live[block.block_id] = block
     end
-    local entries, tab = {}, {}
+    local entries, tab, jobs = {}, {}, {}
     for _, e in ipairs(I.read_state()) do
         if e.session_id ~= ctx.session_id then
             entries[#entries + 1] = e
-        elseif live[e.block_id] then
+        elseif not live[e.block_id] then
+            if e.job_dir and e.window_id == window and I.file_exists(e.job_dir .. "/kind") then
+                entries[#entries + 1] = e
+                jobs[#jobs + 1] = e
+            end
+        else
             entries[#entries + 1] = e
             if live[e.block_id].window_id == window and e.block_id ~= ctx.block_id then
                 tab[e.block_id] = e
             end
         end
     end
-    return { entries = entries, tab = tab, blocks = live, window = window }
+    return { entries = entries, tab = tab, jobs = jobs, blocks = live, window = window }
 end
 
 -- Closes blocks and drops them from the state. Returns how many closed.
