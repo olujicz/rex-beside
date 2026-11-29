@@ -77,10 +77,10 @@ local function pane_state(session_id, block_id)
     return (I.program_state(session_id, block_id)) or "running"
 end
 
--- The other agent panes in every session, as report lines
--- "program TAB state TAB session TAB folder TAB branch TAB relation",
--- the ones sharing the caller's checkout (cwd) first.
-function I.agents(ctx, cwd)
+-- The other agent panes in every session, the ones sharing the caller's
+-- checkout (cwd) first, as { program, state, session, folder, branch,
+-- relation, session_id, block_id } tables.
+function I.agent_list(ctx, cwd)
     local cache = {}
     local function info(dir)
         if cache[dir] == nil then cache[dir] = git_info(dir) or false end
@@ -102,26 +102,35 @@ function I.agents(ctx, cwd)
                     local dir = (process and process.foreground and process.foreground.cwd) or ""
                     local theirs = dir ~= "" and info(dir) or nil
                     rows[#rows + 1] = {
-                        name,
-                        pane_state(session.session_id, block.block_id),
-                        session.label or session.session_id,
-                        I.home_short(dir),
-                        theirs and theirs.branch or "",
-                        I.checkout_relation(mine, theirs) or "",
+                        program = name,
+                        state = pane_state(session.session_id, block.block_id),
+                        session = session.label or session.session_id,
+                        folder = I.home_short(dir),
+                        branch = theirs and theirs.branch or "",
+                        relation = I.checkout_relation(mine, theirs) or "",
+                        session_id = session.session_id,
+                        block_id = block.block_id,
                     }
                 end
             end
         end
     end
     table.sort(rows, function(a, b)
-        local sa, sb = a[6] == "SAME CHECKOUT", b[6] == "SAME CHECKOUT"
+        local sa, sb = a.relation == "SAME CHECKOUT", b.relation == "SAME CHECKOUT"
         if sa ~= sb then return sa end
-        if a[3] ~= b[3] then return a[3] < b[3] end
-        return a[4] < b[4]
+        if a.session ~= b.session then return a.session < b.session end
+        return a.folder < b.folder
     end)
+    return rows
+end
+
+-- The same as report lines
+-- "program TAB state TAB session TAB folder TAB branch TAB relation".
+function I.agents(ctx, cwd)
     local lines = {}
-    for i, row in ipairs(rows) do
-        lines[i] = table.concat(row, "\t")
+    for i, a in ipairs(I.agent_list(ctx, cwd)) do
+        lines[i] =
+            table.concat({ a.program, a.state, a.session, a.folder, a.branch, a.relation }, "\t")
     end
     return table.concat(lines, "\n")
 end

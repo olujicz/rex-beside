@@ -68,8 +68,12 @@ First release.
   `beside_close` and `beside_info`, grouped as "Beside" in the command
   palette. From the palette, Run Command Beside… asks for a command, Show
   Markdown Beside… and Edit File Beside… pick a file in the repository
-  (the most recently changed first, with how long ago), and Side Panes…
+  (the most recently changed first, with how long ago), Side Panes…
   lists the side panes with their state, then focuses, zooms or closes the
+  one you pick, Close Side Panes… asks whether to close the finished
+  panes, all of them or one, Review Changes Beside… asks whether to review
+  uncommitted changes, staged ones (when the tool can) or the branch
+  against main, and Other Agents… lists the other agents and focuses the
   one you pick.
 - Outside Rex, `beside -- CMD` runs the command in the current terminal;
   everything else says it needs Rex.

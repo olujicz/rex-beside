@@ -42,5 +42,6 @@ printf '%s\n' "$out" | grep -q "^aider${tab}.*/repo${tab}main${tab}SAME CHECKOUT
 
 # From outside a repo, nothing shares the caller's checkout.
 out=$(report "$outside/plain")
-printf '%s\n' "$out" | grep -q "worktree\|CHECKOUT" && rp_fail "relation from a plain folder: $out"
+# Only the relation column counts: the checkout's own path may say "worktree".
+printf '%s\n' "$out" | awk -F "$tab" '$6 != ""' | grep -q . && rp_fail "relation from a plain folder: $out"
 exit 0

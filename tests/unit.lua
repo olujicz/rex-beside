@@ -183,6 +183,70 @@ eq({
     close_title({ label = "tests", state = "done" }),
 }, { "Stop and close", "Stop and close", "Close", "Close" }, "pane actions")
 
+-- agent_items: where each agent works and how it relates to the caller.
+eq(
+    I.agent_items({
+        {
+            program = "codex",
+            state = "working",
+            folder = "~/p/app",
+            branch = "main",
+            relation = "SAME CHECKOUT",
+            block_id = "b1",
+        },
+        {
+            program = "claude",
+            state = "idle",
+            folder = "",
+            branch = "",
+            relation = "",
+            block_id = "b2",
+        },
+    }),
+    {
+        {
+            detail = "same checkout",
+            icon = "person",
+            id = "b1",
+            subtitle = "~/p/app (main)",
+            title = "codex",
+        },
+        { detail = "idle", icon = "person", id = "b2", title = "claude" },
+    },
+    "agent items"
+)
+
+-- close_items: the two bulk choices, then each pane by label.
+local close = I.close_items({ { id = "x", label = "tests", detail = "", state = "done" } })
+eq({ close[1].id, close[2].id, close[3].id, close[3].title, #close }, {
+    "finished",
+    "all",
+    "pane:tests",
+    "tests",
+    3,
+}, "close items")
+
+-- review_scope_items: staged only when the tool can, the branch only with a base.
+local function scope_ids(tool, base)
+    local ids = {}
+    for _, item in ipairs(I.review_scope_items(tool, base, "topic")) do
+        ids[#ids + 1] = item.id
+    end
+    return table.concat(ids, ",")
+end
+local tuicr_like = { scopes = { worktree = { "-w" }, commits = { "-r", "{revset}" } } }
+local with_staged = { scopes = { worktree = {}, staged = {}, commits = {} } }
+eq({
+    scope_ids(tuicr_like, "main"),
+    scope_ids(tuicr_like, nil),
+    scope_ids(with_staged, "master"),
+}, { "worktree,commits", "worktree", "worktree,staged,commits" }, "review scope items")
+eq(
+    I.review_scope_items(tuicr_like, "main", "topic")[2].title,
+    "This branch vs main",
+    "branch item title"
+)
+
 -- side_place: by the caller's shape in pixels, whatever the display.
 eq({
     I.side_place(200, 60, 8, 16), -- 1600x960 px: wide

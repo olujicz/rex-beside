@@ -124,4 +124,91 @@ answers = { choose("old.md") }
 local edited = I.edit_pick(ctx, { visual = editor })
 check(edited and edited.block_ids and edited.block_ids[1], "edit picker opened nothing")
 check(asked[#asked] == "Edit File Beside", "edit picker title: " .. tostring(asked[#asked]))
+
+-- Close Side Panes…: the finished ones (and the viewer) go; running
+-- commands and editors stay.
+answers = { "false" }
+I.run_prompt(ctx)
+answers = { "sleep 60" }
+I.run_prompt(ctx)
+local function state_of(label)
+    for _, p in ipairs(I.pane_list(ctx)) do
+        if p.label == label then return p.state end
+    end
+end
+for _ = 1, 50 do
+    local state = state_of("false")
+    if state and state ~= "running" and state ~= "working" then break end
+    rex.exec({ "/bin/sleep", "0.1" })
+end
+answers = { "finished" }
+local closed = I.close_menu(ctx)
+check(closed and closed.closed == 2, "close finished: " .. rex.json.encode(closed or {}))
+check(labels() == "editor,sleep", "close finished left: " .. labels())
+
+-- One pane by label closes it, running or not.
+answers = { "pane:sleep" }
+closed = I.close_menu(ctx)
+check(closed and closed.closed == 1 and labels() == "editor", "close one left: " .. labels())
+
+-- All never closes an editor; cancelling closes nothing.
+answers = { "all" }
+I.close_menu(ctx)
+check(labels() == "editor", "close all closed the editor: " .. labels())
+answers = { nil }
+check(I.close_menu(ctx) == nil and labels() == "editor", "a cancelled close closed something")
+
+-- Other Agents…: the chosen agent's pane gets focus.
+local agent_list = I.agent_list
+I.agent_list = function()
+    return {
+        {
+            program = "codex",
+            state = "idle",
+            folder = "~",
+            branch = "",
+            relation = "",
+            session_id = ctx.session_id,
+            block_id = ctx.block_id,
+        },
+    }
+end
+answers = { ctx.block_id }
+local agent = I.agents_menu(ctx, tmp)
+I.agent_list = agent_list
+check(agent and agent.program == "codex", "agents menu chose nothing")
+check(focused_block() == ctx.block_id, "agents menu did not focus the agent")
+
+-- Review Changes Beside…: offers the branch against main and opens it.
+local function git(...) return rex.exec({ "/usr/bin/git", "-C", tmp, ... }) end
+git("symbolic-ref", "HEAD", "refs/heads/main")
+git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init")
+git("checkout", "-q", "-b", "topic")
+M.config.review_tool = {
+    open = { "/bin/sh", "-c", "sleep 60", "review", "{scope}" },
+    comments = { "/bin/echo", "{}" },
+    scopes = { worktree = { "-w" }, staged = { "--staged" }, commits = { "-r", "{revset}" } },
+}
+local titles
+answers = {
+    function(spec)
+        titles = {}
+        for _, item in ipairs(spec.items) do
+            titles[#titles + 1] = item.title
+        end
+        return "commits"
+    end,
+}
+local review = I.review_menu(ctx, {})
+check(
+    titles and table.concat(titles, ",") == "Uncommitted changes,Staged changes,This branch vs main",
+    "review choices: " .. table.concat(titles or {}, ",")
+)
+check(review and review.block_id, "review menu opened nothing")
+local record = I.tab_state(ctx).tab[review.block_id].review
+check(
+    record.scope == "commits" and record.revset == "main..HEAD",
+    "review: " .. rex.json.encode(record)
+)
+I.close_side_panes(ctx, "review", true)
 return "ok"
