@@ -134,28 +134,34 @@ local scope_names = { worktree = true, staged = true, commits = true }
 -- tuicr quits, so none means nothing was reviewed.
 function I.tuicr_session(rows, record)
     local segment = record.scope == "commits" and "/commits/" or "/staged-and-unstaged/"
-    local best
+    local best, best_updated
     for _, row in ipairs(rows or {}) do
-        local updated = type(row.updated_at) == "string" and row.updated_at:sub(1, 19) or ""
         if
-            type(row.slug) == "string"
+            type(row) == "table"
+            and type(row.slug) == "string"
+            and type(row.updated_at) == "string"
             and row.slug:find(segment, 1, true)
-            and updated >= (record.opened_at or "")
-            and (not best or updated > best.updated_at:sub(1, 19))
         then
-            best = row
+            local updated = row.updated_at:sub(1, 19)
+            if updated >= (record.opened_at or "") and (not best or updated > best_updated) then
+                best, best_updated = row, updated
+            end
         end
     end
     return best
 end
 
+local not_object = "tuicr printed a comment that isn't a JSON object"
+
 -- tuicr's session row and its comments as a result. Comments that were
 -- there before the review opened (record.before) are left out unless all.
+-- Returns nil and why when a comment isn't an object.
 function I.tuicr_result(row, comments, record, all)
     if not row then return I.check_review_result({ status = "nothing_reviewed", comments = {} }) end
     local before = (record.before or {})[row.slug] or {}
     local list = {}
     for _, c in ipairs(comments or {}) do
+        if type(c) ~= "table" then return nil, not_object end
         if all or not before[c.id] then
             list[#list + 1] = {
                 path = c.path,
@@ -201,7 +207,7 @@ function tuicr.snapshot(self, repo, run, record)
     local head = record.scope ~= "commits" and record.head and record.head:sub(1, 7)
     local before = {}
     for _, row in ipairs(rows) do
-        local slug = row.slug
+        local slug = type(row) == "table" and row.slug
         if
             type(slug) == "string"
             and slug:find(segment, 1, true)
@@ -210,8 +216,13 @@ function tuicr.snapshot(self, repo, run, record)
             local got, text, why =
                 run({ self.path, "review", "comments", "--repo", repo, "--session", slug })
             if not got then return nil, why end
+            local comments = decode(text)
+            if type(comments) ~= "table" then
+                return nil, "tuicr review comments printed no JSON"
+            end
             local ids = {}
-            for _, c in ipairs(decode(text) or {}) do
+            for _, c in ipairs(comments) do
+                if type(c) ~= "table" then return nil, not_object end
                 if c.id then ids[c.id] = true end
             end
             before[slug] = ids
@@ -425,7 +436,8 @@ end
 function I.review_comments(ctx, args)
     I.require_local(ctx)
     I.require_pane(ctx)
-    local repo = repo_of(args.cwd or I.caller_cwd(ctx))
+    -- The caller's repository only matters when no block names the review.
+    local repo = args.block == nil and repo_of(args.cwd or I.caller_cwd(ctx)) or nil
     -- The review in args.block, else the newest of this repo's.
     local record, block_id
     for _, e in ipairs(I.read_state()) do
@@ -442,6 +454,8 @@ function I.review_comments(ctx, args)
         if args.block then error("no review that rex-beside opened in " .. args.block, 0) end
         error("no review that rex-beside opened for " .. repo, 0)
     end
+    -- Comments are read from the review's own repository.
+    repo = record.repo or repo or repo_of(args.cwd or I.caller_cwd(ctx))
     if core.truthy(args.if_closed) and review_running(ctx, block_id) then
         return { open = true, block_id = block_id }
     end

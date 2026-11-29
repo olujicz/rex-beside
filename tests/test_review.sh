@@ -200,6 +200,10 @@ rp_wait "! rd beside_review_comments block='$A' if_closed=1 | grep -q '\"open\":
     rp_fail "the first review still looks open"
 out=$(rd beside_review_comments block="$A" if_closed=1) || rp_fail "comments of the closed first review: $out"
 printf '%s' "$out" | jq -e '.status == "ok"' >/dev/null || rp_fail "first review's comments: $out"
+# By block, the review's own repository is read, wherever the caller is.
+out=$(REX_BLOCK=$RP_BLOCK rex do "$H" --action beside_review_comments cwd="$PLAIN" search_path="$PATH" block="$A" 2>&1) ||
+    rp_fail "comments by block from outside the repository: $out"
+printf '%s' "$out" | jq -e '.status == "ok"' >/dev/null || rp_fail "comments by block from outside: $out"
 out=$(REX_BLOCK=$W2 rex do "$H" --action beside_review_comments cwd="$REPO" search_path="$PATH" if_closed=1)
 printf '%s' "$out" | jq -e --arg b "$B" '.open == true and .block_id == $b' >/dev/null || rp_fail "second review: $out"
 rex block close -s "$RP_SESSION" "$B" >/dev/null 2>&1

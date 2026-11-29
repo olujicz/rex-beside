@@ -530,6 +530,46 @@ eq(
 eq(#I.tuicr_result(rows[1], tuicr_comments, record, true).comments, 4, "all comments")
 eq(I.tuicr_result(nil, nil, record, false).status, "nothing_reviewed", "session gone")
 
+-- tuicr output of an unexpected shape is reported, never raised.
+eq(
+    I.tuicr_session({ 7, { slug = "r/staged-and-unstaged/abc" }, rows[1] }, { scope = "worktree" }).slug,
+    rows[1].slug,
+    "rows that aren't objects or lack updated_at are skipped"
+)
+eq(
+    { I.tuicr_result(rows[1], { "x" }, record, false) },
+    { nil, "tuicr printed a comment that isn't a JSON object" },
+    "comment that isn't an object"
+)
+local tuicr_tool = I.review_tools[1]
+local function fake_run(list, comments)
+    return function(argv)
+        if argv[3] == "list" then return true, list, "" end
+        return true, comments, ""
+    end
+end
+local snap_record = { scope = "worktree", head = "7881787aaaa" }
+eq(
+    tuicr_tool:snapshot("/r", fake_run(rex.json.encode(rows), '[{"id":"a"}]'), snap_record),
+    { ["spike@master/staged-and-unstaged/7881787"] = { a = true } },
+    "snapshot reads the reusable session"
+)
+eq(
+    { tuicr_tool:snapshot("/r", fake_run(rex.json.encode(rows), '"nope"'), snap_record) },
+    { nil, "tuicr review comments printed no JSON" },
+    "snapshot with comments that aren't a list"
+)
+eq(
+    { tuicr_tool:snapshot("/r", fake_run(rex.json.encode(rows), "[3]"), snap_record) },
+    { nil, "tuicr printed a comment that isn't a JSON object" },
+    "snapshot with a comment that isn't an object"
+)
+eq(
+    { tuicr_tool:snapshot("/r", fake_run("[1]", "[]"), snap_record) },
+    { {} },
+    "snapshot skips rows that aren't objects"
+)
+
 -- check_config: review_tool by name or table; anything else warns.
 c, w = config_of({ review_tool = "tuicr" })
 eq({ c.review_tool, w }, { "tuicr", {} }, "review_tool name")
