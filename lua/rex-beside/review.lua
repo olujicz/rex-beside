@@ -119,3 +119,203 @@ function I.review_json(result)
         #list > 0 and rex.json.encode(list) or "[]"
     )
 end
+
+-- ---- Review tools -----------------------------------------------------------
+-- A tool is a table: name, program, open (argv with a {scope} element),
+-- scopes (scope -> args that replace {scope}; {revset} in them is filled
+-- in), snapshot(repo, run) -> what exists before the pane opens, and
+-- result(repo, record, run, all) -> a checked result, or nil and why.
+-- run(argv) runs a program in the repo: ok, stdout, stderr.
+
+local scope_names = { worktree = true, staged = true, commits = true }
+
+-- The review's tuicr session: the newest one updated since the review
+-- opened, for its scope. A session with nothing in it is deleted when
+-- tuicr quits, so none means nothing was reviewed.
+function I.tuicr_session(rows, record)
+    local segment = record.scope == "commits" and "/commits/" or "/staged-and-unstaged/"
+    local best
+    for _, row in ipairs(rows or {}) do
+        local updated = type(row.updated_at) == "string" and row.updated_at:sub(1, 19) or ""
+        if
+            type(row.slug) == "string"
+            and row.slug:find(segment, 1, true)
+            and updated >= (record.opened_at or "")
+            and (not best or updated > best.updated_at:sub(1, 19))
+        then
+            best = row
+        end
+    end
+    return best
+end
+
+-- tuicr's session row and its comments as a result. Comments that were
+-- there before the review opened (record.before) are left out unless all.
+function I.tuicr_result(row, comments, record, all)
+    if not row then return I.check_review_result({ status = "nothing_reviewed", comments = {} }) end
+    local before = (record.before or {})[row.slug] or {}
+    local list = {}
+    for _, c in ipairs(comments or {}) do
+        if all or not before[c.id] then
+            list[#list + 1] = {
+                path = c.path,
+                start_line = c.start_line,
+                end_line = c.end_line,
+                side = c.side,
+                type = c.comment_type,
+                body = c.content,
+            }
+        end
+    end
+    return I.check_review_result({
+        status = "ok",
+        reviewed_files = row.reviewed_count,
+        files = row.file_count,
+        comments = list,
+    })
+end
+
+local function decode(text)
+    local ok, value = pcall(rex.json.decode, text or "")
+    if ok then return value end
+end
+
+local tuicr = {
+    name = "tuicr",
+    program = "tuicr",
+    open = { "tuicr", "--no-update-check", "{scope}" },
+    scopes = { worktree = { "-w" }, commits = { "-r", "{revset}" } },
+}
+
+-- Every session's comment ids, so comments from an earlier review of the
+-- same scope (tuicr reuses its session) aren't handed back again.
+function tuicr.snapshot(self, repo, run)
+    local ok, out = run({ self.path, "review", "list", "--repo", repo })
+    local before = {}
+    for _, row in ipairs(ok and decode(out) or {}) do
+        if type(row.slug) == "string" then
+            local got, text =
+                run({ self.path, "review", "comments", "--repo", repo, "--session", row.slug })
+            local ids = {}
+            for _, c in ipairs(got and decode(text) or {}) do
+                if c.id then ids[c.id] = true end
+            end
+            before[row.slug] = ids
+        end
+    end
+    return before
+end
+
+function tuicr.result(self, repo, record, run, all)
+    local ok, out, err = run({ self.path, "review", "list", "--repo", repo })
+    if not ok then return nil, err end
+    local rows = decode(out)
+    if type(rows) ~= "table" then return nil, "tuicr review list printed no JSON" end
+    local row = I.tuicr_session(rows, record)
+    if not row then return I.tuicr_result(nil, nil, record, all) end
+    local got, text, why =
+        run({ self.path, "review", "comments", "--repo", repo, "--session", row.slug })
+    if not got then return nil, why end
+    local comments = decode(text)
+    if type(comments) ~= "table" then return nil, "tuicr review comments printed no JSON" end
+    return I.tuicr_result(row, comments, record, all)
+end
+
+I.review_tools = { tuicr }
+
+-- A custom tool from setup{ review_tool = { open, comments, scopes, name? } }:
+-- argv lists only, so setup never runs anything. Returns the tool, or nil
+-- and why.
+function I.custom_review_tool(t)
+    if type(t) ~= "table" then return nil, "review_tool must be a table" end
+    if
+        not (
+            I.is_string_list(t.open)
+            and I.is_string_list(t.comments)
+            and type(t.scopes) == "table"
+        )
+    then
+        return nil, "review_tool needs open, comments and scopes"
+    end
+    for scope, args in pairs(t.scopes) do
+        if not scope_names[scope] or not I.is_string_list(args) then
+            return nil,
+                "review_tool scopes must map worktree, staged or commits to lists of strings"
+        end
+    end
+    if t.name ~= nil and type(t.name) ~= "string" then
+        return nil, "review_tool name must be a string"
+    end
+    return {
+        name = t.name or t.open[1]:match("[^/]+$"),
+        program = t.open[1],
+        open = t.open,
+        comments = t.comments,
+        scopes = t.scopes,
+        custom = t,
+        snapshot = function() return {} end,
+        result = function(self, repo, _, run)
+            local argv = {}
+            for i, a in ipairs(self.comments) do
+                argv[i] = (a:gsub("{repo}", function() return repo end))
+            end
+            local ok, out, err = run(argv)
+            if not ok then return nil, err end
+            local decoded = decode(out)
+            if decoded == nil then return nil, self.name .. " printed no JSON" end
+            return I.check_review_result(decoded)
+        end,
+    }
+end
+
+-- The tool to use, with path set to its program: setup's review_tool (a
+-- built-in's name or a custom table), else the first built-in installed.
+-- find(name) returns a path or nil.
+function I.resolve_review_tool(configured, find)
+    local function located(tool)
+        local copy = {}
+        for k, v in pairs(tool) do
+            copy[k] = v
+        end
+        local program = tool.program
+        copy.path = program:find("/", 1, true) and program or find(program)
+        if not copy.path then error("review tool not found: " .. program, 0) end
+        return copy
+    end
+    if type(configured) == "table" then
+        local tool, why = I.custom_review_tool(configured.custom or configured)
+        if not tool then error(why, 0) end
+        return located(tool)
+    end
+    if configured then
+        for _, tool in ipairs(I.review_tools) do
+            if tool.name == configured then return located(tool) end
+        end
+        error("unknown review tool: " .. tostring(configured), 0)
+    end
+    for _, tool in ipairs(I.review_tools) do
+        if find(tool.program) then return located(tool) end
+    end
+    error("no review tool found; install tuicr (brew install tuicr) or set review_tool", 0)
+end
+
+-- The pane's argv for a scope: open with its program's path, and the
+-- scope's args (revset filled in) in place of {scope}.
+function I.review_open_argv(tool, scope, revset)
+    local args = tool.scopes[scope]
+    if not args then error(("%s can't review %s changes"):format(tool.name, scope), 0) end
+    if scope == "commits" and (not revset or revset == "") then
+        error("--commits needs a revset", 0)
+    end
+    local argv = { tool.path }
+    for i = 2, #tool.open do
+        if tool.open[i] == "{scope}" then
+            for _, a in ipairs(args) do
+                argv[#argv + 1] = (a:gsub("{revset}", function() return revset end))
+            end
+        else
+            argv[#argv + 1] = tool.open[i]
+        end
+    end
+    return argv
+end

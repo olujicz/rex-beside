@@ -712,12 +712,17 @@ case $mode in
                 else
                     check FAIL "module $module loaded in Rex, but this command is $version"
                 fi
-                for what in viewer editor; do
+                for what in viewer editor review; do
                     v=$(json_field "$what" "$info")
-                    name=$what
-                    [ "$what" = editor ] || name="Markdown viewer"
+                    bad=FAIL
+                    case $what in
+                        viewer) name="Markdown viewer" ;;
+                        # Reviews are optional: a missing tool only warns.
+                        review) name="review tool" bad=warn ;;
+                        *) name=$what ;;
+                    esac
                     case $v in
-                        error:*) check FAIL "$name: ${v#error: }" ;;
+                        error:*) check "$bad" "$name: ${v#error: }" ;;
                         *) check ok "$name: $v" ;;
                     esac
                 done

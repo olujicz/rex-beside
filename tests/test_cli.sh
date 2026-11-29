@@ -126,6 +126,12 @@ cli --close -k 2>/dev/null; [ $? -eq 2 ] || rp_fail "--close took pane options"
 out=$(cli --doctor) || rp_fail "--doctor failed: $out"
 printf '%s' "$out" | grep -q "^ok    module .* loaded in Rex" || rp_fail "--doctor module line: $out"
 printf '%s' "$out" | grep -q "^ok    Markdown viewer: " || rp_fail "--doctor viewer line: $out"
+# The review tool: found on PATH, else a warning (reviews are optional).
+mkdir -p "$RP_TMP/rbin" && printf '#!/bin/sh\n' >"$RP_TMP/rbin/tuicr" && chmod +x "$RP_TMP/rbin/tuicr"
+out=$(PATH="$RP_TMP/rbin:$PATH" cli --doctor)
+printf '%s' "$out" | grep -q "^ok    review tool: tuicr ($RP_TMP/rbin/tuicr)" || rp_fail "--doctor review line: $out"
+out=$(PATH=/usr/bin:/bin:$(dirname "$(command -v rex)") cli --doctor)
+printf '%s' "$out" | grep -q "^warn  review tool: no review tool found" || rp_fail "--doctor without a review tool: $out"
 out=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_REPO/tests/fixtures/init_typo.lua "$RP_REPO/bin/beside" --doctor 2>&1)
 warn=$(printf '%s' "$out" | grep "^warn  setup{} options: ")
 printf '%s' "$warn" | grep -q "unknown option markdown_veiwer" || rp_fail "--doctor lacks the typo warning: $out"

@@ -1,0 +1,67 @@
+[
+  {
+    "id": "93900665-0f11-4779-b8ef-30c53ac956c2",
+    "location": "review",
+    "path": null,
+    "start_line": null,
+    "end_line": null,
+    "side": null,
+    "comment_type": "none",
+    "author": "user",
+    "lifecycle_state": "local_draft",
+    "created_at": "2026-11-29T17:16:28.750897+00:00",
+    "content": "Review comment"
+  },
+  {
+    "id": "f50634e3-387f-4c24-a368-619e32661351",
+    "location": "f.txt:2 [old]",
+    "path": "f.txt",
+    "start_line": 2,
+    "end_line": 2,
+    "side": "old",
+    "comment_type": "none",
+    "author": "user",
+    "lifecycle_state": "local_draft",
+    "created_at": "2026-11-29T17:16:28.655327+00:00",
+    "content": "Old side"
+  },
+  {
+    "id": "4f6e99c1-b60b-4e3e-9b8e-f3ef34aa46a3",
+    "location": "f.txt:2",
+    "path": "f.txt",
+    "start_line": 2,
+    "end_line": 2,
+    "side": "new",
+    "comment_type": "none",
+    "author": "user",
+    "lifecycle_state": "local_draft",
+    "created_at": "2026-11-29T17:16:28.560360+00:00",
+    "content": "Line comment"
+  },
+  {
+    "id": "fa744fde-6119-4156-9f4e-441b5f1d9cdc",
+    "location": "f.txt:5-6",
+    "path": "f.txt",
+    "start_line": 5,
+    "end_line": 6,
+    "side": "new",
+    "comment_type": "none",
+    "author": "user",
+    "lifecycle_state": "local_draft",
+    "created_at": "2026-11-29T17:16:28.602109+00:00",
+    "content": "Range comment"
+  },
+  {
+    "id": "b567f224-803b-474f-8d59-c3536b392843",
+    "location": "g.txt",
+    "path": "g.txt",
+    "start_line": null,
+    "end_line": null,
+    "side": null,
+    "comment_type": "none",
+    "author": "user",
+    "lifecycle_state": "local_draft",
+    "created_at": "2026-11-29T17:16:28.696906+00:00",
+    "content": "File comment"
+  }
+]
