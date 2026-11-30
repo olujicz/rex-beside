@@ -9,6 +9,10 @@
 
 # Keep in step with lua/rex-beside/core.lua, the plugin manifests and CHANGELOG.md.
 version=0.1.0
+# What this script and the module loaded in Rex must agree on: the actions,
+# their arguments and results. Raise it, with M.protocol in core.lua, when
+# they change in a way an older module or script can't handle.
+protocol=1
 
 usage() {
     cat <<'EOF'
@@ -301,7 +305,7 @@ rex_call() {
             *=*) printf '%s\0%s\0' "${rc_arg%%=*}" "${rc_arg#*=}" ;;
             *) printf '%s\0' "$rc_arg" ;;
         esac
-    done | BESIDE_VERSION=$version rex do -e "$client"
+    done | BESIDE_VERSION=$version BESIDE_PROTOCOL=$protocol rex do -e "$client"
 }
 # shellcheck disable=SC2016 # Lua, not shell
 client='
@@ -343,7 +347,9 @@ if not result then
 end
 if type(result) ~= "table" then result = {} end
 local version = os.getenv("BESIDE_VERSION")
-if result.version ~= version then
+-- Versions may differ (a patch release before rex config reload); the
+-- protocol may not.
+if result.protocol ~= tonumber(os.getenv("BESIDE_PROTOCOL")) then
     fail("the rex-beside module loaded in Rex is " .. tostring(result.version or "older") .. ", but this command is "
         .. version .. "; run rex config reload, or update the module")
 end
@@ -520,13 +526,15 @@ case $mode in
             set -- search_path="$PATH"
             [ -z "${VISUAL:-}" ] || set -- "$@" visual="$VISUAL"
             [ -z "${EDITOR:-}" ] || set -- "$@" editor="$EDITOR"
-            fields='version viewer editor review features_off ratio state warnings'
+            fields='version viewer editor review features_off ratio state warnings protocol'
             # shellcheck disable=SC2086 # a list of field names
             if info=$(rex_call beside_info $fields -- "$@" 2>/dev/null); then
                 field() { printf '%s\n' "$info" | sed -n "$1p"; }
                 module=$(field 1)
                 if [ "$module" = "$version" ]; then
                     check ok "module $module loaded in Rex"
+                elif [ "$(field 9)" = "$protocol" ]; then
+                    check warn "module $module loaded in Rex, but this command is $version; run rex config reload"
                 else
                     check FAIL "module $module loaded in Rex, but this command is $version"
                 fi
@@ -595,7 +603,7 @@ case $mode in
         exit
         ;;
     next)
-        nx_end=''
+        nx_end='' nx_polls=0
         [ -z "$tmo" ] || nx_end=$(($(date +%s) + tmo))
         while :; do
             out=$(rex_call beside_cowork_next ready header output --) || exit 1
@@ -613,7 +621,12 @@ case $mode in
                 echo "beside: nothing new in the cowork shell yet; run beside --next again" >&2
                 exit 75
             fi
-            sleep 0.5
+            # Look often at first, then less: each look reads the screen.
+            nx_polls=$((nx_polls + 1))
+            if [ $nx_polls -le 20 ]; then sleep 0.5
+            elif [ $nx_polls -le 40 ]; then sleep 1
+            else sleep 2
+            fi
         done
         ;;
     suggest)
