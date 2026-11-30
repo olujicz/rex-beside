@@ -5,6 +5,15 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- A command name before `--` is that command, never a label:
+  `beside suggest -- echo X` no longer runs `echo X`, and
+  `beside watch -w -- CMD` without a label is a usage error instead of a
+  pane labelled `watch`. `beside suggest -- TEXT` types TEXT. To label a
+  pane `status` or `run`, use `beside run status -- CMD`.
+- `beside show` (or plain `beside`) with nothing on stdin is a usage error
+  and keeps the last piped document, instead of showing an empty one.
+- A pipe into `beside show` that is interrupted no longer leaves a
+  `part.*` file in `$TMPDIR/rex-beside-UID`; old ones are removed.
 - A pane's title and message in Rex never end in half a UTF-8 character
   when cut to length.
 - `beside watch` also stops processes a status command starts when told

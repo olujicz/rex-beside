@@ -239,7 +239,8 @@ beside edit src/app.ts:42 README.md  # FILE, FILE:LINE or FILE:LINE:COL
 
 There's one Markdown pane per tab, labelled `markdown`; showing another file
 replaces it. Piping again updates the same pane, and piped files left for a
-day are removed. The viewer is your own; see
+day are removed. Nothing piped in (`beside show </dev/null`) is a usage
+error that leaves the pane as it was. The viewer is your own; see
 [Markdown viewers](docs/configuration.md#markdown-viewers).
 
 `edit` opens `$VISUAL`, else `$EDITOR`, else `nvim`, else `vi` in a pane
@@ -404,9 +405,13 @@ put them on keys with `rex.bind`. See
 ### Upgrading from the flag forms
 
 Earlier versions used flags (`beside LABEL -- CMD`, `beside FILE.md`,
-`beside --review`, `--status`, ...). Those still work. One change: a bare
-word that is neither a command nor a `.md` file is now an error instead of
-creating that file.
+`beside --review`, `--status`, ...). Those still work, with two changes:
+
+- A bare word that is neither a command nor a `.md` file is an error
+  instead of creating that file.
+- A command name is that command, never a label: `beside status -- CMD`
+  is an error. Give such a pane its label with
+  `beside run status -- CMD`.
 
 ## What the agent skill does
 

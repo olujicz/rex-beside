@@ -167,7 +167,7 @@ out=$(cli --next --timeout 5) || rp_fail "--next after the long output: $out"
 printf '%s\n' "$out" | grep -qx later || rp_fail "--next went quiet after long output: $out"
 
 # A command never replaces it.
-cli cowork -- true >/dev/null 2>&1 && rp_fail "a command replaced the cowork shell"
+cli run cowork -- true >/dev/null 2>&1 && rp_fail "a command replaced the cowork shell"
 [ "$(cli --cowork)" = "$id" ] || rp_fail "the cowork shell changed after a command tried its label"
 
 # A bare --close leaves it; closing it by name closes it.

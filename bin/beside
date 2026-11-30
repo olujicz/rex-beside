@@ -44,7 +44,8 @@ DUR is 30, 30s, 5m or 1h. Outside Rex, beside run runs CMD here (also with
 -w, but not with --timeout); everything else needs Rex. Needs
 require("rex-beside").setup{} in the Rex init.lua.
 The flag forms of earlier versions (beside LABEL -- CMD, beside FILE.md,
-beside --review, ...) still work.
+beside --review, ...) still work; a LABEL that names a command needs
+beside run LABEL -- CMD.
 EOF
 }
 
@@ -298,99 +299,79 @@ no_pane() {
 }
 
 # Commands: COMMAND [ARGS...] becomes the flag form the loop below reads.
-# A first word that names a command is still a label in the flag form
-# LABEL [OPTIONS] -- CMD: for run and watch when no word comes before --,
-# for the others when -- comes at all (edit takes no label).
-label_form() { # label_form COMMAND ARGS...
-    lf_cmd=$1
-    shift
-    case $lf_cmd in
-        edit) return 1 ;;
-        run | watch)
-            while [ $# -gt 0 ]; do
-                case $1 in
-                    --) return 0 ;;
-                    -p | --timeout | --every | --until | --fail)
-                        [ $# -ge 2 ] || return 1
-                        shift 2
-                        ;;
-                    -*) shift ;;
-                    *) return 1 ;;
-                esac
-            done
-            return 1
-            ;;
-    esac
-    for lf_arg do
-        [ "$lf_arg" != -- ] || return 0
-    done
-    return 1
-}
+# A first word that names a command is always that command, never a label
+# in the flag form LABEL [OPTIONS] -- CMD: run and watch need a label
+# before --, and the others run no command (beside run status -- CMD
+# labels a pane status).
+sub=''
 case ${1:-} in
     run | watch | wait | show | edit | review | comments | status | close | cowork | suggest | next | agents | handoff | resume | features | doctor | version | help)
-        if ! label_form "$@"; then
-            sub=$1
-            shift
-            case ${1:-} in
-                -h | --help)
-                    help_for "$sub"
-                    exit
-                    ;;
-            esac
-            case $sub in
-                run | show) ;;
-                watch) set -- --watch "$@" ;;
-                comments) set -- --review-comments "$@" ;;
-                handoff | resume)
-                    # Their options are read here; the parser below sees none.
-                    th_mode=$sub th_to='' th_thread='' th_query='' th_place='' th_nofocus=''
-                    while [ $# -gt 0 ]; do
-                        case $1 in
-                            --thread)
-                                { [ $# -ge 2 ] && [ "$sub" = handoff ]; } || bad_usage
-                                th_thread=$2
-                                shift 2
-                                ;;
-                            --in)
-                                { [ $# -ge 2 ] && [ "$sub" = resume ]; } || bad_usage
-                                th_to=$2
-                                shift 2
-                                ;;
-                            --search)
-                                { [ $# -ge 2 ] && [ "$sub" = resume ]; } || bad_usage
-                                th_query=$2
-                                shift 2
-                                ;;
-                            -p) set_place "$@"; th_place=$place; shift 2 ;;
-                            --no-focus) th_nofocus=1; shift ;;
-                            -?*) bad_usage ;;
-                            *)
-                                if [ "$sub" = handoff ]; then
-                                    [ -z "$th_to" ] || bad_usage
-                                    th_to=$1
-                                else
-                                    [ -z "$th_thread" ] || bad_usage
-                                    th_thread=$1
-                                fi
-                                shift
-                                ;;
-                        esac
-                    done
-                    if [ "$sub" = handoff ]; then
-                        [ -n "$th_to" ] || bad_usage
-                    else
-                        # Exactly one of THREAD and --search.
-                        [ -n "$th_thread$th_query" ] || bad_usage
-                        [ -z "$th_thread" ] || [ -z "$th_query" ] || bad_usage
-                    fi
-                    ;;
-                help)
-                    if [ $# -eq 0 ]; then usage; else help_for "$1"; fi
-                    exit
-                    ;;
-                *) set -- "--$sub" "$@" ;;
-            esac
-        fi
+        sub=$1
+        shift
+        case ${1:-} in
+            -h | --help)
+                help_for "$sub"
+                exit
+                ;;
+        esac
+        case $sub in
+            run | show) ;;
+            watch) set -- --watch "$@" ;;
+            comments) set -- --review-comments "$@" ;;
+            handoff | resume)
+                # Their options are read here; the parser below sees none.
+                th_mode=$sub th_to='' th_thread='' th_query='' th_place='' th_nofocus=''
+                while [ $# -gt 0 ]; do
+                    case $1 in
+                        --thread)
+                            { [ $# -ge 2 ] && [ "$sub" = handoff ]; } || bad_usage
+                            th_thread=$2
+                            shift 2
+                            ;;
+                        --in)
+                            { [ $# -ge 2 ] && [ "$sub" = resume ]; } || bad_usage
+                            th_to=$2
+                            shift 2
+                            ;;
+                        --search)
+                            { [ $# -ge 2 ] && [ "$sub" = resume ]; } || bad_usage
+                            th_query=$2
+                            shift 2
+                            ;;
+                        -p) set_place "$@"; th_place=$place; shift 2 ;;
+                        --no-focus) th_nofocus=1; shift ;;
+                        -?*) bad_usage ;;
+                        *)
+                            if [ "$sub" = handoff ]; then
+                                [ -z "$th_to" ] || bad_usage
+                                th_to=$1
+                            else
+                                [ -z "$th_thread" ] || bad_usage
+                                th_thread=$1
+                            fi
+                            shift
+                            ;;
+                    esac
+                done
+                if [ "$sub" = handoff ]; then
+                    [ -n "$th_to" ] || bad_usage
+                else
+                    # Exactly one of THREAD and --search.
+                    [ -n "$th_thread$th_query" ] || bad_usage
+                    [ -z "$th_thread" ] || [ -z "$th_query" ] || bad_usage
+                fi
+                ;;
+            help)
+                if [ $# -eq 0 ]; then usage; else help_for "$1"; fi
+                exit
+                ;;
+            suggest)
+                # -- ends the options: the next word is the text.
+                [ "${1:-}" != -- ] || shift
+                set -- --suggest "$@"
+                ;;
+            *) set -- "--$sub" "$@" ;;
+        esac
         ;;
 esac
 
@@ -463,6 +444,8 @@ while [ $# -gt 0 ]; do
 done
 
 [ -z "${th_mode:-}" ] || mode=$th_mode
+# show takes a file, not a command.
+[ -z "$run" ] || [ "$sub" != show ] || bad_usage
 
 # The review options belong to --review; --all, --json and -w also to
 # --review-comments.
@@ -954,13 +937,21 @@ fi
 if [ "$file" = - ]; then
     # One stdin file per calling pane, so piping again reuses it (and a live
     # viewer reloads) instead of leaving a new temp file behind each time.
-    # Ones untouched for a day are removed.
+    # Ones untouched for a day are removed, as are parts an interrupted
+    # call left behind.
     dir=$(user_dir) || exit 1
-    find "$dir" -name 'stdin-*.md' -mtime +0 -exec rm -f {} + 2>/dev/null
+    find "$dir" \( -name 'stdin-*.md' -o -name 'part.*' \) -mtime +0 -exec rm -f {} + 2>/dev/null
     name=$(printf '%s' "$REX_BLOCK" | tr -c 'A-Za-z0-9-' '_')
     file=$dir/stdin-$name.md
     part=$(mktemp "$dir/part.XXXXXX") || exit 1
-    { cat >"$part" && mv "$part" "$file"; } || { rm -f "$part"; exit 1; }
+    trap 'rm -f "$part"' EXIT
+    trap 'exit 1' HUP INT TERM
+    cat >"$part" || exit 1
+    # Empty stdin (beside </dev/null) is a mistake, not a document: keep
+    # the last one.
+    [ -s "$part" ] || bad_usage
+    mv "$part" "$file" || exit 1
+    trap - EXIT HUP INT TERM
 else
     dir=$(dirname -- "$file")
     [ -d "$dir" ] || { echo "beside: no such directory: $dir" >&2; exit 1; }

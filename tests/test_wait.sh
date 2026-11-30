@@ -63,7 +63,7 @@ cli -w --timeout 08 l0 -- true >/dev/null || rp_fail "-w --timeout 08"
 # A command still running isn't replaced or closed without --force.
 cli -k run -- sleep 30 >/dev/null || rp_fail "run: start"
 rp_wait "cli --status run | grep -q '^run  *working'" 10 || rp_fail "run never reported working"
-err=$(cli run -- true 2>&1) && rp_fail "replaced a running command"
+err=$(cli run run -- true 2>&1) && rp_fail "replaced a running command"
 case $err in *"the run pane's command is still running"*"--force"*) ;; *) rp_fail "replace message: $err" ;; esac
 cli --close || rp_fail "bare --close failed"
 cli --status run | grep -q '^run  *working' || rp_fail "bare --close closed a running command"

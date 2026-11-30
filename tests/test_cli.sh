@@ -218,12 +218,14 @@ cli version | grep -qx "rex-beside $(rp_version)" || rp_fail "beside version"
 cli agents >/dev/null || rp_fail "beside agents"
 cli review -k 2>/dev/null; [ $? -eq 2 ] || rp_fail "beside review took -k"
 
-# A command name is still a label in the flag form: before -- comes no
-# other word (run, watch) or -- comes at all (the rest).
-cli status -k -- true >/dev/null || rp_fail "label status in the flag form"
+# A command name is never a label in the flag form; beside run gives a pane
+# that label.
+cli status -k -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "beside status -- CMD was accepted"
+cli watch -w -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "beside watch -- CMD was accepted"
+[ "$(rp_count_label status)" = 0 ] || rp_fail "a pane labelled status"
+[ "$(rp_count_label watch)" = 0 ] || rp_fail "a pane labelled watch"
+cli run status -k -- true >/dev/null || rp_fail "beside run status -- CMD"
 [ "$(rp_count_label status)" = 1 ] || rp_fail "no pane labelled status"
-cli run -k -- true >/dev/null || rp_fail "label run in the flag form"
-[ "$(rp_count_label run)" = 1 ] || rp_fail "no pane labelled run"
 
 # A bare word that is neither a command nor Markdown is a typo, not a file.
 (cd "$RP_TMP" && cli typo 2>/dev/null); [ $? -eq 2 ] || rp_fail "a bare unknown word was accepted"

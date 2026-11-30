@@ -22,7 +22,8 @@ long output. Open it, then say in one line what is open where.
    or the module's version, tell the user rex-beside isn't set up
    (`beside doctor` shows why) and run the command normally.
 3. `beside help COMMAND` shows a command's options. The flag forms of
-   earlier versions (`beside LABEL -- CMD`, `beside --review`) still work.
+   earlier versions (`beside LABEL -- CMD`, `beside --review`) still work,
+   except for a LABEL that names a command: use `beside run LABEL -- CMD`.
 4. Run `beside features`, unless a session-start note already listed
    them. Each section below names its feature. When one is `off`, the user
    turned it off: do what you would without beside, unless they ask for a
