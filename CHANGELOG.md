@@ -39,6 +39,20 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
   a hidden one (`~/.config/nvim`), and keep paths whole from `/` or a
   folder given with a trailing slash.
 - `beside agents` shows `SAME CHECKOUT` for a repository with no commits.
+- A bare `beside close` (and the palette's Close finished panes) no longer
+  closes an agent conversation opened by `beside handoff` or `beside
+resume`. Close it by its label.
+- A state file that can't be read is moved aside (`panes.json.bad.TIME`,
+  with a warning in Rex's log) instead of being written over, which lost
+  every other session's panes. A failed write is reported instead of
+  renamed into place.
+- A pane Rex fails to close stays recorded, so beside can still close it
+  later; replacing such a pane fails and leaves the old one.
+- Two `beside` calls waiting on a stale state lock no longer both take
+  it, and a call no longer removes a lock another call holds.
+- Starting a Neovim editor no longer deletes the socket of an editor
+  another tab just started.
+- Two `beside run LABEL` at once in one tab leave one pane, not two.
 - `beside suggest` types into a shell whose prompt ends in a Nerd Font icon
   (as tide, starship and oh-my-posh themes do). It refused before, saying
   the line wasn't empty.

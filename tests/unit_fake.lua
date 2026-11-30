@@ -313,6 +313,17 @@ test("closing skips running commands, the editor and the cowork shell", function
     eq(left, { editor }, "state file")
 end)
 
+test("a bare close leaves agent conversations", function()
+    local ctx = fake:session()
+    local agent = open(ctx, "codex", { wrap = false, fields = { agent = true } })
+    local done = open(ctx, "done")
+    fake:block(done).records = { { state = "done" } }
+    eq(I.close_side_panes(ctx), 1, "closed done")
+    eq(I.close_side_panes(ctx, nil, true), 0, "force leaves it too")
+    assert(fake:block(agent), "the agent stays")
+    eq(I.close_side_panes(ctx, "codex"), 1, "naming it closes it")
+end)
+
 test("closing by label closes a running command", function()
     local ctx = fake:session()
     local id = open(ctx, "server")
@@ -394,15 +405,122 @@ test("saving drops gone panes and stale sessions, keeps reviews", function()
     assert(ids.undated and ids.undated.at, "an undated entry gets at")
 end)
 
-test("a state file left unreadable is started afresh", function()
+test("a state file left unreadable is moved aside and started afresh", function()
     local ctx = fake:session()
     os.execute("mkdir -p '" .. fake.tmp .. "/state'")
     local f = assert(io.open(I.state_path(), "w"))
     f:write("{not json")
     f:close()
+    local entries, why = I.read_state()
+    eq({ entries, why ~= nil }, { {}, true }, "read as none, with why")
     local id = open(ctx, "a")
     eq(#state_file(), 1, "one entry")
     eq(state_file()[1].block_id, id, "the new pane")
+    local pipe = assert(io.popen("cat '" .. I.state_path() .. "'.bad.* 2>/dev/null"))
+    eq(pipe:read("*a"), "{not json", "the bad file is kept aside")
+    pipe:close()
+    local warned = false
+    for _, log in ipairs(fake.logs) do
+        if log[1] == "warn" and log[2]:find("moved it to", 1, true) then warned = true end
+    end
+    assert(warned, "a warning says where it went")
+end)
+
+test("a lock whose owner never changes is broken once", function()
+    local ctx = fake:session()
+    local lock = I.state_path() .. ".lock"
+    os.execute("mkdir -p '" .. lock .. "'")
+    local f = assert(io.open(lock .. "/owner", "w"))
+    f:write("dead")
+    f:close()
+    local stale = I.lock_stale
+    I.lock_stale = 1
+    local ok, err = pcall(open, ctx, "a")
+    I.lock_stale = stale
+    assert(ok, err)
+    eq(#state_file(), 1, "saved")
+    eq(io.open(lock .. "/owner", "r"), nil, "the lock is gone after")
+end)
+
+test("a call never removes a lock it no longer owns", function()
+    fake:session()
+    local lock = I.state_path() .. ".lock"
+    I.with_lock(function()
+        -- Another call broke this lock and took it.
+        local f = assert(io.open(lock .. "/owner", "w"))
+        f:write("other")
+        f:close()
+    end)
+    local f = io.open(lock .. "/owner", "r")
+    assert(f, "the other call's lock stays")
+    eq(f:read("*a"), "other", "its token")
+    f:close()
+end)
+
+test("a pane Rex can't close stays recorded", function()
+    local ctx = fake:session()
+    local a = open(ctx, "a")
+    fake:block(a).records = { { state = "done" } }
+    fake:block(a).refuse_close = true
+    eq(I.close_side_panes(ctx), 0, "nothing closed")
+    eq(state_file()[1].block_id, a, "still recorded")
+    fails(function() open(ctx, "a") end, "couldn't close the a pane", "replacing it")
+    eq(#rex.call("session.list_blocks", ctx).blocks, 2, "the new pane was closed again")
+    eq(#state_file(), 1, "only the old one recorded")
+    eq(state_file()[1].block_id, a, "the old one")
+    fake:block(a).refuse_close = nil
+    eq(I.close_side_panes(ctx, "a"), 1, "closes once Rex can")
+    eq(state_file(), {}, "and is dropped")
+end)
+
+-- Runs fn while the next new pane is opened with another pane labelled
+-- label appearing at the same time, as a second beside call running at
+-- once would make it. Returns that other pane's block ID.
+local function racing(ctx, label, fn, working)
+    local call, other = rex.call, nil
+    rawset(rex, "call", function(method, params)
+        if method == "session.new_split" and not other then
+            rawset(rex, "call", call)
+            local b = fake:split(ctx.block_id, { label = label })
+            if working then b.records = { { state = "working" } } end
+            other = b.id
+            os.execute("mkdir -p '" .. fake.tmp .. "/state'")
+            local entries = state_file()
+            entries[#entries + 1] = {
+                session_id = ctx.session_id,
+                block_id = other,
+                place = "right",
+                window_id = fake:block(ctx.block_id).window.id,
+            }
+            write_state(entries)
+        end
+        return call(method, params)
+    end)
+    local ok, err = pcall(fn)
+    rawset(rex, "call", call)
+    if not ok then error(err, 0) end
+    return other
+end
+
+test("two runs of one label at once leave one pane", function()
+    local ctx = fake:session()
+    local id
+    local other = racing(ctx, "build", function() id = open(ctx, "build") end)
+    assert(fake:block(other) == nil, "the other pane was replaced")
+    eq(fake:labelled(ctx, "build").id, id, "the new build pane is the one left")
+    eq(#state_file(), 1, "one entry")
+    eq(state_file()[1].block_id, id, "the new one")
+end)
+
+test("a racing run leaves the other pane while its command runs", function()
+    local ctx = fake:session()
+    local other
+    fails(function()
+        other = racing(ctx, "build", function() open(ctx, "build") end, true)
+    end, "still running", "refused")
+    local blocks = rex.call("session.list_blocks", ctx).blocks
+    eq(#blocks, 2, "the caller and the other pane")
+    eq(#state_file(), 1, "only the other pane recorded")
 end)
 
 ---------------------------------------------------------------------------

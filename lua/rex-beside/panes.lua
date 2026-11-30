@@ -120,6 +120,39 @@ function Panes.replace_ids(st, label)
     return replace
 end
 
+-- Run under the state file's lock when a new pane (block_id, labelled
+-- label in window) is saved: another call may have opened a pane with the
+-- same label after this one looked (two beside run LABEL at once). The
+-- new pane replaces it, as it would have had it come second, with the same
+-- checks; when one fails, this raises and nothing is saved. Returns the
+-- set of block IDs it closed, for save_state to leave out.
+function Panes.settle_label(ctx, window, label, block_id, force, entries, blocks)
+    local other = { blocks = {}, tab = {}, window = window, entries = {}, removed = {} }
+    for _, e in ipairs(entries) do
+        local block = blocks[e.block_id]
+        if
+            e.session_id == ctx.session_id
+            and e.block_id ~= block_id
+            and e.block_id ~= ctx.block_id
+            and block
+            and block.window_id == window
+            and block.label == label
+        then
+            other.blocks[e.block_id], other.tab[e.block_id] = block, e
+            other.entries[#other.entries + 1] = e
+        end
+    end
+    local ids = Panes.replace_ids(other, label)
+    for _, id in ipairs(ids) do
+        Panes.check_not_running(ctx, other, id, label, force)
+    end
+    local _, still_open = State.close_blocks(ctx, other, ids)
+    if #still_open > 0 then
+        error(("Rex couldn't close the other %s pane opened meanwhile"):format(label), 0)
+    end
+    return other.removed
+end
+
 -- Opens argv in a new pane beside the caller and returns its block ID.
 -- opts: label, argv (list), place? (right or below), keep? (boolean),
 -- wrap? (report status), message? (what it reports while it runs), path?
@@ -213,7 +246,16 @@ function Panes.open_beside(ctx, opts)
     })
     local block_id = created.block_ids and created.block_ids[1]
     if not block_id then error("Rex created no pane", 0) end
-    State.close_blocks(ctx, st, replace)
+    local _, still_open = State.close_blocks(ctx, st, replace)
+    if #still_open > 0 then
+        -- Two panes with one label would be ambiguous; keep the old one.
+        rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
+        pcall(State.save_state, ctx, st)
+        error(
+            ("Rex couldn't close the %s pane to replace it; it is still open"):format(opts.label),
+            0
+        )
+    end
 
     local entry = {
         session_id = ctx.session_id,
@@ -229,7 +271,23 @@ function Panes.open_beside(ctx, opts)
     st.tab[block_id] = entry
     -- A pane missing from the state file is one rex-beside would never
     -- touch again, so it doesn't stay open when it can't be recorded.
-    local saved, err = pcall(State.save_state, ctx, st, { entry })
+    local saved, err = pcall(
+        State.save_state,
+        ctx,
+        st,
+        { entry },
+        function(entries, blocks)
+            return Panes.settle_label(
+                ctx,
+                st.window,
+                opts.label,
+                block_id,
+                opts.force,
+                entries,
+                blocks
+            )
+        end
+    )
     if not saved then
         rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
         error(err, 0)
@@ -289,8 +347,9 @@ function Panes.status(ctx, label)
 end
 
 -- Closes the panes rex-beside opened in the caller's window, only those
--- labelled label when it is given (editors only then, and never a Neovim
--- with unsaved changes or another editor, which it can't check), and evens
+-- labelled label when it is given (editors, the shared shell and agent
+-- conversations only then, and never a Neovim with unsaved changes or
+-- another editor, which it can't check), and evens
 -- out what is left. Without a label, a pane whose command still runs is
 -- left open unless force; naming the label closes it. Returns the count.
 function Panes.close_side_panes(ctx, label, force)
@@ -304,6 +363,7 @@ function Panes.close_side_panes(ctx, label, force)
         else
             wanted = not entry.editor
                 and not entry.cowork
+                and not entry.agent
                 and (force or not Panes.command_running(ctx, id, entry))
         end
         if wanted then ids[#ids + 1] = id end

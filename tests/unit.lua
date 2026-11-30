@@ -635,6 +635,24 @@ eq(
     "drop with fnameescape"
 )
 
+-- stale_sockets: only sockets no entry uses and that don't answer.
+eq(
+    I.stale_sockets(
+        "/d",
+        {
+            "nvim-1000-111111.sock", -- unused, dead
+            "nvim-1000-222222.sock", -- used
+            "nvim-1950-333333.sock", -- another tab's, not recorded yet but answering
+            "other.sock",
+            "panes.json",
+        },
+        { { socket = "/d/nvim-1000-222222.sock" }, { block_id = "b" } },
+        function(path) return path == "/d/nvim-1950-333333.sock" end
+    ),
+    { "/d/nvim-1000-111111.sock" },
+    "stale sockets"
+)
+
 eq(I.parse_target("./x.txt:2", "/p", no), { line = 2, path = "/p/x.txt" }, "./ is dropped")
 eq(I.parse_target("a/../b/./x", "/p/", no), { path = "/p/b/x" }, ".. and . are resolved")
 eq(I.parse_target("../x", "/p/q", no), { path = "/p/x" }, ".. above cwd")

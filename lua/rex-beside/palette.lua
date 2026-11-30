@@ -359,12 +359,12 @@ function Palette.close_items(panes)
         {
             id = "finished",
             title = "Close finished panes",
-            subtitle = "Keeps editors and commands that still run",
+            subtitle = "Keeps editors, agents, the shared shell and running commands",
         },
         {
             id = "all",
             title = "Close all, including running",
-            subtitle = "Stops running commands; keeps editors",
+            subtitle = "Stops running commands; keeps editors, agents and the shared shell",
         },
     }
     for _, item in ipairs(Palette.pane_items(panes)) do
