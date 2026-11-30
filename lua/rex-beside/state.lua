@@ -14,13 +14,22 @@ function State.state_path()
     return base .. "/rex-beside/panes.json"
 end
 
-function State.read_state()
-    local file = io.open(State.state_path(), "r")
-    if not file then return {} end
+-- The entries in the state file at path. A missing file has none; one that
+-- is there but can't be read or decoded returns nil and why.
+local function load_state(path)
+    local file, why, code = io.open(path, "r")
+    if not file then
+        -- ENOENT is 2 on macOS and Linux; Rex's io.open gives no code, only
+        -- the message.
+        why = tostring(why)
+        if code == 2 or why:lower():find("no such file", 1, true) then return {} end
+        return nil, why
+    end
     local text = file:read("*a")
     file:close()
+    if not text then return nil, "can't read it" end
     local ok, decoded = pcall(rex.json.decode, text)
-    if not ok or type(decoded) ~= "table" then return {} end
+    if not ok or type(decoded) ~= "table" then return nil, "it isn't a JSON array" end
     local entries = {}
     for _, e in ipairs(decoded) do
         if
@@ -31,6 +40,15 @@ function State.read_state()
             entries[#entries + 1] = e
         end
     end
+    return entries
+end
+
+-- The state file's entries, or none when it can't be read, with why as a
+-- second result then. Only save_state, under the lock, deals with a bad
+-- file (see there).
+function State.read_state()
+    local entries, why = load_state(State.state_path())
+    if not entries then return {}, why end
     return entries
 end
 
@@ -89,37 +107,107 @@ function State.merge_state(fresh, opts)
     return out
 end
 
--- Runs fn(path) while holding the state file's lock (a folder next to it,
--- as mkdir is atomic). A lock held longer than about 5 seconds is taken as
--- left behind by a call that died.
-local function with_lock(fn)
+-- Seconds a lock's owner may stay the same before a waiter takes the lock
+-- as left behind by a call that died, and how long a call waits in all.
+State.lock_stale = 5
+State.lock_wait = 15
+
+-- mkdir path; true when it made it. Raises unless it failed because path
+-- exists.
+local function make_dir(path)
+    local result = rex.exec({ "/bin/mkdir", path }, { env = { LC_ALL = "C" } })
+    if result and result.ok then return true end
+    local why = result and (result.stderr or ""):gsub("%s+$", "") or "mkdir didn't run"
+    if not why:find("exists", 1, true) then error("can't save rex-beside's state: " .. why, 0) end
+    return false
+end
+
+-- The token in a lock folder's owner file, or "" when it has none (yet).
+local function lock_owner(lock)
+    local file = io.open(lock .. "/owner", "r")
+    if not file then return "" end
+    local token = file:read("*a") or ""
+    file:close()
+    return token
+end
+
+local function remove_lock(lock)
+    os.remove(lock .. "/owner")
+    os.remove(lock)
+end
+
+-- Runs fn(path) while holding the state file's lock: a folder next to it
+-- (mkdir is atomic) holding an owner file with a token of the call that
+-- holds it. A waiter that sees the same token for lock_stale seconds takes
+-- the lock as left behind by a call that died, and breaks it while holding
+-- a second lock (.lock.break), checking the token again first, so two
+-- waiters never both break it. A call removes the lock only while it still
+-- holds its own token.
+function State.with_lock(fn)
     local path = State.state_path()
     local dir = path:match("^(.*)/[^/]+$") or "."
     local lock = path .. ".lock"
     rex.exec({ "/bin/mkdir", "-p", dir })
-    local got = false
-    for i = 1, 101 do
-        local result = rex.exec({ "/bin/mkdir", lock }, { env = { LC_ALL = "C" } })
-        if result and result.ok then
-            got = true
-            break
+    local token = ("%d.%d.%s.%s"):format(
+        os.time(),
+        math.random(1000000000),
+        tostring(os.clock()),
+        tostring({})
+    )
+    local start, seen, since = os.time(), nil, nil
+    while not make_dir(lock) do
+        local owner, now = lock_owner(lock), os.time()
+        if owner ~= seen then
+            seen, since = owner, now
+        elseif now - since >= State.lock_stale and make_dir(lock .. ".break") then
+            if lock_owner(lock) == seen then remove_lock(lock) end
+            os.remove(lock .. ".break")
+            seen = nil
         end
-        -- Only an existing lock is worth waiting for.
-        local why = result and (result.stderr or ""):gsub("%s+$", "") or "mkdir didn't run"
-        if not why:find("exists", 1, true) then
-            error("can't save rex-beside's state: " .. why, 0)
+        if now - start > State.lock_wait then
+            error(
+                ("rex-beside's state file is locked: %s (remove it if no beside call runs)"):format(
+                    lock
+                ),
+                0
+            )
         end
-        if i == 100 then
-            -- Stale: remove it and try once more.
-            os.remove(lock)
-        else
-            rex.exec({ "/bin/sleep", "0.05" })
-        end
+        if seen then rex.exec({ "/bin/sleep", "0.05" }) end
     end
-    if not got then error("rex-beside's state file is locked: " .. lock, 0) end
+    local file = io.open(lock .. "/owner", "w")
+    if file then
+        file:write(token)
+        file:close()
+    end
     local ok, err = pcall(fn, path)
-    os.remove(lock)
+    if lock_owner(lock) == token then remove_lock(lock) end
     if not ok then error(err, 0) end
+end
+
+-- Moves an unreadable state file aside (to panes.json.bad.TIME), with a
+-- warning, so the next save starts afresh without losing what it held.
+-- Raises when it can't.
+local function set_aside(path, why)
+    local bad = ("%s.bad.%d"):format(path, os.time())
+    local moved, err = os.rename(path, bad)
+    if not moved then
+        error(
+            ("can't save rex-beside's state: %s is unreadable (%s) and can't be moved aside: %s"):format(
+                path,
+                why,
+                tostring(err)
+            ),
+            0
+        )
+    end
+    rex.log(
+        "warn",
+        ("beside: the state file %s was unreadable (%s); moved it to %s and started afresh"):format(
+            path,
+            why,
+            bad
+        )
+    )
 end
 
 -- Writes entries to a temporary file and renames it over the state file,
@@ -129,10 +217,12 @@ local function write_entries(path, entries)
     local file, why = io.open(tmp, "w")
     if not file then error("can't save rex-beside's state: " .. tostring(why), 0) end
     -- An empty Lua table encodes as an object; write an empty array.
-    local written = file:write(#entries > 0 and rex.json.encode(entries) or "[]")
-    file:close()
-    local renamed, err
-    if written then
+    local written, err = file:write(#entries > 0 and rex.json.encode(entries) or "[]")
+    -- close flushes, so a full disk may only show here.
+    local closed, close_err = file:close()
+    if written and not closed then err = close_err or "close failed" end
+    local renamed
+    if written and closed then
         renamed, err = os.rename(tmp, path)
     end
     if not renamed then
@@ -143,12 +233,17 @@ end
 
 -- Saves this session's changes to the state file: st.removed (block ID ->
 -- true) and changed (entries added or changed; default none), merged into
--- what the file holds now. Raises when it can't.
-function State.save_state(ctx, st, changed)
-    with_lock(function(path)
-        local live = {}
+-- what the file holds now. A file that can't be read or decoded is moved
+-- aside with a warning, never written over. settle, when given, runs under
+-- the lock with the merged entries and this session's live panes (block ID
+-- -> block) and returns a set of block IDs to leave out (panes it closed);
+-- it may raise to save nothing. Raises when it can't save.
+function State.save_state(ctx, st, changed, settle)
+    State.with_lock(function(path)
+        local live, blocks = {}, {}
         for _, block in ipairs(list_blocks(ctx.session_id)) do
             live[block.block_id] = true
+            blocks[block.block_id] = block
         end
         local sessions
         local listed = rex.call("session.list", {})
@@ -158,17 +253,30 @@ function State.save_state(ctx, st, changed)
                 sessions[s.session_id] = true
             end
         end
-        write_entries(
-            path,
-            State.merge_state(State.read_state(), {
-                session_id = ctx.session_id,
-                live = live,
-                removed = st.removed,
-                changed = changed,
-                sessions = sessions,
-                now = os.time(),
-            })
-        )
+        local fresh, why = load_state(path)
+        if not fresh then
+            set_aside(path, why)
+            fresh = {}
+        end
+        local entries = State.merge_state(fresh, {
+            session_id = ctx.session_id,
+            live = live,
+            removed = st.removed,
+            changed = changed,
+            sessions = sessions,
+            now = os.time(),
+        })
+        if settle then
+            local drop = settle(entries, blocks) or {}
+            local kept = {}
+            for _, e in ipairs(entries) do
+                if not (e.session_id == ctx.session_id and drop[e.block_id]) then
+                    kept[#kept + 1] = e
+                end
+            end
+            entries = kept
+        end
+        write_entries(path, entries)
     end)
 end
 
@@ -201,15 +309,35 @@ function State.tab_state(ctx)
     return { entries = entries, tab = tab, blocks = live, window = window, removed = {} }
 end
 
--- Closes blocks and drops them from st (and from the file once saved; a
--- review's record stays). Returns how many closed.
+-- Closes blocks and drops the ones that are gone from st (and from the
+-- file once saved; a review's record stays). A pane Rex couldn't close and
+-- still lists stays recorded, so rex-beside still knows it. Returns how
+-- many closed and a list of the ones still open.
 function State.close_blocks(ctx, st, ids)
-    local closed, gone = 0, {}
+    local closed, gone, failed = 0, {}, {}
     for _, id in ipairs(ids) do
         if rex.call("block.close", { session_id = ctx.session_id, block_id = id }) then
             closed = closed + 1
+            gone[id] = true
+        else
+            failed[#failed + 1] = id
         end
-        gone[id] = true
+    end
+    local still_open = {}
+    if #failed > 0 then
+        local listed = {}
+        for _, block in ipairs(list_blocks(ctx.session_id)) do
+            listed[block.block_id] = true
+        end
+        for _, id in ipairs(failed) do
+            if listed[id] then
+                still_open[#still_open + 1] = id
+            else
+                gone[id] = true
+            end
+        end
+    end
+    for id in pairs(gone) do
         st.tab[id] = nil
     end
     local kept = {}
@@ -221,7 +349,7 @@ function State.close_blocks(ctx, st, ids)
         end
     end
     st.entries = kept
-    return closed
+    return closed, still_open
 end
 
 return State

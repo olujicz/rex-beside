@@ -126,6 +126,25 @@ local function new_socket()
     return dir .. "/" .. name
 end
 
+-- The sockets in dir (its file names, names) that rex-beside made, that
+-- no entry uses and that don't answer (alive(path) is false): ones Neovim
+-- left behind when its pane closed. Another tab's editor that isn't
+-- recorded yet answers once its socket is there.
+function Editor.stale_sockets(dir, names, entries, alive)
+    local used = {}
+    for _, entry in ipairs(entries) do
+        if entry.socket then used[entry.socket] = true end
+    end
+    local stale = {}
+    for _, name in ipairs(names) do
+        local path = dir .. "/" .. name
+        if name:match("^nvim%-%d+%-%d+%.sock$") and not used[path] and not alive(path) then
+            stale[#stale + 1] = path
+        end
+    end
+    return stale
+end
+
 local function short_name(path) return path:match("[^/]+$") or path end
 
 -- Opens files in the tab's shared Neovim, starting it beside the caller
@@ -151,17 +170,43 @@ local function edit_nvim(ctx, editor, targets, focus, place, cwd)
         end
     end
     -- Sockets of editors that are gone (Neovim leaves them behind when its
-    -- pane is closed): any in the folder that no recorded pane uses.
+    -- pane is closed), checked against the state file as it is now, not
+    -- st, and once more after asking them, as another tab may have started
+    -- an editor since.
     local socket = new_socket()
     local dir = socket:match("^(.*)/[^/]+$")
-    local used = {}
-    for _, entry in ipairs(st.entries) do
-        if entry.socket then used[entry.socket] = true end
-    end
     local ok, listing = exec_ok({ "/bin/ls", dir })
+    local names = {}
     for name in (ok and listing.stdout or ""):gmatch("[^\n]+") do
-        local path = dir .. "/" .. name
-        if name:match("^nvim%-%d+%-%d+%.sock$") and not used[path] then os.remove(path) end
+        names[#names + 1] = name
+    end
+    for pass = 1, 2 do
+        local recorded, unreadable = State.read_state()
+        if unreadable then
+            names = {}
+            break
+        end
+        -- This session's entries count while their pane is open.
+        local live, entries = {}, {}
+        for _, block in ipairs(core.list_blocks(ctx.session_id)) do
+            live[block.block_id] = true
+        end
+        for _, e in ipairs(recorded) do
+            if e.session_id ~= ctx.session_id or live[e.block_id] then entries[#entries + 1] = e end
+        end
+        local stale = Editor.stale_sockets(
+            dir,
+            names,
+            entries,
+            function(path) return pass == 1 and answers(nvim, path) end
+        )
+        names = {}
+        for _, path in ipairs(stale) do
+            names[#names + 1] = path:match("[^/]+$")
+        end
+    end
+    for _, name in ipairs(names) do
+        os.remove(dir .. "/" .. name)
     end
     os.remove(socket)
     local block_id, note = Panes.open_beside(ctx, {

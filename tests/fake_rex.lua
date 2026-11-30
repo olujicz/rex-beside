@@ -576,6 +576,8 @@ function api.session_new_split(self, p) return self:new_split(p) end
 function api.block_close(self, p)
     local b, err = block_of(self, p)
     if not b then return nil, err end
+    -- Set refuse_close on a block to make closing it fail.
+    if b.refuse_close then return nil, "refused to close " .. b.id end
     local s, w = b.session, b.window
     local leaf, parent = find_leaf(w.root, b.id)
     if not parent then

@@ -290,8 +290,9 @@ after 41s") or idle to Rex's tab and session indicators through the
 Labels are only unique within a tab, so use the block ID with
 `rex capture`.
 
-A bare `close` leaves the editor, the shared shell and running commands
-(`--force` closes running ones too). Closing the editor refuses while
+A bare `close` leaves the editor, the shared shell, agent conversations
+(`beside handoff`, `beside resume`) and running commands (`--force` closes
+running ones too). Closing the editor refuses while
 Neovim has unsaved changes, and always for other editors: quit them in
 their pane.
 

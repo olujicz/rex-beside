@@ -113,12 +113,22 @@ reading the file, so no call writes back a snapshot it read earlier. An
 action reads the file to work out the caller's tab (`State.tab_state`), and
 saves its changes with `State.save_state`, which:
 
-- takes a lock: the folder `panes.json.lock`, made with `mkdir` (atomic).
-  A call waits up to about 5 seconds for it, then takes the lock as left
-  behind by a call that died;
+- takes a lock: the folder `panes.json.lock`, made with `mkdir` (atomic),
+  holding an `owner` file with a token of the call that holds it. A waiter
+  that sees the same token for 5 seconds takes the lock as left behind by
+  a call that died and breaks it, holding a second lock
+  (`panes.json.lock.break`) and checking the token again first, so two
+  waiters never both break it. A call removes the lock only while it holds
+  its own token, and gives up after waiting 15 seconds in all;
 - reads the file again, lists the session's panes again, and merges in the
   action's changes (`State.merge_state`): entries it added or changed, and
-  ones it removed (`st.removed`);
+  ones it removed (`st.removed`). A file that can't be read or decoded is
+  never written over: it is moved to `panes.json.bad.TIME`, with a warning
+  in Rex's log, and the save starts afresh;
+- when it records a new pane, closes another pane of the session with the
+  same label in that tab, recorded by a call that ran at the same time
+  (`Panes.settle_label`), with the checks a replace makes (it refuses, and
+  closes the new pane, while that pane's command runs, unless `force`);
 - writes a temporary file and renames it over the old one, so a reader
   never sees half a file. When that fails, the action raises; a pane it
   just opened is closed again, since rex-beside would never touch it.
@@ -134,6 +144,9 @@ What the merge keeps:
   more than a week old.
 
 rex-beside never replaces or closes a pane missing from the state file.
+A pane Rex fails to close stays recorded while Rex still lists it; when
+that pane was being replaced, the new one is closed again and the call
+fails, so a label never names two panes.
 Asking for a pane with its label is an error.
 
 ## Reviews
@@ -197,7 +210,9 @@ happening by accident, `open_beside` refuses to replace a pane whose
 command still runs (`run.sh` reports `working`) unless `force`, and a bare
 `beside_close` leaves such panes open unless `force`. Closing by label
 always closes. Viewers, editors and reviews aren't commands and aren't
-guarded this way.
+guarded this way. Agent conversations (`agent = true`, from `beside
+handoff` and `beside resume`) are never closed by a bare `beside_close`,
+even with `force`.
 
 - **`-w`** runs `rex wait` on the pane, which returns the command's exit
   status (`run.sh` exits with it), then captures the pane's text until two
@@ -239,6 +254,9 @@ so the command at least finds programs where the caller does.
 - **Neovim** starts with `--listen` on a socket in the state folder. Later
   files are sent to it with `--remote-expr` and `:drop`, so it is never
   replaced and its unsaved changes stay.
+  Starting one removes sockets Neovim left behind: ones that no entry in
+  the state file (read again just then, and once more after asking them)
+  uses and that don't answer, so another tab's new editor keeps its socket.
 - **Any other editor** can't be reached once it runs, so `beside edit` refuses
   while its pane is open.
 
