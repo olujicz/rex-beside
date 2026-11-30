@@ -368,16 +368,20 @@ switching branches or committing would get in its way. It only reads.
 
 ```sh
 beside handoff codex                 # your conversation, continued in Codex beside you
-beside resume 01a22a2b               # an earlier conversation, by its Atuin id
+beside resume 01a22dde2405           # an earlier conversation, by its Atuin id
 beside resume --search "dns cutover" # or the best match for some words
 ```
 
 With [Atuin](https://atuin.sh) 18.25 or later capturing agent threads
 (`atuin setup --threads`), `beside handoff AGENT` opens AGENT (`claude`,
 `codex`, `pi` or `opencode`) beside you with the conversation your pane's
-agent is having, so another agent can take over where it stopped.
+agent is having, so another agent can take over where it stopped. Claude
+Code says which conversation is its own; for the other agents, when two of
+the same kind have been busy in the same folder, `handoff` can't tell them
+apart and asks for the conversation's id with `--thread ID`.
 `beside resume` reopens an earlier conversation, in its own agent or, with
-`--in AGENT`, in another. Each opens in the right column with focus there
+`--in AGENT`, in another. An id may be shortened to a prefix only one
+conversation has. Each opens in the right column with focus there
 and prints the pane's block ID, the agent and the conversation's title.
 Running the same one again goes to its open pane; a pane holding a
 conversation is never replaced.

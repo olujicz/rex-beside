@@ -5,6 +5,27 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside suggest` no longer types after a half-typed redirect such as
+  `echo hi >> `, `2> ` or `&> `, which it took for an empty prompt. It
+  also remembers the cowork shell's prompt, so text typed after it that
+  happens to end in `$ ` or `% ` isn't taken for an empty line either.
+- `beside next` keeps its place once the cowork shell's scrollback is full
+  and Rex drops its oldest lines; before, it could miss, cut or repeat
+  output.
+- `beside resume --search` finds conversations whose subagents match the
+  words too; it often found nothing before.
+- `beside resume ID` and `--thread ID` take an exact id first and refuse a
+  prefix several conversations share ("ambiguous id") or an empty one,
+  instead of opening the newest match.
+- `beside handoff` finds a Claude Code pane's own conversation by its
+  session, and refuses (listing the candidates for `--thread`) when other
+  agents of the same kind are busy in the same folder, instead of taking
+  the newest conversation there, which could be another agent's.
+- Conversation titles are cut between characters, not inside one.
+- The palette's file pickers list files outside Git when the folder is in
+  a hidden one (`~/.config/nvim`), and keep paths whole from `/` or a
+  folder given with a trailing slash.
+- `beside agents` shows `SAME CHECKOUT` for a repository with no commits.
 - `beside suggest` types into a shell whose prompt ends in a Nerd Font icon
   (as tide, starship and oh-my-posh themes do). It refused before, saying
   the line wasn't empty.

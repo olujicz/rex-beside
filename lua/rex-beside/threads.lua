@@ -55,25 +55,34 @@ function Threads.parse_threads(ndjson, keep, limit)
     return found
 end
 
--- The newest of threads (newest first) that harness ran in cwd; any
--- harness's when harness is nil.
-function Threads.pane_thread(threads, cwd, harness)
-    for _, t in ipairs(threads) do
-        if t.cwd == cwd and (not harness or t.harness == harness) then return t end
-    end
-end
-
--- The thread whose id, id prefix or harness session id is id.
+-- The thread whose id or harness session id is id, else the one whose id
+-- starts with id. Returns nil and why when there is none, when id is
+-- empty, or when several ids start with it.
 function Threads.find_thread(threads, id)
+    if type(id) ~= "string" or id == "" then return nil, "give a thread id" end
     for _, t in ipairs(threads) do
-        if t.atuin_id == id or t.session_id == id or t.atuin_id:sub(1, #id) == id then return t end
+        if t.atuin_id == id or t.session_id == id then return t end
     end
+    local found
+    for _, t in ipairs(threads) do
+        if t.atuin_id:sub(1, #id) == id then
+            if found then return nil, "ambiguous id " .. id .. ", give more of it" end
+            found = t
+        end
+    end
+    if not found then return nil, "atuin has no thread " .. id end
+    return found
 end
 
--- One line of text for a thread: its title, else its first message.
+-- One line of text for a thread: its title, else its first message, at
+-- most 70 characters (not bytes, so a character is never cut in two).
 function Threads.thread_title(t)
     local text = (t.title or t.preview or t.last_reply or "(no messages)"):gsub("%s+", " ")
-    if #text > 70 then text = text:sub(1, 69) .. "…" end
+    local chars = {}
+    for ch in text:gmatch("[%z\1-\127\192-\253][\128-\191]*") do
+        chars[#chars + 1] = ch
+        if #chars > 70 then return table.concat(chars, "", 1, 69) .. "…" end
+    end
     return text
 end
 
@@ -130,35 +139,180 @@ function Threads.list_threads(atuin, keep, limit)
     )
 end
 
--- The threads matching words, best first.
+-- The threads matching words, best first. Subagents' threads match too
+-- and are left out, so atuin is asked for more than limit.
 function Threads.search_threads(atuin, words, limit)
+    local asked = math.max(50, limit * 10)
     return Threads.parse_threads(
         run_atuin(
             atuin,
-            { "threads", "search", "--style", "ndjson", "--limit", tostring(limit), "--", words }
+            { "threads", "search", "--style", "ndjson", "--limit", tostring(asked), "--", words }
         ),
         nil,
         limit
     )
 end
 
--- The thread to continue: id's, else the newest the caller's agent ran in
--- the caller's folder. Returns the thread and the caller's harness.
+-- Days from 1970-01-01 to a date of the proleptic Gregorian calendar.
+local function days_from_civil(y, m, d)
+    if m <= 2 then y = y - 1 end
+    local era = math.floor(y / 400)
+    local yoe = y - era * 400
+    local doy = math.floor((153 * ((m + 9) % 12) + 2) / 5) + d - 1
+    return era * 146097 + yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy - 719468
+end
+
+-- Seconds since the epoch of an ISO 8601 time such as atuin's
+-- "2026-11-30T19:48:00.313+00:00" (UTC without an offset), or nil.
+function Threads.iso_time(s)
+    local y, mo, d, h, mi, se, rest = (s or ""):match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)(.*)$")
+    if not y then return nil end
+    local t = days_from_civil(tonumber(y), tonumber(mo), tonumber(d)) * 86400
+        + tonumber(h) * 3600
+        + tonumber(mi) * 60
+        + tonumber(se)
+    local sign, oh, om = rest:match("([+-])(%d%d):?(%d%d)$")
+    if sign then
+        local offset = (tonumber(oh) * 60 + tonumber(om)) * 60
+        t = sign == "+" and t - offset or t + offset
+    end
+    return t
+end
+
+local months = {
+    Jan = 1,
+    Feb = 2,
+    Mar = 3,
+    Apr = 4,
+    May = 5,
+    Jun = 6,
+    Jul = 7,
+    Aug = 8,
+    Sep = 9,
+    Oct = 10,
+    Nov = 11,
+    Dec = 12,
+}
+
+-- Seconds since the epoch of a process start as ps -o lstart prints it in
+-- UTC ("Mon Nov 30 19:11:01 2026"), or nil.
+function Threads.lstart_time(s)
+    local mon, d, h, mi, se, y = (s or ""):match(
+        "^%s*%a+%s+(%a+)%s+(%d+)%s+(%d+):(%d+):(%d+)%s+(%d+)"
+    )
+    if not (mon and months[mon]) then return nil end
+    return days_from_civil(tonumber(y), months[mon], tonumber(d)) * 86400
+        + tonumber(h) * 3600
+        + tonumber(mi) * 60
+        + tonumber(se)
+end
+
+-- How long a conversation counts as active without news, when the pane's
+-- agent's start time isn't known.
+Threads.active_window = 15 * 60
+
+-- The conversation a pane's agent has, from threads (newest first): the
+-- one harness runs in cwd (any harness's when nil). pane tells them
+-- apart: session_id (the conversation the agent says it has; only Claude
+-- Code tells), started (when its process started) and now (seconds since
+-- the epoch). Without session_id, the conversations updated since the
+-- agent started (or lately) are the candidates; more than one means other
+-- agents of the same kind work in the same folder, so it gives up rather
+-- than guess. Returns the thread, or nil and why.
+function Threads.pane_conversation(threads, cwd, harness, pane)
+    pane = pane or {}
+    if pane.session_id then
+        for _, t in ipairs(threads) do
+            if t.session_id == pane.session_id then return t end
+        end
+        return nil,
+            "atuin has no thread for this pane's conversation (" .. pane.session_id .. ") yet"
+    end
+    local candidates, active = {}, {}
+    local since = pane.started or ((pane.now or os.time()) - Threads.active_window)
+    for _, t in ipairs(threads) do
+        if t.cwd == cwd and (not harness or t.harness == harness) then
+            candidates[#candidates + 1] = t
+            local updated = Threads.iso_time(t.updated_at)
+            if updated and updated >= since then active[#active + 1] = t end
+        end
+    end
+    if #active > 1 then
+        local ids = {}
+        for i = 1, math.min(#active, 5) do
+            ids[i] = active[i].atuin_id
+        end
+        return nil,
+            ("%d conversations of this pane's agent in %s are active, so which one is this pane's isn't known; pass its id with --thread (one of %s)"):format(
+                #active,
+                core.home_short(cwd),
+                table.concat(ids, ", ")
+            )
+    end
+    return active[1] or candidates[1]
+end
+
+-- What tells the conversation of a pane's agent apart (see
+-- pane_conversation), from process, the pane's process info: when the
+-- foreground process started, from ps, and for Claude Code the session it
+-- records in ~/.claude/sessions/PID.json, when that file is about this
+-- very process (same start time, so not a reused process ID).
+function Threads.pane_info(process, harness)
+    local fg = process and process.foreground
+    local info = { now = os.time() }
+    if not (fg and fg.pid) then return info end
+    local ps = { "/usr/bin/env", "TZ=UTC", "LC_ALL=C", "/bin/ps", "-o", "lstart=", "-p" }
+    ps[#ps + 1] = tostring(fg.pid)
+    local ok, result = exec_ok(ps, { timeout = 5 })
+    local lstart = ok and Threads.squeeze(result.stdout) or nil
+    info.started = Threads.lstart_time(lstart)
+    local home = process.home or os.getenv("HOME")
+    if harness ~= "claude-code" or not (home and info.started) then return info end
+    local file = io.open(("%s/.claude/sessions/%d.json"):format(home, fg.pid), "r")
+    if not file then return info end
+    local text = file:read("*a")
+    file:close()
+    local decoded, rec = pcall(rex.json.decode, text)
+    if not (decoded and type(rec) == "table" and rec.pid == fg.pid) then return info end
+    if
+        type(rec.sessionId) == "string"
+        and type(rec.procStart) == "string"
+        and Threads.squeeze(rec.procStart) == lstart
+    then
+        info.session_id = rec.sessionId
+    end
+    return info
+end
+
+-- s on one line, its runs of blanks made one space, without blanks at
+-- either end.
+function Threads.squeeze(s) return (s:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")) end
+
+-- The thread to continue: id's, else the conversation the caller's agent
+-- has in the caller's folder (see pane_conversation). Returns the thread
+-- and the caller's harness.
 local function caller_thread(ctx, atuin, id)
     local process = core.terminal_call("process", ctx.session_id, ctx.block_id)
     local cwd = process and process.foreground and process.foreground.cwd or core.caller_cwd(ctx)
     local harness = Threads.harness_for(Agents.pane_agent(process))
     if id then
-        local t = Threads.find_thread(Threads.list_threads(atuin), id)
-        if not t then error("atuin has no thread " .. id, 0) end
+        local t, why = Threads.find_thread(Threads.list_threads(atuin), id)
+        if not t then error(why, 0) end
         return t, harness
     end
+    local pane = Threads.pane_info(process, harness)
     local needle = '"cwd":' .. rex.json.encode(cwd)
-    local t = Threads.pane_thread(
+    if pane.session_id then
+        -- A resumed conversation may have started in another folder.
+        needle = '"session_id":' .. rex.json.encode(pane.session_id)
+    end
+    local t, why = Threads.pane_conversation(
         Threads.list_threads(atuin, function(line) return line:find(needle, 1, true) ~= nil end),
         cwd,
-        harness
+        harness,
+        pane
     )
+    if why then error(why, 0) end
     if not t then
         error(
             "atuin has no thread for this pane's agent in "
@@ -237,8 +391,11 @@ function Threads.resume_thread(ctx, opts)
     local to = opts.to and Threads.harness_for(opts.to)
     if opts.to and not to then error("to must be claude, codex, pi or opencode", 0) end
     opts.atuin = atuin_path(opts.search_path)
-    local t = opts.thread and Threads.find_thread(Threads.list_threads(opts.atuin), opts.thread)
-    if opts.thread and not t then error("atuin has no thread " .. opts.thread, 0) end
+    local t, why
+    if opts.thread then
+        t, why = Threads.find_thread(Threads.list_threads(opts.atuin), opts.thread)
+        if not t then error(why, 0) end
+    end
     if not t and opts.query then
         t = Threads.search_threads(opts.atuin, opts.query, 1)[1]
         if not t then error("no thread matches " .. opts.query, 0) end

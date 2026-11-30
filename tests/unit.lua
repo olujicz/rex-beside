@@ -338,6 +338,20 @@ eq({
     I.line_is_empty("> "),
     I.line_is_empty("read> "),
 }, { false, false, false, false, false }, "typed text, redirects, continuation and read prompts")
+eq({
+    I.line_is_empty("$ echo hi >> "),
+    I.line_is_empty("$ make 2> "),
+    I.line_is_empty("$ make &> "),
+    I.line_is_empty("$ make 1>> "),
+}, { false, false, false, false }, "redirects after >, a digit or &")
+eq({
+    I.line_is_empty("~ $ ", "~ $ "),
+    I.line_is_empty("~ $ echo $ ", "~ $ "),
+    I.line_is_empty("~ $ printf % ", "~ $ "),
+    I.line_is_empty("~/p $ ", "~ $ "),
+    I.line_is_empty("~/p $ ls", "~ $ "),
+    I.line_is_empty("host1> ", "host1> "),
+}, { true, false, false, true, false, true }, "with the prompt seen before")
 eq(I.cursor_ready("$ ", ""), true, "empty line, nothing under the cursor")
 eq(I.cursor_ready("$ ", " "), true, "a blank under the cursor")
 eq(I.cursor_ready("$ ", "k"), false, "the user's text after the cursor")
@@ -365,6 +379,18 @@ eq(
     "idle before the prompt is drawn"
 )
 eq({ I.unseen("$ ", 0, 0, false) }, { {}, 0, false, true }, "nothing new")
+-- Finding where the last report ended after the scrollback dropped lines.
+eq(I.seen_anchor("a\nb\n$ ", 0, 4), "a\nb\n", "anchor")
+eq(I.seen_anchor("xa\nb\n$ ", 10, 15), "xa\nb\n", "anchor in a tail")
+eq(I.seen_anchor("a\n", 0, 0), "", "nothing seen")
+eq(I.find_seen("a\nb\n$ ls\nc\n$ ", 0, 4, "a\nb\n"), 4, "anchor in place")
+eq(I.find_seen("b\n$ ls\nc\n$ ", 0, 4, "a\nb\n"), nil, "anchor dropped")
+-- "zz\n" dropped, then "$ pwd\n/\n" came.
+eq(I.find_seen("$ ls\nb\n$ pwd\n/\n$ ", 0, 10, "$ ls\nb\n"), 7, "moved back")
+eq(I.find_seen("b\nb\nb\nb\n", 0, 6, "b\n"), 6, "repeated lines, in place")
+eq(I.find_seen("b\nb\nb\n", 0, 9, "b\nb\n"), 6, "repeated lines, moved")
+eq(I.find_seen("$ ", 0, 50, "gone\n"), nil, "cleared")
+eq(I.find_seen("a\n", 0, 2, nil), 2, "no anchor: an older entry")
 eq(I.cancelled({ "$ kubectl delete pod api-1^C", "$" }), true, "a line ending in ^C")
 eq(I.cancelled({ "$ ls", "a.txt" }), false, "no ^C")
 eq({ I.cap_lines({ 1, 2, 3, 4, 5 }, 3) }, { { 3, 4, 5 }, 2 }, "cap to the last lines")
@@ -994,15 +1020,80 @@ do
         { "x1" },
         "search lines"
     )
-    eq(I.pane_thread(all, "/r", "claude-code").atuin_id, "c1", "pane thread by harness")
-    eq(I.pane_thread(all, "/r", nil).atuin_id, "c2", "pane thread of any harness")
-    eq(I.pane_thread(all, "/none", nil), nil, "no pane thread")
+    local now = I.iso_time("2026-11-30T12:00:00Z")
+    eq(I.pane_conversation(all, "/r", "claude-code", { now = now }).atuin_id, "c1", "by harness")
+    eq(I.pane_conversation(all, "/r", nil, { now = now }).atuin_id, "c2", "of any harness")
+    eq(I.pane_conversation(all, "/none", nil, { now = now }), nil, "no pane thread")
     eq({
         I.find_thread(all, "c1").atuin_id,
         I.find_thread(all, "uuid-1").atuin_id,
         I.find_thread(all, "o").atuin_id,
     }, { "c1", "c1", "o1" }, "find by id, session id and prefix")
-    eq(I.find_thread(all, "zz"), nil, "find nothing")
+    -- The id found, else why not.
+    local function find(threads, id)
+        local t, why = I.find_thread(threads, id)
+        return t and t.atuin_id or "nil: " .. why
+    end
+    eq(find(all, "zz"), "nil: atuin has no thread zz", "find nothing")
+    eq(find(all, "c"), "nil: ambiguous id c, give more of it", "ambiguous prefix")
+    eq(find(all, ""), "nil: give a thread id", "empty id")
+    eq(find(all, nil), "nil: give a thread id", "no id")
+    -- An exact id wins over the longer ids it starts.
+    eq(find({ { atuin_id = "ab1" }, { atuin_id = "ab" } }, "ab"), "ab", "exact id first")
+end
+-- Which conversation a pane's agent has, with two of the same kind in /r.
+do
+    local threads = {
+        {
+            atuin_id = "new",
+            session_id = "s-new",
+            harness = "codex",
+            cwd = "/r",
+            updated_at = "2026-11-30T11:59:00.000+00:00",
+        },
+        {
+            atuin_id = "mine",
+            session_id = "s-mine",
+            harness = "codex",
+            cwd = "/r",
+            updated_at = "2026-11-30T12:58:00+01:00",
+        },
+        {
+            atuin_id = "old",
+            session_id = "s-old",
+            harness = "codex",
+            cwd = "/r",
+            updated_at = "2026-11-29T09:00:00Z",
+        },
+    }
+    local now = I.iso_time("2026-11-30T12:00:00Z")
+    eq(I.iso_time("1970-01-02T00:00:01Z"), 86401, "iso time")
+    eq(I.iso_time("2026-11-30T12:58:00+01:00"), now - 120, "iso time with an offset")
+    eq(I.lstart_time("Mon Nov 30 12:00:00 2026"), now, "ps start time")
+    eq(I.lstart_time("Tue Dec  1 00:00:00 2026"), now + 12 * 3600, "padded day")
+    eq(I.lstart_time("junk"), nil, "not a start time")
+    eq(
+        I.pane_conversation(threads, "/r", "codex", { session_id = "s-mine" }).atuin_id,
+        "mine",
+        "the session the agent names"
+    )
+    local t, why = I.pane_conversation(threads, "/r", "codex", { session_id = "s-gone" })
+    assert(t == nil and why:find("no thread for this pane's conversation"), "named but missing")
+    t, why = I.pane_conversation(threads, "/r", "codex", { now = now })
+    assert(
+        t == nil and why:find("2 conversations") and why:find("--thread"),
+        "ambiguous: " .. tostring(why)
+    )
+    eq(
+        I.pane_conversation(threads, "/r", "codex", { started = now - 90, now = now }).atuin_id,
+        "new",
+        "only one updated since the agent started"
+    )
+    eq(
+        I.pane_conversation(threads, "/r", "codex", { now = now + 86400 }).atuin_id,
+        "new",
+        "none active: the newest"
+    )
 end
 eq(
     I.resume_argv("/bin/atuin", "c1", "codex", "/p"),
@@ -1016,6 +1107,12 @@ eq(
     string.rep("x", 69) .. "…",
     "long title cut"
 )
+eq(
+    I.thread_title({ preview = string.rep("é", 80) }),
+    string.rep("é", 69) .. "…",
+    "long title cut between characters"
+)
+eq(I.thread_title({ title = string.rep("é", 70) }), string.rep("é", 70), "70 characters fit")
 eq(I.thread_title({}), "(no messages)", "no title")
 
 return "ok"

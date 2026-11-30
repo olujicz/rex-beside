@@ -131,15 +131,22 @@ local function ends_in_icon(s)
 end
 
 -- Whether the user's line is empty, from the text before the cursor on the
--- cursor's line. Not when ">" follows a space or starts the line (a
--- redirect being typed, a continuation or heredoc prompt), nor at fish's
--- read prompt.
-function Cowork.line_is_empty(before_cursor)
+-- cursor's line. prompt, when known, is the text before the cursor seen
+-- at an empty prompt earlier: the same text is empty, more text after it
+-- is something typed (such as "echo $ "). Else it goes by how the text
+-- ends. Not when ">" follows a space, starts the line, or follows ">", a
+-- digit or "&" (a redirect being typed: >>, 2>, &>; a continuation or
+-- heredoc prompt), nor at fish's read prompt.
+function Cowork.line_is_empty(before_cursor, prompt)
+    if prompt and prompt ~= "" then
+        if before_cursor == prompt then return true end
+        if before_cursor:sub(1, #prompt) == prompt then return false end
+    end
     local trimmed = before_cursor:gsub(" +$", "")
     if trimmed == before_cursor then return false end
     if trimmed:sub(-1) == ">" then
         local prev = trimmed:sub(-2, -2)
-        if prev == "" or prev == " " or trimmed:sub(-5) == "read>" then return false end
+        if prev == "" or prev:find("[ >&%d]") or trimmed:sub(-5) == "read>" then return false end
     end
     for _, e in ipairs(prompt_ends) do
         if trimmed:sub(-#e) == e then return true end
@@ -147,10 +154,11 @@ function Cowork.line_is_empty(before_cursor)
     return ends_in_icon(trimmed)
 end
 
--- Whether a suggestion can be typed: the line is empty and nothing the
--- user typed sits under the cursor (they may have moved back to its start).
-function Cowork.cursor_ready(before, at)
-    return Cowork.line_is_empty(before) and (at == "" or at == " ")
+-- Whether a suggestion can be typed: the line is empty (prompt as for
+-- line_is_empty) and nothing the user typed sits under the cursor (they
+-- may have moved back to its start).
+function Cowork.cursor_ready(before, at, prompt)
+    return Cowork.line_is_empty(before, prompt) and (at == "" or at == " ")
 end
 
 -- What --suggest sends: text, as a bracketed paste when the shell turned
@@ -199,6 +207,39 @@ function Cowork.unseen(text, base, seen, running)
     if not running and not drawn then return {}, seen, skipped, false end
     local last = ends[#ends]
     return lines, last and base + last or seen, skipped, drawn
+end
+
+-- How much of the text before seen is kept to find seen again.
+Cowork.anchor_bytes = 256
+
+-- The text just before offset seen of text (which starts at offset base):
+-- up to anchor_bytes of it, what --next reported last.
+function Cowork.seen_anchor(text, base, seen)
+    local stop = seen - base
+    if stop <= 0 or stop > #text then return "" end
+    return text:sub(math.max(1, stop - Cowork.anchor_bytes + 1), stop)
+end
+
+-- Where seen is in text (which starts at offset base) now. Rex drops the
+-- oldest lines once a terminal's scrollback is full, so what was at seen
+-- moves toward the start by what was dropped, while new output comes
+-- after it. anchor is the text that ended at seen: seen stays when it
+-- still ends there, else it moves to the end of the last copy of anchor
+-- that ends at or before seen. Returns the offset, or nil when anchor isn't
+-- in text (the screen was cleared, or it fell out of the read).
+function Cowork.find_seen(text, base, seen, anchor)
+    if not anchor or anchor == "" then return seen end
+    local limit = math.min(seen - base, #text)
+    if limit >= #anchor and text:sub(limit - #anchor + 1, limit) == anchor then
+        return base + limit
+    end
+    local found, from = nil, 1
+    while true do
+        local s, e = text:find(anchor, from, true)
+        if not s or e > limit then break end
+        found, from = e, s + 1
+    end
+    return found and base + found or nil
 end
 
 -- Whether a line ends in ^C, which some shells print when the user
@@ -343,6 +384,16 @@ local function mode_on(modes, name, number)
     return false
 end
 
+-- Keeps before (the text before the cursor at an empty prompt) in the
+-- cowork shell's entry as its prompt, so line_is_empty can tell text
+-- typed after it from the prompt itself.
+local function remember_prompt(ctx, st, entry, before)
+    if entry.prompt == before then return end
+    entry.prompt = before
+    -- Only a help: a state file that can't be written doesn't stop anything.
+    pcall(State.save_state, ctx, st, { entry })
+end
+
 -- Types text at the cowork shell's prompt without Enter, when that is safe:
 -- the login shell is at its prompt, its line editor is reading keys (not
 -- read or another line-at-a-time reader), and the line is empty. Then it
@@ -355,7 +406,7 @@ function Cowork.cowork_suggest(ctx, text)
     if Cowork.has_control(text) then
         return refuse("suggestion has a newline or control character")
     end
-    local entry = Cowork.cowork_entry(ctx)
+    local entry, st = Cowork.cowork_entry(ctx)
     if not entry then return refuse("no cowork shell in this tab") end
     local s, b = ctx.session_id, entry.block_id
     local process = core.terminal_call("process", s, b)
@@ -367,9 +418,10 @@ function Cowork.cowork_suggest(ctx, text)
         return refuse("the shell is reading a line (read or similar); suggest in chat")
     end
     local before, at = Cowork.cursor_split(ctx, b)
-    if not (before and Cowork.cursor_ready(before, at)) then
+    if not (before and Cowork.cursor_ready(before, at, entry.prompt)) then
         return refuse("the line isn't empty; suggest in chat")
     end
+    remember_prompt(ctx, st, entry, before)
     local bracketed = mode_on(core.terminal_call("modes", s, b), "bracketed_paste", 2004)
     if not core.terminal_call("write", s, b, { data = Cowork.suggest_data(text, bracketed) }) then
         return refuse("couldn't type into the cowork shell")
@@ -449,11 +501,20 @@ function Cowork.cowork_next(ctx)
     if not text then return { ready = "no" } end
     if entry.seen == nil then
         local _, seen = Cowork.unseen(text, base, 0, not idle)
-        entry.seen = seen
+        entry.seen, entry.seen_anchor = seen, Cowork.seen_anchor(text, base, seen)
+        if idle and not entry.prompt then
+            -- The shell's prompt, while nobody has typed at it yet.
+            local before, at = Cowork.cursor_split(ctx, b)
+            if before and Cowork.cursor_ready(before, at) then entry.prompt = before end
+        end
         State.save_state(ctx, st, { entry })
         return { ready = "no" }
     end
-    local lines, seen, skipped, drawn = Cowork.unseen(text, base, entry.seen, not idle)
+    -- Where the last report ended, found by its text: offsets shift when
+    -- the scrollback drops lines. Not there: all of the text is new, or a
+    -- tail's earlier lines aren't shown.
+    local from = Cowork.find_seen(text, base, entry.seen, entry.seen_anchor) or 0
+    local lines, seen, skipped, drawn = Cowork.unseen(text, base, from, not idle)
     -- A command reported as still running that ends without more output
     -- still gets its "finished".
     local ended = idle and drawn and entry.ran
@@ -486,6 +547,7 @@ function Cowork.cowork_next(ctx)
         out = ("(%d earlier lines not shown)\n"):format(dropped) .. out
     end
     entry.seen, entry.pending, entry.pending_since = seen, nil, nil
+    entry.seen_anchor = Cowork.seen_anchor(text, base, seen)
     State.save_state(ctx, st, { entry })
     return { ready = "yes", header = header, output = out }
 end

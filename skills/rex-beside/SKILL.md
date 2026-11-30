@@ -239,8 +239,12 @@ beside resume --search "WORDS" # the same, best match for some words
 ```
 
 - `handoff` takes `claude`, `codex`, `pi` or `opencode`. It finds your own
-  conversation: the newest one your agent has in the folder you started
-  in. Pass `--thread ID` if you know it's another.
+  conversation: Claude Code's by its session, other agents' as the one
+  your agent has been busy with in the folder you started in. When
+  another agent of your kind works in the same folder it refuses and
+  lists the candidates: pass yours with `--thread ID`.
+- A shortened id must match one conversation only; otherwise it says
+  "ambiguous id" and you give more of it.
 - Before `handoff`, finish what you're writing so the other agent gets the
   whole conversation, then tell the user it's open beside them and stop:
   the other agent takes over from there.

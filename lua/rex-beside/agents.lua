@@ -57,21 +57,31 @@ end
 
 -- { top, common, branch } for the checkout holding dir, or nil, with git
 -- from search_path.
-local function git_info(dir, search_path)
+-- The branch comes from its own call, which fails in a repository with no
+-- commits yet: that checkout is still one.
+function Agents.git_info(dir, search_path)
+    local git = Viewer.git(search_path)
     local ok, result = exec_ok({
-        Viewer.git(search_path),
+        git,
         "-C",
         dir,
         "rev-parse",
         "--path-format=absolute",
         "--show-toplevel",
         "--git-common-dir",
-        "--abbrev-ref",
-        "HEAD",
     }, { timeout = 5 })
     if not ok then return nil end
-    local top, common, branch = result.stdout:match("^([^\n]*)\n([^\n]*)\n([^\n]*)")
+    local top, common = result.stdout:match("^([^\n]*)\n([^\n]*)")
     if not top then return nil end
+    local branch
+    local named, head = exec_ok({ git, "-C", dir, "symbolic-ref", "--short", "-q", "HEAD" }, {
+        timeout = 5,
+    })
+    if named then
+        branch = head.stdout:match("^([^\n]+)")
+    else
+        branch = "HEAD" -- detached, as rev-parse --abbrev-ref says
+    end
     return { top = top, common = common, branch = branch }
 end
 
@@ -85,7 +95,7 @@ end
 function Agents.agent_list(ctx, cwd, search_path)
     local cache = {}
     local function info(dir)
-        if cache[dir] == nil then cache[dir] = git_info(dir, search_path) or false end
+        if cache[dir] == nil then cache[dir] = Agents.git_info(dir, search_path) or false end
         return cache[dir] or nil
     end
     local mine = cwd and info(cwd)

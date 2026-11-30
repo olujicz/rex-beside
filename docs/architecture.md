@@ -104,6 +104,8 @@ The file is a JSON array with one entry per pane:
 | `review`                   | The review a `review` pane shows (see Reviews).                      |
 | `cowork`                   | True for the cowork shell (see Cowork shell).                        |
 | `seen`                     | Byte offset of the cowork shell's text already reported.             |
+| `seen_anchor`              | The text just before `seen`, to find it again when offsets shift.    |
+| `prompt`                   | The cowork shell's text before the cursor at an empty prompt.        |
 | `pending`, `pending_since` | While something runs: the offset that must stay put, and since when. |
 | `ran`, `fullscreen`        | A still-running report was made; a full-screen program was named.    |
 | `at`                       | When the entry's session last saved it (seconds).                    |
@@ -267,9 +269,13 @@ view of the pane:
   row, so the cursor's row counts from the end minus the screen's height
   (`terminal.size`). Escapes are stripped and cursor-forward becomes
   blanks; columns count wide characters as two and joiners as none. The
-  line is empty when the text before the cursor ends in a prompt
-  character and a space (not `>` after a space or alone, not `read>`) and
-  the cursor's cell holds nothing. What follows further right (a right
+  line is empty when the text before the cursor is the `prompt` the entry
+  remembers, else (not starting with it) when it ends in a prompt
+  character and a space (not `>` after a space, `>`, a digit or `&`, nor
+  alone, not `read>`), and the cursor's cell holds nothing. `prompt` is
+  noted at `beside next`'s first look while the shell is idle at an empty
+  line, and again whenever a suggestion is typed, so `echo $ ` typed after
+  a known prompt isn't taken for one. What follows further right (a right
   prompt) doesn't count. It writes with `terminal.write`, as a bracketed
   paste when mode 2004 is on, never a newline or control character, then
   reads the line again for a second and returns a warning (exit 4) when it
@@ -279,12 +285,16 @@ view of the pane:
   trimmed `text` format with `max_bytes`, and when the scrollback is longer
   than one read, its last 900 KB with `blob_read`. `seen` is a byte offset
   into that text: the end of the lines already reported. The first look
-  only sets it. The text's last line (no newline) is the cursor's: while
-  the shell is idle it is the prompt, and lines are reported only once it
-  is drawn; while something runs it is output, reported once nothing new
-  came for 3 seconds (`pending` holds the offset that has to stay put). A
-  shorter text than `seen` (after `clear`) is all new; a tail that doesn't
-  reach back to `seen` says earlier lines aren't shown. While
+  only sets it. Rex drops a terminal's oldest lines once its scrollback
+  (about 64 MiB) is full, which moves every offset back, so `seen_anchor`
+  keeps the 256 bytes before `seen`: each look finds `seen` again as the
+  end of the last copy of them at or before `seen`, and when they're gone
+  (after `clear`) takes all the text as new, or for a tail says earlier
+  lines aren't shown. The text's last line (no newline) is the cursor's:
+  while the shell is idle it is the prompt, and lines are reported only
+  once it is drawn; while something runs it is output, reported once
+  nothing new came for 3 seconds (`pending` holds the offset that has to
+  stay put). While
   `terminal.modes` says the alternate screen is up, it names the program
   once and reads nothing, so a pager's screen is never taken for output.
   At most 200 lines are printed. Exit status isn't visible from outside,
@@ -296,4 +306,26 @@ view of the pane:
 each terminal's foreground process. It matches the program name against
 known agents. It reads the command line with `ps` when an interpreter such
 as node or python runs the agent. `git rev-parse` in each agent's folder
-tells whether it shares the caller's checkout or only its repository.
+tells whether it shares the caller's checkout or only its repository;
+the branch comes from a separate `git symbolic-ref`, since asking
+`rev-parse` for it fails in a repository with no commits yet.
+
+## Threads
+
+`beside handoff` and `beside resume` read `atuin threads list` and
+`search` as ndjson, leaving out subagents' threads (a search asks atuin
+for at least 50, so a subagent's hits don't hide their conversation). A
+thread id matches a whole `atuin_id` or harness session id first, then a
+prefix of exactly one `atuin_id`; an empty id or a prefix of several is
+refused.
+
+Handoff needs the caller's own conversation. Claude Code writes
+`~/.claude/sessions/PID.json` with its session id and process start time
+(`procStart`, as `ps -o lstart` prints it in UTC); when that start time is
+the pane's foreground process's, the thread with that session id is the
+one. Other agents say nothing outside themselves, so the candidates are
+the agent's threads in the pane's folder updated since its process
+started (from `ps`), or in the last 15 minutes when that isn't known. One
+is the conversation; none falls back to the newest; several (two agents of
+the same kind in one folder) is refused with their ids, to pass with
+`--thread`.
