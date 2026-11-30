@@ -19,8 +19,9 @@ jobs:
         run: make lint
 
   # The pane tests need a running Rex server, so CI runs what doesn't: the
-  # installer and version tests, and the unit tests under LuaJIT. Run
-  # `make test` locally before merging.
+  # installer and version tests, the unit tests, and the pane logic against
+  # a fake Rex (tests/unit_fake.lua) under LuaJIT. Run `make test` locally
+  # before merging.
   test:
     strategy:
       matrix:

@@ -40,9 +40,10 @@ make test    # needs a running local Rex server and jq
 folder holds. Run it from a worktree you don't edit to keep what Rex runs
 stable while you switch branches.
 
-`make test-offline` runs the offline unit tests and the tests that need no
-Rex (what CI runs). Fix the
-cause of a shellcheck warning; disable one only with a comment saying why.
+`make test-offline` runs the offline unit tests, the pane logic against a
+fake Rex (`tests/unit_fake.lua` with `tests/fake_rex.lua`; teach the fake
+any new Rex call you use) and the tests that need no Rex (what CI runs).
+Fix the cause of a shellcheck warning; disable one only with a comment saying why.
 New behaviour needs a test in `tests/`. Tests create their own Rex sessions
 and temp folders and must clean them up.
 
