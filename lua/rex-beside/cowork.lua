@@ -113,6 +113,23 @@ end
 -- in one of them is a prompt with nothing typed after it.
 local prompt_ends = { "$", ">", "%", "#", "❯", "➜", "»" }
 
+-- Whether s ends in a private use area character: the Nerd Font icons
+-- that themed prompts (tide, starship, oh-my-posh) end with, such as U+F432.
+local function ends_in_icon(s)
+    local c = s:match("[\192-\247][\128-\191]*$")
+    if not c then return false end
+    local b1, b2, b3, b4 = c:byte(1, 4)
+    if #c == 3 and b3 then
+        local cp = (b1 % 16) * 4096 + (b2 % 64) * 64 + b3 % 64
+        return cp >= 0xE000 and cp <= 0xF8FF
+    end
+    if #c == 4 and b4 then
+        local cp = (b1 % 8) * 262144 + (b2 % 64) * 4096 + (b3 % 64) * 64 + b4 % 64
+        return cp >= 0xF0000
+    end
+    return false
+end
+
 -- Whether the user's line is empty, from the text before the cursor on the
 -- cursor's line. Not when ">" follows a space or starts the line (a
 -- redirect being typed, a continuation or heredoc prompt), nor at fish's
@@ -127,7 +144,7 @@ function Cowork.line_is_empty(before_cursor)
     for _, e in ipairs(prompt_ends) do
         if trimmed:sub(-#e) == e then return true end
     end
-    return false
+    return ends_in_icon(trimmed)
 end
 
 -- Whether a suggestion can be typed: the line is empty and nothing the

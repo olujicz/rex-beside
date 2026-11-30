@@ -289,13 +289,24 @@ eq(
 eq(I.vt_line("a\27[3Cb\27(Bc", 1), "a   bc", "cursor-forward is blanks; charset escapes go")
 eq(I.vt_line("one\r\n", 5), nil, "vt line past the end")
 eq(I.vt_line("old\r\nolder\r\nrow1\r\nrow2\27[2;3H", 1, 2), "row1", "screen row below scrollback")
+eq(
+    {
+        I.line_is_empty("~/p ❯ "),
+        I.line_is_empty("$ "),
+        I.line_is_empty("sh-3.2$ "),
+        I.line_is_empty("~/p> "),
+        I.line_is_empty("❯ "),
+        I.line_is_empty("\239\144\178 "),
+        I.line_is_empty("~/p \243\176\128\128 "),
+    },
+    { true, true, true, true, true, true, true },
+    "prompts with nothing typed, Nerd Font icon prompts"
+)
 eq({
-    I.line_is_empty("~/p ❯ "),
-    I.line_is_empty("$ "),
-    I.line_is_empty("sh-3.2$ "),
-    I.line_is_empty("~/p> "),
-    I.line_is_empty("❯ "),
-}, { true, true, true, true, true }, "prompts with nothing typed")
+    I.line_is_empty("\239\144\178 ls"),
+    I.line_is_empty("\239\144\178"),
+    I.line_is_empty("é "),
+}, { false, false, false }, "icon prompt with text, no space after it, a non-icon character")
 eq({
     I.line_is_empty("~/p ❯ ls"),
     I.line_is_empty(""),
