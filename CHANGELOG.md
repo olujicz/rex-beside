@@ -5,6 +5,13 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside handoff AGENT` continues your agent's conversation in another
+  agent (`claude`, `codex`, `pi`, `opencode`) in a pane beside you, and
+  `beside resume THREAD` (or `--search WORDS`) reopens an earlier one, with
+  the threads [Atuin](https://atuin.sh) 18.25+ captures. The palette has
+  both (Hand Off Conversation…, Resume Conversation…), agents use them under
+  the new `threads` feature, and `beside doctor` says whether atuin is
+  there. A pane holding a conversation is never replaced.
 - `beside` takes commands: `beside run LABEL -- CMD`, `beside watch`,
   `beside wait`, `beside show FILE.md`, `beside edit`, `beside review`,
   `beside comments`, `beside status`, `beside close`, `beside cowork`,

@@ -6,6 +6,7 @@ local Agents = core.module("agents")
 local Editor = core.module("editor")
 local Panes = core.module("panes")
 local Review = core.module("review")
+local Threads = core.module("threads")
 local Viewer = core.module("viewer")
 local exec_ok = core.exec_ok
 
@@ -288,6 +289,50 @@ function Palette.agents_menu(ctx, cwd)
             return { block_id = id, program = a.program }
         end
     end
+end
+
+-- Picker items for threads: title, then agent, folder and day.
+function Palette.thread_items(threads)
+    local items = {}
+    for i, t in ipairs(threads) do
+        items[i] = {
+            id = t.atuin_id,
+            title = Threads.thread_title(t),
+            subtitle = Threads.thread_subtitle(t),
+            icon = "bubble.left.and.bubble.right",
+        }
+    end
+    return items
+end
+
+-- Asks which earlier conversation to open beside the caller, this
+-- folder's first, and opens it in its own agent.
+function Palette.resume_pick(ctx)
+    core.require_pane(ctx)
+    local threads = Threads.recent_for_picker(ctx, nil, 300)
+    if #threads == 0 then error("atuin has no agent threads yet", 0) end
+    local id = Palette.picked(
+        rex.ui.pick({ title = "Resume Conversation", items = Palette.thread_items(threads) })
+    )
+    if not id then return nil end
+    return Threads.resume_thread(ctx, { thread = id })
+end
+
+-- Asks which agent should continue the caller's conversation.
+function Palette.handoff_menu(ctx)
+    core.require_pane(ctx)
+    local process = core.terminal_call("process", ctx.session_id, ctx.block_id)
+    local mine = Threads.harness_for(Agents.pane_agent(process))
+    local items = {}
+    for _, h in ipairs(Threads.harnesses) do
+        if h.harness ~= mine then
+            items[#items + 1] =
+                { id = h.name, title = "Continue in " .. h.title, icon = "arrow.right.circle" }
+        end
+    end
+    local to = Palette.picked(rex.ui.pick({ title = "Hand Off Conversation", items = items }))
+    if not to then return nil end
+    return Threads.handoff(ctx, { to = to })
 end
 
 -- The Close Side Panes choices: the finished panes, all of them, or one.

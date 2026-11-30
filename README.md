@@ -351,6 +351,24 @@ This lists the other coding agents in Rex (`claude`, `codex`, `opencode`,
 in and branch. `SAME CHECKOUT` marks one working in your git checkout, where
 switching branches or committing would get in its way. It only reads.
 
+### Hand off or resume a conversation
+
+```sh
+beside handoff codex                 # your conversation, continued in Codex beside you
+beside resume 01a22a2b               # an earlier conversation, by its Atuin id
+beside resume --search "dns cutover" # or the best match for some words
+```
+
+With [Atuin](https://atuin.sh) 18.25 or later capturing agent threads
+(`atuin setup --threads`), `beside handoff AGENT` opens AGENT (`claude`,
+`codex`, `pi` or `opencode`) beside you with the conversation your pane's
+agent is having, so another agent can take over where it stopped.
+`beside resume` reopens an earlier conversation, in its own agent or, with
+`--in AGENT`, in another. Each opens in the right column with focus there
+and prints the pane's block ID, the agent and the conversation's title.
+Running the same one again goes to its open pane; a pane holding a
+conversation is never replaced.
+
 ### Setup and version
 
 ```sh
@@ -394,6 +412,8 @@ The `rex-beside` skill tells an agent to:
 - check for other agents before editing, use its own worktree when it shares
   a checkout, and remove that worktree and the merged branch afterwards,
   without forcing either
+- hand its conversation to another agent when you ask ("give this to
+  codex"), and reopen an earlier conversation when you refer back to it
 
 [skills/rex-beside/SKILL.md](skills/rex-beside/SKILL.md) is the skill;
 [skills/rex-beside/slow-work.md](skills/rex-beside/slow-work.md) has recipes
@@ -414,6 +434,7 @@ require("rex-beside").setup{
     cowork = true,     -- work with you in a shared shell for deploys and production changes
     files = true,      -- open files for you with beside edit
     agents = true,     -- check for other agents before editing; clean up worktrees
+    threads = true,    -- hand a conversation to another agent, or pick up an earlier one (needs atuin)
   },
 }
 ```

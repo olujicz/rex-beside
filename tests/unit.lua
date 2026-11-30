@@ -110,6 +110,7 @@ eq(
         "cowork\ton\twork with the user in a shared shell for deploys and production changes",
         "files\ton\topen files for the user with beside edit",
         "agents\ton\tcheck for other agents before editing; clean up worktrees",
+        "threads\ton\thand a conversation to another agent, or pick up an earlier one (needs atuin)",
     }, "\n"),
     "features report"
 )
@@ -917,5 +918,69 @@ eq(
     {},
     "not times"
 )
+
+-- threads: Atuin's agent threads, the caller's one, and how to resume one.
+eq({
+    I.harness_for("claude"),
+    I.harness_for("claude-code"),
+    I.harness_for("codex"),
+    I.harness_for("vim"),
+}, { "claude-code", "claude-code", "codex" }, "harness_for")
+eq(
+    { I.harness_agent("claude-code"), I.harness_agent("pi") },
+    { "claude", "pi" },
+    "agent name of a harness"
+)
+do
+    local ndjson = table.concat({
+        '{"atuin_id":"c2","harness":"codex","cwd":"/r"}',
+        '{"atuin_id":"s1","harness":"claude-code","cwd":"/r","parent_kind":"subagent"}',
+        '{"atuin_id":"c1","harness":"claude-code","cwd":"/r","session_id":"uuid-1"}',
+        "not json",
+        '{"atuin_id":"o1","harness":"claude-code","cwd":"/other"}',
+    }, "\n")
+    local ids = function(list)
+        local out = {}
+        for i, t in ipairs(list) do
+            out[i] = t.atuin_id
+        end
+        return out
+    end
+    local all = I.parse_threads(ndjson)
+    eq(ids(all), { "c2", "c1", "o1" }, "parse skips subagents and junk")
+    eq(ids(I.parse_threads(ndjson, nil, 2)), { "c2", "c1" }, "parse limit")
+    eq(
+        ids(I.parse_threads(ndjson, function(l) return l:find("/other", 1, true) end)),
+        { "o1" },
+        "parse keep"
+    )
+    eq(
+        ids(I.parse_threads('{"session":{"atuin_id":"x1","harness":"pi","cwd":"/r"}}')),
+        { "x1" },
+        "search lines"
+    )
+    eq(I.pane_thread(all, "/r", "claude-code").atuin_id, "c1", "pane thread by harness")
+    eq(I.pane_thread(all, "/r", nil).atuin_id, "c2", "pane thread of any harness")
+    eq(I.pane_thread(all, "/none", nil), nil, "no pane thread")
+    eq({
+        I.find_thread(all, "c1").atuin_id,
+        I.find_thread(all, "uuid-1").atuin_id,
+        I.find_thread(all, "o").atuin_id,
+    }, { "c1", "c1", "o1" }, "find by id, session id and prefix")
+    eq(I.find_thread(all, "zz"), nil, "find nothing")
+end
+eq(
+    I.resume_argv("/bin/atuin", "c1", "codex", "/p"),
+    { "/usr/bin/env", "PATH=/p", "/bin/atuin", "resume", "c1", "--in", "codex" },
+    "resume in another agent"
+)
+eq(I.resume_argv("/bin/atuin", "c1"), { "/bin/atuin", "resume", "c1" }, "resume in its own agent")
+eq(I.thread_title({ title = "  a\n b " }), " a b ", "title on one line")
+eq(
+    I.thread_title({ preview = string.rep("x", 80) }),
+    string.rep("x", 69) .. "…",
+    "long title cut"
+)
+eq(I.thread_title({}), "(no messages)", "no title")
 
 return "ok"

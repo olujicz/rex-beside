@@ -36,7 +36,7 @@ local interpreters = { node = true, bun = true, deno = true, python = true, ruby
 
 -- The agent a pane runs, also when an interpreter runs it: Rex reports
 -- the interpreter then, so its command line is read with ps.
-local function pane_agent(process)
+function Agents.pane_agent(process)
     local name = Agents.agent_name(process)
     local fg = process and process.foreground
     if name or not (fg and fg.pid) then return name end
@@ -99,7 +99,7 @@ function Agents.agent_list(ctx, cwd, search_path)
         for _, block in ipairs(blocks and blocks.blocks or {}) do
             if block.block_id ~= ctx.block_id and block.creator_name == terminal then
                 local process = core.terminal_call("process", session.session_id, block.block_id)
-                local name = pane_agent(process)
+                local name = Agents.pane_agent(process)
                 if name then
                     local dir = (process and process.foreground and process.foreground.cwd) or ""
                     local theirs = dir ~= "" and info(dir) or nil
