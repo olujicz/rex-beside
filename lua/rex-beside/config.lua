@@ -1,10 +1,15 @@
 -- rex-beside: setup{} options, checked with warnings instead of errors, and the report
 -- behind beside --doctor.
 local core = require("rex-beside.core")
-local M, I = core.M, core.I
+local M = core.M
+local Config = core.module("config")
+local Editor = core.module("editor")
+local Review = core.module("review")
+local State = core.module("state")
+local Viewer = core.module("viewer")
 
 local default_ratio = 45
-I.default_ratio = default_ratio
+Config.default_ratio = default_ratio
 
 -- What agents use on their own, as the skill's sections name them. All are
 -- on; setup{ agent = { NAME = false } } turns one off, and agents then use
@@ -42,7 +47,7 @@ local function check_agent(v, warn)
 end
 
 -- The features turned off in config, in the order the skill lists them.
-function I.features_off(config)
+function Config.features_off(config)
     local agent, off = config.agent or {}, {}
     for _, f in ipairs(agent_features) do
         if agent[f[1]] == false then off[#off + 1] = f[1] end
@@ -52,7 +57,7 @@ end
 
 -- What --features prints: NAME, on or off, and what it covers, one
 -- tab-separated line per feature.
-function I.features_report(config)
+function Config.features_report(config)
     local agent, lines = config.agent or {}, {}
     for i, f in ipairs(agent_features) do
         lines[i] = table.concat({ f[1], agent[f[1]] == false and "off" or "on", f[2] }, "\t")
@@ -63,7 +68,7 @@ end
 -- The configuration from setup's options. A bad or unknown option is
 -- reported through warn(message) and left at its default, so a typo never
 -- stops the rest of init.lua from loading.
-function I.check_config(opts, warn)
+function Config.check_config(opts, warn)
     local config = { ratio = default_ratio }
     if type(opts) ~= "table" then
         if opts ~= nil then warn("setup takes a table of options") end
@@ -77,13 +82,13 @@ function I.check_config(opts, warn)
                 warn("ratio must be a number from 1 to 99; using " .. default_ratio)
             end
         elseif k == "markdown_viewer" then
-            if I.is_string_list(v) then
+            if core.is_string_list(v) then
                 config.markdown_viewer = v
             else
                 warn("markdown_viewer must be a list of strings; ignoring it")
             end
         elseif k == "review_tool" then
-            if type(v) == "string" or (type(v) == "table" and I.custom_review_tool(v)) then
+            if type(v) == "string" or (type(v) == "table" and Review.custom_review_tool(v)) then
                 config.review_tool = v
             else
                 warn(
@@ -102,12 +107,12 @@ end
 
 -- What --doctor reports: the module's version and what it would use.
 -- args: search_path, visual and editor from the caller.
-function I.info(args)
+function Config.info(args)
     local config = M.config or {}
-    local function find(name) return I.find_executable(name, args.search_path) end
-    local ok, viewer = pcall(I.resolve_viewer, config.markdown_viewer, find)
-    local ok_editor, editor = pcall(I.resolve_editor, args, find)
-    local ok_review, review = pcall(I.resolve_review_tool, config.review_tool, find)
+    local function find(name) return Viewer.find_executable(name, args.search_path) end
+    local ok, viewer = pcall(Viewer.resolve_viewer, config.markdown_viewer, find)
+    local ok_editor, editor = pcall(Editor.resolve_editor, args, find)
+    local ok_review, review = pcall(Review.resolve_review_tool, config.review_tool, find)
     local editor_text
     if ok_editor then
         editor_text = table.concat(editor.argv, " ")
@@ -121,9 +126,11 @@ function I.info(args)
         editor = editor_text or ("error: " .. tostring(editor)),
         review = ok_review and (review.name .. " (" .. review.path .. ")")
             or ("error: " .. tostring(review)),
-        state = I.state_path(),
-        features = I.features_report(config),
-        features_off = table.concat(I.features_off(config), ", "),
+        state = State.state_path(),
+        features = Config.features_report(config),
+        features_off = table.concat(Config.features_off(config), ", "),
         warnings = table.concat(M.warnings or {}, "; "),
     }
 end
+
+return Config

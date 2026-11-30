@@ -2,12 +2,15 @@
 -- commands, an agent types suggestions without running them, and the agent
 -- hears what happened. Everything is read from outside the shell.
 local core = require("rex-beside.core")
-local M, I = core.M, core.I
+local M = core.M
+local Cowork = core.module("cowork")
+local Config = core.module("config")
+local State = core.module("state")
 
 -- Whether the pane's login shell is at its prompt: it is the foreground
 -- process itself, or (on macOS, where it runs under login) the only
 -- process between the foreground and login. An unknown foreground isn't.
-function I.shell_idle(process)
+function Cowork.shell_idle(process)
     local child, fg = process.child, process.foreground
     if not (child and fg) then return false end
     if fg.pid == child.pid then return true end
@@ -18,11 +21,11 @@ end
 -- Whether text holds a byte that isn't text: a newline, a carriage return,
 -- an escape or another control character, which could run or edit
 -- something in the shell.
-function I.has_control(text) return text:find("[%z\1-\31\127]") ~= nil end
+function Cowork.has_control(text) return text:find("[%z\1-\31\127]") ~= nil end
 
 -- The cursor's row and column (from 1) in the vt format with cursor set:
 -- the last cursor position sequence.
-function I.cursor_from_vt(vt)
+function Cowork.cursor_from_vt(vt)
     local row, col
     for r, c in vt:gmatch("\27%[(%d+);(%d+)H") do
         row, col = tonumber(r), tonumber(c)
@@ -71,7 +74,7 @@ end
 
 -- A screen line split at the cursor's column (from 1): the text before the
 -- cursor, and the character in the cursor's cell ("" past the text).
-function I.split_at_cursor(line, col)
+function Cowork.split_at_cursor(line, col)
     local before, used = {}, 0
     for ch in line:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
         local w = cells(ch)
@@ -87,7 +90,7 @@ end
 -- one per line; with rows (the screen's height) row counts from the top of
 -- the screen. Moving the cursor forward (how Rex writes blank cells)
 -- becomes blanks.
-function I.vt_line(vt, row, rows)
+function Cowork.vt_line(vt, row, rows)
     if rows then
         local _, newlines = vt:gsub("\n", "")
         row = newlines + 1 - rows + row
@@ -114,7 +117,7 @@ local prompt_ends = { "$", ">", "%", "#", "❯", "➜", "»" }
 -- cursor's line. Not when ">" follows a space or starts the line (a
 -- redirect being typed, a continuation or heredoc prompt), nor at fish's
 -- read prompt.
-function I.line_is_empty(before_cursor)
+function Cowork.line_is_empty(before_cursor)
     local trimmed = before_cursor:gsub(" +$", "")
     if trimmed == before_cursor then return false end
     if trimmed:sub(-1) == ">" then
@@ -129,11 +132,13 @@ end
 
 -- Whether a suggestion can be typed: the line is empty and nothing the
 -- user typed sits under the cursor (they may have moved back to its start).
-function I.cursor_ready(before, at) return I.line_is_empty(before) and (at == "" or at == " ") end
+function Cowork.cursor_ready(before, at)
+    return Cowork.line_is_empty(before) and (at == "" or at == " ")
+end
 
 -- What --suggest sends: text, as a bracketed paste when the shell turned
 -- that on, so the line editor inserts it as it is instead of reading keys.
-function I.suggest_data(text, bracketed)
+function Cowork.suggest_data(text, bracketed)
     if bracketed then return "\27[200~" .. text .. "\27[201~" end
     return text
 end
@@ -147,7 +152,7 @@ end
 -- end means the screen was cleared: all of it is new. Returns the lines,
 -- the new seen, whether lines were skipped (the text didn't reach back to
 -- seen), and whether the prompt (or running output) is drawn.
-function I.unseen(text, base, seen, running)
+function Cowork.unseen(text, base, seen, running)
     if seen > base + #text then seen = 0 end
     local start, skipped = seen - base, false
     if start < 0 then
@@ -181,7 +186,7 @@ end
 
 -- Whether a line ends in ^C, which some shells print when the user
 -- cancels a line or interrupts a command.
-function I.cancelled(lines)
+function Cowork.cancelled(lines)
     for _, line in ipairs(lines) do
         if line:find("%^C%s*$") then return true end
     end
@@ -189,7 +194,7 @@ function I.cancelled(lines)
 end
 
 -- The last n lines, and how many were left out.
-function I.cap_lines(lines, n)
+function Cowork.cap_lines(lines, n)
     if #lines <= n then return lines, 0 end
     local kept = {}
     for i = #lines - n + 1, #lines do
@@ -201,8 +206,8 @@ end
 -- This tab's cowork shell's state entry, and the tab's state, or nil and
 -- the state. The caller may be the cowork shell itself (the palette moves
 -- focus there).
-function I.cowork_entry(ctx)
-    local st = I.tab_state(ctx)
+function Cowork.cowork_entry(ctx)
+    local st = State.tab_state(ctx)
     for _, e in ipairs(st.entries) do
         local block = e.cowork and e.session_id == ctx.session_id and st.blocks[e.block_id]
         if block and block.window_id == st.window then return e, st end
@@ -212,10 +217,10 @@ end
 
 -- What the cowork shell is doing, for --status: idle at its prompt, else
 -- working, with the program in the foreground.
-function I.cowork_state(ctx, block_id)
-    local process = I.terminal_call("process", ctx.session_id, block_id)
+function Cowork.cowork_state(ctx, block_id)
+    local process = core.terminal_call("process", ctx.session_id, block_id)
     if not process then return "unknown", "" end
-    if I.shell_idle(process) then return "idle", "" end
+    if Cowork.shell_idle(process) then return "idle", "" end
     local fg = process.foreground or {}
     return "working", fg.argv0 or fg.name or ""
 end
@@ -223,14 +228,14 @@ end
 -- Opens the tab's cowork shell on the left of the caller, or finds the one
 -- it has. opts: focus (boolean), shell (an argv, for tests; else Rex starts
 -- the user's login shell). Returns the block ID and whether it is new.
-function I.open_cowork(ctx, opts)
-    local entry, st = I.cowork_entry(ctx)
+function Cowork.open_cowork(ctx, opts)
+    local entry, st = Cowork.cowork_entry(ctx)
     if entry then
-        if opts.focus then I.focus_block(ctx, entry.block_id) end
+        if opts.focus then core.focus_block(ctx, entry.block_id) end
         return entry.block_id, false
     end
-    local pct = (M.config or {}).ratio or I.default_ratio
-    local options = { cwd = I.caller_cwd(ctx) }
+    local pct = (M.config or {}).ratio or Config.default_ratio
+    local options = { cwd = core.caller_cwd(ctx) }
     if opts.shell then options.command = opts.shell end
     local created = core.call("session.new_split", {
         session_id = ctx.session_id,
@@ -238,7 +243,7 @@ function I.open_cowork(ctx, opts)
         direction = "horizontal",
         side = "before",
         -- With side "before", the ratio is the new pane's share.
-        ratio = I.round2(pct / 100),
+        ratio = core.round2(pct / 100),
         focus = opts.focus == true,
         layout = rex.layout.block({
             flavor = core.terminal .. ".shell",
@@ -255,7 +260,7 @@ function I.open_cowork(ctx, opts)
         place = "left",
         cowork = true,
     }
-    local saved, err = pcall(I.save_state, ctx, st, { entry })
+    local saved, err = pcall(State.save_state, ctx, st, { entry })
     if not saved then
         core.call("block.close", { session_id = ctx.session_id, block_id = block_id })
         error(err, 0)
@@ -265,16 +270,20 @@ end
 
 -- The text before the cursor on its line in block_id and the character
 -- in the cursor's cell, or nil when they can't be read.
-function I.cursor_split(ctx, block_id)
-    local screen =
-        I.terminal_call("format", ctx.session_id, block_id, { format = "vt", extra_cursor = true })
+function Cowork.cursor_split(ctx, block_id)
+    local screen = core.terminal_call(
+        "format",
+        ctx.session_id,
+        block_id,
+        { format = "vt", extra_cursor = true }
+    )
     local vt = screen and screen.content
     if type(vt) ~= "string" then return nil end
-    local size = I.terminal_call("size", ctx.session_id, block_id)
-    local row, col = I.cursor_from_vt(vt)
-    local line = row and size and size.rows and I.vt_line(vt, row, size.rows)
+    local size = core.terminal_call("size", ctx.session_id, block_id)
+    local row, col = Cowork.cursor_from_vt(vt)
+    local line = row and size and size.rows and Cowork.vt_line(vt, row, size.rows)
     if not line then return nil end
-    return I.split_at_cursor(line, col)
+    return Cowork.split_at_cursor(line, col)
 end
 
 -- Whether the terminal has a mode on, by its name or DEC private number.
@@ -291,33 +300,35 @@ end
 -- checks that the line shows the text. Returns { typed = true }, with a
 -- warning when the line doesn't show it as sent, or { typed = false,
 -- reason = WHY }.
-function I.cowork_suggest(ctx, text)
+function Cowork.cowork_suggest(ctx, text)
     local function refuse(reason) return { typed = false, reason = reason } end
     if type(text) ~= "string" or text == "" then return refuse("nothing to suggest") end
-    if I.has_control(text) then return refuse("suggestion has a newline or control character") end
-    local entry = I.cowork_entry(ctx)
+    if Cowork.has_control(text) then
+        return refuse("suggestion has a newline or control character")
+    end
+    local entry = Cowork.cowork_entry(ctx)
     if not entry then return refuse("no cowork shell in this tab") end
     local s, b = ctx.session_id, entry.block_id
-    local process = I.terminal_call("process", s, b)
-    if not (process and I.shell_idle(process)) then
+    local process = core.terminal_call("process", s, b)
+    if not (process and Cowork.shell_idle(process)) then
         return refuse("a command or remote session is running there; suggest in chat")
     end
-    local input = I.terminal_call("input_mode", s, b)
+    local input = core.terminal_call("input_mode", s, b)
     if not input or input.canonical ~= false then
         return refuse("the shell is reading a line (read or similar); suggest in chat")
     end
-    local before, at = I.cursor_split(ctx, b)
-    if not (before and I.cursor_ready(before, at)) then
+    local before, at = Cowork.cursor_split(ctx, b)
+    if not (before and Cowork.cursor_ready(before, at)) then
         return refuse("the line isn't empty; suggest in chat")
     end
-    local bracketed = mode_on(I.terminal_call("modes", s, b), "bracketed_paste", 2004)
-    if not I.terminal_call("write", s, b, { data = I.suggest_data(text, bracketed) }) then
+    local bracketed = mode_on(core.terminal_call("modes", s, b), "bracketed_paste", 2004)
+    if not core.terminal_call("write", s, b, { data = Cowork.suggest_data(text, bracketed) }) then
         return refuse("couldn't type into the cowork shell")
     end
     -- The shell draws what it got a moment later.
     local want = before .. text
     for _ = 1, 10 do
-        local now = I.cursor_split(ctx, b)
+        local now = Cowork.cursor_split(ctx, b)
         if now and now:gsub(" +$", "") == want:gsub(" +$", "") then return { typed = true } end
         rex.exec({ "/bin/sleep", "0.1" })
     end
@@ -331,16 +342,16 @@ end
 -- byte offset it starts at: all of it, or its last part when it is longer
 -- than one read.
 local read_cap = 900000
-function I.screen_text(ctx, block_id)
+function Cowork.screen_text(ctx, block_id)
     local s = ctx.session_id
     local args = { format = "text", trim = true, unwrap = true, max_bytes = read_cap }
-    local reply = I.terminal_call("format", s, block_id, args)
+    local reply = core.terminal_call("format", s, block_id, args)
     if not (reply and type(reply.content) == "string") then return nil end
     if not reply.id then return reply.content, 0 end
     local base = math.max(0, (reply.total_size or #reply.content) - read_cap)
     local parts, offset = {}, base
     for _ = 1, 50 do
-        local part = I.terminal_call(
+        local part = core.terminal_call(
             "blob_read",
             s,
             block_id,
@@ -355,7 +366,7 @@ function I.screen_text(ctx, block_id)
 end
 
 -- How many lines --next shows at most.
-I.next_cap = 200
+Cowork.next_cap = 200
 
 -- One look at the cowork shell for --next. Returns { ready = "yes", header,
 -- output } when something new is there to report (and marks it reported),
@@ -364,19 +375,19 @@ I.next_cap = 200
 -- lines are reported when the shell is back at its prompt, or, while
 -- something runs (a long command, ssh), once nothing new came for 3
 -- seconds. A full-screen program is named once, not read.
-function I.cowork_next(ctx)
-    local entry, st = I.cowork_entry(ctx)
+function Cowork.cowork_next(ctx)
+    local entry, st = Cowork.cowork_entry(ctx)
     if not entry then return { ready = "missing" } end
     local s, b = ctx.session_id, entry.block_id
-    local process, modes = I.terminal_call("process", s, b), I.terminal_call("modes", s, b)
+    local process, modes = core.terminal_call("process", s, b), core.terminal_call("modes", s, b)
     if not (process and modes) then return { ready = "no" } end
-    local idle = I.shell_idle(process)
+    local idle = Cowork.shell_idle(process)
     local fg = process.foreground or {}
     local program = fg.argv0 or fg.name or "?"
     if modes.screen == "alternate" then
         if entry.fullscreen then return { ready = "no" } end
         entry.fullscreen, entry.pending, entry.pending_since = true, nil, nil
-        I.save_state(ctx, st, { entry })
+        State.save_state(ctx, st, { entry })
         return {
             ready = "yes",
             header = "full-screen program: " .. program .. " (not followed until it exits)",
@@ -385,20 +396,20 @@ function I.cowork_next(ctx)
     end
     local changed = entry.fullscreen ~= nil
     entry.fullscreen = nil
-    local text, base = I.screen_text(ctx, b)
+    local text, base = Cowork.screen_text(ctx, b)
     if not text then return { ready = "no" } end
     if entry.seen == nil then
-        local _, seen = I.unseen(text, base, 0, not idle)
+        local _, seen = Cowork.unseen(text, base, 0, not idle)
         entry.seen = seen
-        I.save_state(ctx, st, { entry })
+        State.save_state(ctx, st, { entry })
         return { ready = "no" }
     end
-    local lines, seen, skipped, drawn = I.unseen(text, base, entry.seen, not idle)
+    local lines, seen, skipped, drawn = Cowork.unseen(text, base, entry.seen, not idle)
     -- A command reported as still running that ends without more output
     -- still gets its "finished".
     local ended = idle and drawn and entry.ran
     if #lines == 0 and not ended then
-        if changed then I.save_state(ctx, st, { entry }) end
+        if changed then State.save_state(ctx, st, { entry }) end
         return { ready = "no" }
     end
     local header = "finished (exit unknown)"
@@ -406,7 +417,7 @@ function I.cowork_next(ctx)
         local now = os.time()
         if entry.pending ~= seen then
             entry.pending, entry.pending_since = seen, now
-            I.save_state(ctx, st, { entry })
+            State.save_state(ctx, st, { entry })
             return { ready = "no" }
         end
         if now - (entry.pending_since or now) < 3 then return { ready = "no" } end
@@ -414,11 +425,11 @@ function I.cowork_next(ctx)
         entry.ran = true
     else
         entry.ran = nil
-        if I.cancelled(lines) then
+        if Cowork.cancelled(lines) then
             header = "cancelled or interrupted (a line ends in ^C; exit unknown)"
         end
     end
-    local shown, dropped = I.cap_lines(lines, I.next_cap)
+    local shown, dropped = Cowork.cap_lines(lines, Cowork.next_cap)
     local out = table.concat(shown, "\n")
     if skipped then
         out = "(earlier lines not shown)\n" .. out
@@ -426,6 +437,8 @@ function I.cowork_next(ctx)
         out = ("(%d earlier lines not shown)\n"):format(dropped) .. out
     end
     entry.seen, entry.pending, entry.pending_since = seen, nil, nil
-    I.save_state(ctx, st, { entry })
+    State.save_state(ctx, st, { entry })
     return { ready = "yes", header = header, output = out }
 end
+
+return Cowork

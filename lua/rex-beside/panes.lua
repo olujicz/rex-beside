@@ -1,16 +1,22 @@
 -- rex-beside: Opening, listing and closing side panes, with their commands wrapped in
 -- run.sh to report their state to Rex.
 local core = require("rex-beside.core")
-local M, I = core.M, core.I
+local M = core.M
+local Panes = core.module("panes")
+local Config = core.module("config")
+local Cowork = core.module("cowork")
+local Editor = core.module("editor")
+local Layout = core.module("layout")
+local State = core.module("state")
 local call, terminal = core.call, core.terminal
 
 -- argv wrapped in run.sh, which reports its state to Rex, with message
 -- as what it shows while it runs, when given. With path (the caller's
 -- PATH), run.sh and the command find programs where the caller does.
-function I.wrap_command(label, argv, message, path)
+function Panes.wrap_command(label, argv, message, path)
     local wrapped = {}
     if path and path ~= "" then wrapped = { "/usr/bin/env", "PATH=" .. path } end
-    for _, arg in ipairs({ "/bin/sh", I.run_script, label, message or "" }) do
+    for _, arg in ipairs({ "/bin/sh", core.run_script, label, message or "" }) do
         wrapped[#wrapped + 1] = arg
     end
     for _, arg in ipairs(argv) do
@@ -22,7 +28,7 @@ end
 -- argv run again and again by watch.sh, and what its pane reports while it
 -- runs. opts: every and timeout (whole seconds, at least 1; default 5 and
 -- 1800), until_check and fail_check (sh commands, or empty).
-function I.watch_argv(label, argv, opts)
+function Panes.watch_argv(label, argv, opts)
     local function seconds(name, default)
         local v = opts[name]
         if v == nil or v == "" then return default end
@@ -34,7 +40,7 @@ function I.watch_argv(label, argv, opts)
     local every, timeout = seconds("every", 5), seconds("timeout", 1800)
     local watched = {
         "/bin/sh",
-        I.watch_script,
+        core.watch_script,
         label,
         tostring(every),
         tostring(timeout),
@@ -50,15 +56,15 @@ end
 
 -- True while a command pane rex-beside opened still runs its command:
 -- run.sh reports working. Viewers, editors and reviews aren't commands.
-function I.command_running(ctx, block_id, entry)
+function Panes.command_running(ctx, block_id, entry)
     if not entry or entry.editor or entry.review then return false end
-    return I.program_state(ctx.session_id, block_id) == "working"
+    return core.program_state(ctx.session_id, block_id) == "working"
 end
 
 -- Raises when the pane labelled label still runs its command and force
 -- isn't given: replacing or closing it would stop the command halfway.
-function I.check_not_running(ctx, st, block_id, label, force)
-    if force or not I.command_running(ctx, block_id, st.tab[block_id]) then return end
+function Panes.check_not_running(ctx, st, block_id, label, force)
+    if force or not Panes.command_running(ctx, block_id, st.tab[block_id]) then return end
     error(
         ("the %s pane's command is still running; wait for it with beside --wait %s,"):format(
             label,
@@ -71,7 +77,7 @@ end
 -- The panes a new pane labelled label replaces: only ones rex-beside
 -- opened, never one the user labelled, the pane the caller runs in, or an
 -- editor (it may hold unsaved changes). Raises when there is such a pane.
-function I.replace_ids(st, label)
+function Panes.replace_ids(st, label)
     local replace = {}
     for _, block in pairs(st.blocks) do
         if block.window_id == st.window and block.label == label then
@@ -113,24 +119,24 @@ end
 -- still runs), cwd?, focus? (move focus to it), detail?, fields?
 -- (merged into its state entry). Returns the block ID and, when the pane
 -- went elsewhere for lack of room, a note saying so.
-function I.open_beside(ctx, opts)
+function Panes.open_beside(ctx, opts)
     local config = M.config or {}
-    local st = I.tab_state(ctx)
-    local replace = I.replace_ids(st, opts.label)
+    local st = State.tab_state(ctx)
+    local replace = Panes.replace_ids(st, opts.label)
     for _, id in ipairs(replace) do
-        I.check_not_running(ctx, st, id, opts.label, opts.force)
+        Panes.check_not_running(ctx, st, id, opts.label, opts.force)
     end
 
     -- Which stack: the one asked for, else the replaced pane's, else the
     -- one the tab used last, else the one that suits the caller's size.
     local replaced = replace[1] and st.tab[replace[1]]
-    local replaced_place = replaced and I.valid_place(replaced.place or "right")
-    local _, rects, zoomed = I.window_layout(ctx)
+    local replaced_place = replaced and Layout.valid_place(replaced.place or "right")
+    local _, rects, zoomed = Layout.window_layout(ctx)
     local caller = rects[ctx.block_id]
     -- The window in cells: the caller's cells over its share of the window,
     -- or its own cells while it is zoomed to fill the window. From that,
     -- the caller's cells in the layout, which decide its shape.
-    local cols, rows, cw, ch = I.caller_size(ctx)
+    local cols, rows, cw, ch = core.caller_size(ctx)
     local win
     if cols and caller then
         win = zoomed and { cols, rows } or { cols / caller[3], rows / caller[4] }
@@ -138,21 +144,21 @@ function I.open_beside(ctx, opts)
     end
     local wanted = opts.place
         or replaced_place
-        or I.tab_place(st)
-        or I.side_place(cols, rows, cw, ch)
-    if not I.valid_place(wanted) then error("place must be right or below", 0) end
-    local pct = config.ratio or I.default_ratio
+        or Layout.tab_place(st)
+        or Layout.side_place(cols, rows, cw, ch)
+    if not Layout.valid_place(wanted) then error("place must be right or below", 0) end
+    local pct = config.ratio or Config.default_ratio
     local in_place = replaced_place == wanted
     -- A new pane goes in the other place when there is no room for a
     -- readable one where it was wanted.
     local place, note = wanted, nil
     if not in_place and win then
-        place = I.roomy_place(wanted, function(p)
+        place = Layout.roomy_place(wanted, function(p)
             local members = {}
-            for _, id in ipairs(I.stack_members(st, rects, p)) do
+            for _, id in ipairs(Layout.stack_members(st, rects, p)) do
                 members[#members + 1] = rects[id]
             end
-            return I.new_pane_size(p, win, caller, members, pct)
+            return Layout.new_pane_size(p, win, caller, members, pct)
         end)
         if place ~= wanted then
             local where = { right = "on the right", below = "below" }
@@ -165,19 +171,19 @@ function I.open_beside(ctx, opts)
     end
     -- Where in it: in place of the replaced pane, after the stack's last
     -- pane, or (to start the stack) beside the caller.
-    local members = I.stack_members(st, rects, place)
+    local members = Layout.stack_members(st, rects, place)
     local anchor, split = ctx.block_id, nil
     if in_place then anchor = replace[1] end
     if anchor == ctx.block_id and members[1] then anchor = members[#members] end
     if anchor ~= ctx.block_id then
-        split = { direction = I.stack_direction(place), side = "after", ratio = 0.5 }
+        split = { direction = Layout.stack_direction(place), side = "after", ratio = 0.5 }
     else
-        split = I.split_params(place, pct)
+        split = core.split_params(place, pct)
     end
 
     local argv = opts.argv
-    if opts.wrap then argv = I.wrap_command(opts.label, opts.argv, opts.message, opts.path) end
-    local options = { command = argv, cwd = opts.cwd or I.caller_cwd(ctx) }
+    if opts.wrap then argv = Panes.wrap_command(opts.label, opts.argv, opts.message, opts.path) end
+    local options = { command = argv, cwd = opts.cwd or core.caller_cwd(ctx) }
     if opts.keep then options.exit = { on_completion = false } end
     local created = call("session.new_split", {
         session_id = ctx.session_id,
@@ -194,7 +200,7 @@ function I.open_beside(ctx, opts)
     })
     local block_id = created.block_ids and created.block_ids[1]
     if not block_id then error("Rex created no pane", 0) end
-    I.close_blocks(ctx, st, replace)
+    State.close_blocks(ctx, st, replace)
 
     local entry = {
         session_id = ctx.session_id,
@@ -210,24 +216,24 @@ function I.open_beside(ctx, opts)
     st.tab[block_id] = entry
     -- A pane missing from the state file is one rex-beside would never
     -- touch again, so it doesn't stay open when it can't be recorded.
-    local saved, err = pcall(I.save_state, ctx, st, { entry })
+    local saved, err = pcall(State.save_state, ctx, st, { entry })
     if not saved then
         rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
         error(err, 0)
     end
-    I.balance(ctx, st)
+    Layout.balance(ctx, st)
     return block_id, note
 end
 
 -- One pane's state: from the status its wrapper reported, else from its
 -- process (running, or the exit status of a pane kept open). Returns the
 -- state and a detail line.
-function I.pane_state(ctx, block_id, entry)
-    if entry and entry.editor then return "editing", I.editor_detail(entry) end
-    if entry and entry.cowork then return I.cowork_state(ctx, block_id) end
-    local state, msg = I.program_state(ctx.session_id, block_id)
+function Panes.pane_state(ctx, block_id, entry)
+    if entry and entry.editor then return "editing", Editor.editor_detail(entry) end
+    if entry and entry.cowork then return Cowork.cowork_state(ctx, block_id) end
+    local state, msg = core.program_state(ctx.session_id, block_id)
     if state then return state, msg end
-    local process = I.terminal_call("process", ctx.session_id, block_id)
+    local process = core.terminal_call("process", ctx.session_id, block_id)
     if process and process.child then return "running", entry and entry.detail or "" end
     if process and process.last_exit ~= nil then
         local code = type(process.last_exit) == "table" and process.last_exit.code
@@ -239,9 +245,9 @@ end
 
 -- The side panes in the caller's tab, labelled label when it is given, in
 -- reading order, as { label, state, detail, id } tables.
-function I.pane_list(ctx, label)
-    local st = I.tab_state(ctx)
-    local _, rects = I.window_layout(ctx)
+function Panes.pane_list(ctx, label)
+    local st = State.tab_state(ctx)
+    local _, rects = Layout.window_layout(ctx)
     local ids = {}
     for id in pairs(st.tab) do
         if label == nil or st.blocks[id].label == label then ids[#ids + 1] = id end
@@ -253,7 +259,7 @@ function I.pane_list(ctx, label)
     end)
     local panes = {}
     for _, id in ipairs(ids) do
-        local state, detail = I.pane_state(ctx, id, st.tab[id])
+        local state, detail = Panes.pane_state(ctx, id, st.tab[id])
         panes[#panes + 1] =
             { label = st.blocks[id].label or "", state = state, detail = detail, id = id }
     end
@@ -261,9 +267,9 @@ function I.pane_list(ctx, label)
 end
 
 -- The same as lines of "label TAB state TAB detail TAB block ID".
-function I.status(ctx, label)
+function Panes.status(ctx, label)
     local lines = {}
-    for _, p in ipairs(I.pane_list(ctx, label)) do
+    for _, p in ipairs(Panes.pane_list(ctx, label)) do
         lines[#lines + 1] = table.concat({ p.label, p.state, p.detail, p.id }, "\t")
     end
     return table.concat(lines, "\n")
@@ -274,23 +280,25 @@ end
 -- with unsaved changes or another editor, which it can't check), and evens
 -- out what is left. Without a label, a pane whose command still runs is
 -- left open unless force; naming the label closes it. Returns the count.
-function I.close_side_panes(ctx, label, force)
-    local st = I.tab_state(ctx)
+function Panes.close_side_panes(ctx, label, force)
+    local st = State.tab_state(ctx)
     local ids = {}
     for id, entry in pairs(st.tab) do
         local wanted
         if label then
             wanted = st.blocks[id].label == label
-            if wanted and entry.editor then I.check_editor_closable(entry) end
+            if wanted and entry.editor then Editor.check_editor_closable(entry) end
         else
             wanted = not entry.editor
                 and not entry.cowork
-                and (force or not I.command_running(ctx, id, entry))
+                and (force or not Panes.command_running(ctx, id, entry))
         end
         if wanted then ids[#ids + 1] = id end
     end
-    local closed = I.close_blocks(ctx, st, ids)
-    I.save_state(ctx, st)
-    if closed > 0 then I.balance(ctx, st) end
+    local closed = State.close_blocks(ctx, st, ids)
+    State.save_state(ctx, st)
+    if closed > 0 then Layout.balance(ctx, st) end
     return closed
 end
+
+return Panes

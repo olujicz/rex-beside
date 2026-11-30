@@ -1,7 +1,15 @@
 -- rex-beside: run a command or show Markdown in a pane beside the caller's
 -- Rex pane, without taking focus. Load with require("rex-beside").setup{}.
 local core = require("rex-beside.core")
-local M, I = core.M, core.I
+local M = core.M
+local Agents = core.module("agents")
+local Config = core.module("config")
+local Cowork = core.module("cowork")
+local Editor = core.module("editor")
+local Markdown = core.module("markdown")
+local Palette = core.module("palette")
+local Panes = core.module("panes")
+local Review = core.module("review")
 local truthy = core.truthy
 for _, part in ipairs({
     "state",
@@ -48,16 +56,16 @@ local actions = {
         },
         run = function(actx, args)
             if not args.argv then
-                if I.interactive(actx) then return I.run_prompt(actx) end
+                if Palette.interactive(actx) then return Palette.run_prompt(actx) end
                 error("label and argv are required", 0)
             end
             if not args.label or args.label == "" then error("label is required", 0) end
-            local argv, keep, message = I.decode_argv(args.argv), truthy(args.keep), nil
+            local argv, keep, message = core.decode_argv(args.argv), truthy(args.keep), nil
             if truthy(args.watch) then
-                argv, message = I.watch_argv(args.label, argv, args)
+                argv, message = Panes.watch_argv(args.label, argv, args)
                 keep = true
             end
-            local block_id, note = I.open_beside(actx, {
+            local block_id, note = Panes.open_beside(actx, {
                 label = args.label,
                 argv = argv,
                 message = message,
@@ -78,10 +86,10 @@ local actions = {
         args = { path = "string?", search_path = "string?", place = "string?" },
         run = function(actx, args)
             if not args.path then
-                if I.interactive(actx) then return I.show_markdown_pick(actx) end
+                if Palette.interactive(actx) then return Markdown.show_markdown_pick(actx) end
                 error("path is required", 0)
             end
-            return I.show_markdown(actx, args)
+            return Markdown.show_markdown(actx, args)
         end,
     },
     {
@@ -100,11 +108,11 @@ local actions = {
         },
         run = function(actx, args)
             if not args.targets then
-                if I.interactive(actx) then return I.edit_pick(actx, args) end
+                if Palette.interactive(actx) then return Palette.edit_pick(actx, args) end
                 error("targets is required", 0)
             end
-            return I.edit(actx, {
-                targets = I.decode_argv(args.targets),
+            return Editor.edit(actx, {
+                targets = core.decode_argv(args.targets),
                 cwd = args.cwd,
                 search_path = args.search_path,
                 focus = args.focus ~= "0",
@@ -128,10 +136,10 @@ local actions = {
             place = "string?",
         },
         run = function(actx, args)
-            if not args.scope and not args.revset and I.interactive(actx) then
-                return I.review_menu(actx, args)
+            if not args.scope and not args.revset and Palette.interactive(actx) then
+                return Palette.review_menu(actx, args)
             end
-            return I.open_review(actx, args)
+            return Review.open_review(actx, args)
         end,
     },
     {
@@ -145,7 +153,7 @@ local actions = {
             if_closed = "string?",
             block = "string?",
         },
-        run = function(actx, args) return I.review_comments(actx, args) end,
+        run = function(actx, args) return Review.review_comments(actx, args) end,
     },
     {
         name = "beside_close",
@@ -153,10 +161,10 @@ local actions = {
         description = "Closes the panes rex-beside opened in this tab; from the palette, asks which: the finished ones, all, or one.",
         args = { label = "string?", force = "string?" },
         run = function(actx, args)
-            if not args.label and not args.force and I.interactive(actx) then
-                return I.close_menu(actx)
+            if not args.label and not args.force and Palette.interactive(actx) then
+                return Palette.close_menu(actx)
             end
-            return { closed = I.close_side_panes(actx, args.label, truthy(args.force)) }
+            return { closed = Panes.close_side_panes(actx, args.label, truthy(args.force)) }
         end,
     },
     {
@@ -166,8 +174,8 @@ local actions = {
         keywords = "status running done error",
         args = { label = "string?" },
         run = function(actx, args)
-            if I.interactive(actx) then return I.panes_menu(actx) end
-            return { report = I.status(actx, args.label) }
+            if Palette.interactive(actx) then return Palette.panes_menu(actx) end
+            return { report = Panes.status(actx, args.label) }
         end,
     },
     {
@@ -177,11 +185,11 @@ local actions = {
         keywords = "agents parallel worktree",
         args = { cwd = "string?", search_path = "string?" },
         run = function(actx, args)
-            if I.interactive(actx) then
-                return I.agents_menu(actx, args.cwd or I.caller_cwd(actx))
+            if Palette.interactive(actx) then
+                return Palette.agents_menu(actx, args.cwd or core.caller_cwd(actx))
             end
             return {
-                report = I.agents(actx, args.cwd or I.caller_cwd(actx), args.search_path),
+                report = Agents.agents(actx, args.cwd or core.caller_cwd(actx), args.search_path),
             }
         end,
     },
@@ -192,11 +200,11 @@ local actions = {
         keywords = "cowork shared shell production deploy",
         args = { focus = "string?", shell = "string?" },
         run = function(actx, args)
-            local focus = I.interactive(actx)
+            local focus = Palette.interactive(actx)
             if args.focus then focus = truthy(args.focus) end
-            local block_id = I.open_cowork(actx, {
+            local block_id = Cowork.open_cowork(actx, {
                 focus = focus,
-                shell = args.shell and I.decode_argv(args.shell),
+                shell = args.shell and core.decode_argv(args.shell),
             })
             return { block_id = block_id }
         end,
@@ -206,20 +214,20 @@ local actions = {
         title = "Suggest in the Cowork Shell",
         description = "Types a command at the cowork shell's empty prompt without running it.",
         args = { text = "string" },
-        run = function(actx, args) return I.cowork_suggest(actx, args.text) end,
+        run = function(actx, args) return Cowork.cowork_suggest(actx, args.text) end,
     },
     {
         name = "beside_cowork_next",
         title = "Check the Cowork Shell",
         description = "Reports what is new in the cowork shell since the last report, if anything.",
-        run = function(actx) return I.cowork_next(actx) end,
+        run = function(actx) return Cowork.cowork_next(actx) end,
     },
     {
         name = "beside_info",
         title = "rex-beside Info",
         description = "Reports rex-beside's version, Markdown viewer and editor.",
         args = { search_path = "string?", visual = "string?", editor = "string?" },
-        run = function(_, args) return I.info(args) end,
+        run = function(_, args) return Config.info(args) end,
     },
 }
 
@@ -232,7 +240,7 @@ local actions = {
 ---@param ctx RexPaneSetupContext?
 function M.setup(opts, ctx)
     M.warnings = {}
-    M.config = I.check_config(opts, function(message)
+    M.config = Config.check_config(opts, function(message)
         M.warnings[#M.warnings + 1] = message
         rex.log("warn", "beside: " .. message)
     end)

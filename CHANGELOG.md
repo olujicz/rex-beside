@@ -24,6 +24,8 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
   format tuicr writes it in (a space or `T`, fractions, an offset).
 - `beside --next` looks at the cowork shell less often the longer nothing
   happens (every 0.5s, then 1s, then 2s).
+- For contributors: each Lua module keeps its functions in its own table
+  (`core.module("panes")`) instead of one shared internal table.
 
 ## 0.1.0 (2026-11-30)
 

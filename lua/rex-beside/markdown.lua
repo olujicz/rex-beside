@@ -1,19 +1,23 @@
 -- rex-beside: Showing Markdown beside the caller, and the Markdown file picker.
 local core = require("rex-beside.core")
-local M, I = core.M, core.I
+local M = core.M
+local Markdown = core.module("markdown")
+local Palette = core.module("palette")
+local Panes = core.module("panes")
+local Viewer = core.module("viewer")
 local exec_ok = core.exec_ok
 
 -- What a Markdown pane shows, for --status: the file, with ~ for the home
 -- folder, or "piped Markdown" for text piped to the command.
-function I.markdown_detail(path, home)
+function Markdown.markdown_detail(path, home)
     if path:match("/stdin%-[^/]*%.md$") then return "Showing piped Markdown" end
-    return "Showing " .. I.home_short(path, home)
+    return "Showing " .. core.home_short(path, home)
 end
 
 -- Opens a Markdown file beside the caller. args: path (absolute),
 -- search_path? (the caller's PATH, for finding the viewer), place?
-function I.show_markdown(ctx, args)
-    I.require_local(ctx)
+function Markdown.show_markdown(ctx, args)
+    core.require_local(ctx)
     local path = args.path
     if not path:match("^/") then error("path must be absolute: " .. path, 0) end
     local dir = path:match("^(.*)/[^/]*$")
@@ -27,14 +31,14 @@ function I.show_markdown(ctx, args)
     end
     file:close()
 
-    local viewer = I.resolve_viewer(
+    local viewer = Viewer.resolve_viewer(
         (M.config or {}).markdown_viewer,
-        function(name) return I.find_executable(name, args.search_path) end
+        function(name) return Viewer.find_executable(name, args.search_path) end
     )
-    local block_id, note = I.open_beside(ctx, {
+    local block_id, note = Panes.open_beside(ctx, {
         label = "markdown",
-        detail = I.markdown_detail(path),
-        argv = I.viewer_argv(viewer, path),
+        detail = Markdown.markdown_detail(path),
+        argv = core.viewer_argv(viewer, path),
         cwd = dir,
         place = args.place,
     })
@@ -43,20 +47,22 @@ end
 
 -- Markdown files under the caller's Git root (or its directory), for the
 -- picker. Returns the root and the paths relative to it, by name.
-function I.markdown_files(cwd) return I.project_files(cwd, "*.md") end
+function Markdown.markdown_files(cwd) return Palette.project_files(cwd, "*.md") end
 
-function I.show_markdown_pick(ctx)
-    I.require_pane(ctx)
-    I.require_local(ctx)
-    local root, files = I.markdown_files(I.caller_cwd(ctx))
+function Markdown.show_markdown_pick(ctx)
+    core.require_pane(ctx)
+    core.require_local(ctx)
+    local root, files = Markdown.markdown_files(core.caller_cwd(ctx))
     if #files == 0 then error("No Markdown files under " .. root, 0) end
     local times
-    files, times = I.recent_first(root, files)
-    local path = I.picked(rex.ui.pick({
+    files, times = Palette.recent_first(root, files)
+    local path = Palette.picked(rex.ui.pick({
         title = "Show Markdown Beside",
         confirm = "Show",
-        items = I.pick_items(root, files, times, os.time()),
+        items = Palette.pick_items(root, files, times, os.time()),
     }))
     if not path then return nil end
-    return I.show_markdown(ctx, { path = path })
+    return Markdown.show_markdown(ctx, { path = path })
 end
+
+return Markdown

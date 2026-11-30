@@ -2,7 +2,10 @@
 -- one pane per tab, later files open in it over its socket. Other editors
 -- get one pane, opened once with every file.
 local core = require("rex-beside.core")
-local I = core.I
+local Editor = core.module("editor")
+local Panes = core.module("panes")
+local State = core.module("state")
+local Viewer = core.module("viewer")
 local call, exec_ok = core.call, core.exec_ok
 
 -- A target as typed: FILE, FILE:LINE or FILE:LINE:COL, relative to cwd.
@@ -23,7 +26,7 @@ local function normalize(path, cwd)
     return "/" .. table.concat(parts, "/")
 end
 
-function I.parse_target(spec, cwd, exists)
+function Editor.parse_target(spec, cwd, exists)
     local function absolute(p) return normalize(p, cwd) end
     if exists(absolute(spec)) then return { path = absolute(spec) } end
     local file, line, col = spec:match("^(.+):(%d+):(%d+)$")
@@ -37,14 +40,14 @@ end
 -- Picks the editor: the caller's VISUAL, then EDITOR, then nvim if
 -- installed, else vi. find(name) returns a path or nil. Neovim when the
 -- program is named nvim.
-function I.resolve_editor(env, find)
-    local argv = I.words(env.visual)
-        or I.words(env.editor)
+function Editor.resolve_editor(env, find)
+    local argv = core.words(env.visual)
+        or core.words(env.editor)
         or (find("nvim") and { "nvim" })
         or { "vi" }
     local path = argv[1]:find("/", 1, true) and argv[1] or find(argv[1])
     if not path then error("editor not found: " .. argv[1], 0) end
-    local resolved = I.with_path(argv, path)
+    local resolved = Viewer.with_path(argv, path)
     return { argv = resolved, nvim = path:match("[^/]+$") == "nvim" }
 end
 
@@ -70,20 +73,20 @@ end
 
 -- Starts Neovim listening on socket, at the first target's line and
 -- column, with every target open.
-function I.nvim_start_argv(editor_argv, socket, targets)
+function Editor.nvim_start_argv(editor_argv, socket, targets)
     local first = targets[1]
     return editor_cmd(editor_argv, { "--listen", socket }, cursor_cmd(first) or first.line, targets)
 end
 
 -- Opens every target in any other editor, at the first one's line (the
 -- common +LINE form).
-function I.plain_editor_argv(editor_argv, targets)
+function Editor.plain_editor_argv(editor_argv, targets)
     return editor_cmd(editor_argv, {}, targets[1].line, targets)
 end
 
 -- The --remote-expr that opens target in a running Neovim. :drop switches
 -- to the file if it's open, else opens it, and never closes other buffers.
-function I.nvim_open_expr(target)
+function Editor.nvim_open_expr(target)
     local quoted = "'" .. target.path:gsub("'", "''") .. "'"
     local expr = ("execute('drop %s' . fnameescape(%s))"):format(
         target.line and ("+" .. target.line .. " ") or "",
@@ -97,18 +100,18 @@ end
 -- ---- Opening files --------------------------------------------------------
 
 -- Sends a --remote-expr to the Neovim on socket. Returns ok and its output.
-function I.nvim_expr(nvim, socket, expr)
+function Editor.nvim_expr(nvim, socket, expr)
     local ok, result = exec_ok({ nvim, "--server", socket, "--remote-expr", expr }, { timeout = 2 })
     return ok, ok and (result.stdout:gsub("\n$", "")) or nil
 end
 
-local function answers(nvim, socket) return (I.nvim_expr(nvim, socket, "1")) end
+local function answers(nvim, socket) return (Editor.nvim_expr(nvim, socket, "1")) end
 
 -- Opens targets in the running Neovim, last first, so the first ends up
 -- current, each at its line.
 local function nvim_open_all(nvim, socket, targets)
     for i = #targets, 1, -1 do
-        local ok = I.nvim_expr(nvim, socket, I.nvim_open_expr(targets[i]))
+        local ok = Editor.nvim_expr(nvim, socket, Editor.nvim_open_expr(targets[i]))
         if not ok then error("Neovim didn't open " .. targets[i].path, 0) end
     end
 end
@@ -116,7 +119,7 @@ end
 -- A new socket path in rex-beside's state folder, or the temp folder when
 -- that path would be too long for a socket (about 100 bytes).
 local function new_socket()
-    local dir = I.state_path():gsub("/[^/]+$", "")
+    local dir = State.state_path():gsub("/[^/]+$", "")
     local name = ("nvim-%d-%d.sock"):format(os.time(), math.random(100000, 999999))
     if #dir + #name > 100 then dir = (os.getenv("TMPDIR") or "/tmp"):gsub("/$", "") end
     rex.exec({ "/bin/mkdir", "-p", dir })
@@ -129,7 +132,7 @@ local function short_name(path) return path:match("[^/]+$") or path end
 -- when there is none (or it no longer answers).
 local function edit_nvim(ctx, editor, targets, focus, place, cwd)
     local nvim = editor.argv[1]
-    local st = I.tab_state(ctx)
+    local st = State.tab_state(ctx)
     -- A live editor pane is used, never replaced, even when it doesn't
     -- answer (busy, or its socket file was deleted): it may hold unsaved
     -- changes. A new one starts only when the pane is gone.
@@ -143,7 +146,7 @@ local function edit_nvim(ctx, editor, targets, focus, place, cwd)
                 )
             end
             nvim_open_all(nvim, entry.socket, targets)
-            if focus then I.focus_block(ctx, id) end
+            if focus then core.focus_block(ctx, id) end
             return { id }
         end
     end
@@ -161,9 +164,9 @@ local function edit_nvim(ctx, editor, targets, focus, place, cwd)
         if name:match("^nvim%-%d+%-%d+%.sock$") and not used[path] then os.remove(path) end
     end
     os.remove(socket)
-    local block_id, note = I.open_beside(ctx, {
+    local block_id, note = Panes.open_beside(ctx, {
         label = "editor",
-        argv = I.nvim_start_argv(editor.argv, socket, { targets[1] }),
+        argv = Editor.nvim_start_argv(editor.argv, socket, { targets[1] }),
         wrap = false,
         focus = focus,
         place = place,
@@ -189,14 +192,14 @@ end
 -- Any other editor: one pane labelled editor, opened with every file. It
 -- can't be reached once it runs, so while it is open beside refuses.
 local function edit_plain(ctx, editor, targets, focus, place, cwd)
-    for _, entry in pairs(I.tab_state(ctx).tab) do
+    for _, entry in pairs(State.tab_state(ctx).tab) do
         if entry.editor then
             error("the editor pane is open; finish there and quit it, then try again", 0)
         end
     end
-    local block_id, note = I.open_beside(ctx, {
+    local block_id, note = Panes.open_beside(ctx, {
         label = "editor",
-        argv = I.plain_editor_argv(editor.argv, targets),
+        argv = Editor.plain_editor_argv(editor.argv, targets),
         wrap = false,
         focus = focus,
         place = place,
@@ -211,17 +214,17 @@ end
 -- args: targets (list), cwd, search_path?, focus (boolean), place?, and the
 -- caller's VISUAL and EDITOR as visual, editor. Returns { block_ids,
 -- editor = "nvim" | "plain", note? (see open_beside) }.
-function I.edit(ctx, args)
-    I.require_local(ctx)
+function Editor.edit(ctx, args)
+    core.require_local(ctx)
     if not args.targets or not args.targets[1] then error("name a file to edit", 0) end
-    local cwd = args.cwd or I.caller_cwd(ctx)
+    local cwd = args.cwd or core.caller_cwd(ctx)
     local targets = {}
     for i, spec in ipairs(args.targets) do
-        targets[i] = I.parse_target(spec, cwd, I.file_exists)
+        targets[i] = Editor.parse_target(spec, cwd, core.file_exists)
     end
-    local editor = I.resolve_editor(
+    local editor = Editor.resolve_editor(
         args,
-        function(name) return I.find_executable(name, args.search_path) end
+        function(name) return Viewer.find_executable(name, args.search_path) end
     )
     local edit, name = edit_plain, "plain"
     if editor.nvim then
@@ -236,7 +239,7 @@ end
 -- Raises unless the editor pane entry can be closed without losing work:
 -- Neovim must answer and have no unsaved changes; any other editor can't
 -- be checked.
-function I.check_editor_closable(entry)
+function Editor.check_editor_closable(entry)
     if entry.editor == "plain" then
         error(
             "the editor pane runs an editor rex-beside can't check for unsaved changes;"
@@ -245,7 +248,7 @@ function I.check_editor_closable(entry)
         )
     end
     if entry.editor == "nvim" then
-        local modified = I.nvim_modified(entry.socket, entry.nvim)
+        local modified = Editor.nvim_modified(entry.socket, entry.nvim)
         if not modified then
             error(
                 "the editor isn't answering, so rex-beside can't check it for unsaved changes;"
@@ -266,8 +269,8 @@ end
 
 -- The files with unsaved changes in the Neovim on socket, or nil when it
 -- doesn't answer.
-function I.nvim_modified(socket, nvim)
-    local ok, out = I.nvim_expr(
+function Editor.nvim_modified(socket, nvim)
+    local ok, out = Editor.nvim_expr(
         nvim or "nvim",
         socket,
         [[join(map(getbufinfo({'bufmodified': 1}), {_, b -> empty(b.name) ? '[No Name]' : fnamemodify(b.name, ':~:.')}), "\n")]]
@@ -282,11 +285,13 @@ end
 
 -- What an editor pane shows, for --status: Neovim's current file (asked
 -- over its socket), or the first file another editor opened.
-function I.editor_detail(entry)
+function Editor.editor_detail(entry)
     if entry.editor == "nvim" then
-        local ok, out = I.nvim_expr(entry.nvim or "nvim", entry.socket, [[expand('%:~:.')]])
+        local ok, out = Editor.nvim_expr(entry.nvim or "nvim", entry.socket, [[expand('%:~:.')]])
         if ok then return out end
         return entry.detail or ""
     end
     return short_name(entry.file or "")
 end
+
+return Editor
