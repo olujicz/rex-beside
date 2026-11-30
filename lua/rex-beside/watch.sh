@@ -14,7 +14,7 @@ shift 6
 now() { date +%s; }
 start=$(now)
 deadline=$((start + timeout))
-round=0 rc=0 pid=''
+round=0 rc=0 pid='' changed=$start
 out=$(mktemp "${TMPDIR:-/tmp}/beside-watch.XXXXXX") || exit 1
 
 # fmt_secs N: 45s, 2m13s or 1h02m.
@@ -73,14 +73,17 @@ run_until_deadline() {
 }
 
 # show [CLOSING]: redraws the pane: a header, the last round's output, the
-# status command's exit status when it failed, and the closing line.
+# status command's exit status when it failed, and the closing line. From
+# round 2 the header says when the output last changed, so a stall shows.
 show() {
     elapsed=$(($(now) - start))
     left=$((timeout - elapsed))
     [ "$left" -ge 0 ] || left=0
+    since=''
+    [ "$round" -lt 2 ] || since=" · changed $(fmt_secs $(($(now) - changed))) ago"
     printf '\033[H\033[2J\033[3J'
-    printf '%s · round %s · %s elapsed · %s left\n' "$label" "$round" \
-        "$(fmt_secs "$elapsed")" "$(fmt_secs "$left")"
+    printf '%s · round %s · %s elapsed · %s left%s\n' "$label" "$round" \
+        "$(fmt_secs "$elapsed")" "$(fmt_secs "$left")" "$since"
     cat "$out"
     [ "$rc" -eq 0 ] || printf '(status command exited %s)\n' "$rc"
     [ -z "${1:-}" ] || printf 'beside: %s\n' "$1"
@@ -113,6 +116,7 @@ while :; do
     round=$((round + 1))
     run_until_deadline /dev/null "$@"
     rc=$?
+    cmp -s "$out.next" "$out" || changed=$(now)
     mv "$out.next" "$out"
     if [ "$rc" -eq 124 ] && [ "$(now)" -ge "$deadline" ]; then
         rc=0

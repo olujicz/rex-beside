@@ -213,8 +213,9 @@ beside watch deploy --until "grep -q ready" -- kubectl get pods
 beside watch deploy -w --every 10s --timeout 1h --fail "grep -q Failed" -- make status
 ```
 
-Without `-w` it returns at once; collect the result later with
-`beside wait deploy`.
+The header shows the round, the time left and how long ago the output
+last changed, so a stalled rollout stands out. Without `-w` it returns at
+once; collect the result later with `beside wait deploy`.
 
 ### Show Markdown and edit files
 

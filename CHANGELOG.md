@@ -5,6 +5,11 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside watch` says in its header how long ago the output last changed
+  (`changed 6m ago`), so a stalled rollout stands out. The skill tells
+  agents which tools give a readable pane for Argo CD syncs and rollouts
+  (`argocd app get`, `kubectl status`, `hwatch`) and how to write a status
+  command people can read at a glance.
 - `beside cowork` opens the shared shell on the right of your pane instead
   of the left, where your other side panes go. It still never joins their
   stack: it isn't evened out with them or replaced.

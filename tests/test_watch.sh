@@ -22,6 +22,8 @@ out=$(cli w1 --watch --every 1 --until "grep -q 'step 2'" -w -- sh "$RP_TMP/coun
 printf '%s\n' "$out" | tail -n 1 | grep -Eq '^beside: converged after [0-9]+s \(2 rounds\)$' || rp_fail "converge: output is $out"
 printf '%s\n' "$out" | grep -qx 'step 2' || rp_fail "converge: no last output in $out"
 [ "$(printf '%s\n' "$out" | grep -c '^w1 · round')" = 1 ] || rp_fail "converge: earlier rounds were kept: $out"
+# The output changed in the last round.
+printf '%s\n' "$out" | grep -Eq '^w1 · round 2 · .* left · changed [01]s ago$' || rp_fail "converge: header is $out"
 
 # The check gets quotes and spaces unchanged.
 cli w2 --watch --every 1 --until "grep -q 'a b'" -w -- echo 'a b' >/dev/null 2>&1 || rp_fail "quoted check: exit status"
@@ -36,6 +38,10 @@ start=$(date +%s)
 cli w4 --watch --every 1 --timeout 2 --until false -w -- echo x >/dev/null 2>&1
 [ $? -eq 124 ] || rp_fail "timeout: exit status"
 [ $(($(date +%s) - start)) -le 6 ] || rp_fail "timeout: took too long"
+
+# Output that stays the same: the header counts from the first round.
+cli w7 --watch --every 1 --timeout 4 --until false -w -- echo same >"$RP_TMP/w7.out" 2>/dev/null
+grep -Eq '^w7 · round [0-9]+ · .* changed [2-9]s ago$' "$RP_TMP/w7.out" || rp_fail "unchanged: $(cat "$RP_TMP/w7.out")"
 
 # Without -w: exit 0 and a block ID; the pane works and --wait collects it.
 out=$(cli w6 --watch --every 1 --until "grep -q 'step 3'" -- sh "$RP_TMP/counter.sh" "$RP_TMP/c6" 2>/dev/null) || rp_fail "no -w: exit status"

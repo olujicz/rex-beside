@@ -216,8 +216,9 @@ guarded this way.
   `run.sh` and keeps the pane. `watch.sh` runs the status command each
   round in the background and polls it, so it can cut off a round that
   runs past `--timeout`: TERM to the round and every process under it,
-  then KILL after a second for what is left. It redraws the pane with a header, the round's
-  output and, at the end, a closing line. `-w` then waits as above.
+  then KILL after a second for what is left. It redraws the pane with a header (with how long ago
+  the output last changed, compared with `cmp`), the round's output and, at
+  the end, a closing line. `-w` then waits as above.
 
 | Status | Meaning                                                       |
 | ------ | ------------------------------------------------------------- |
