@@ -252,7 +252,9 @@ since it can't check it.
 right of the caller (the same split as a pane that starts the right
 stack). It runs Rex's default terminal, the user's login shell, unchanged.
 Its entry has `cowork = true`, and it is not a stack member: one pane,
-never evened out, skipped by `tab_place` and `stack_members`. Like an editor, a command never replaces
+never evened out, skipped by `tab_place` and `stack_members`. A right
+stack started while the shell is right of the caller splits the shell in
+half instead of the caller, so the order is always caller, shell, stack. Like an editor, a command never replaces
 it and a bare `beside close` leaves it.
 
 Nothing runs inside the shell for rex-beside. Everything comes from Rex's

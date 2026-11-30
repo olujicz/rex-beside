@@ -110,7 +110,11 @@ Layout.min_cols, Layout.min_rows = 30, 6
 -- The columns and rows a new pane at place would get, in a window of
 -- win = { cols, rows }: a share pct of the caller when it starts the stack
 -- (members, the stack's rects, is empty), else an equal share of the stack.
-function Layout.new_pane_size(place, win, caller, members, pct)
+-- A right stack starts by halving shell, the cowork shell's rect, if given.
+function Layout.new_pane_size(place, win, caller, members, pct, shell)
+    if #members == 0 and place == "right" and shell then
+        return shell[3] * win[1] / 2, shell[4] * win[2]
+    end
     if #members == 0 then
         local cols, rows = caller[3] * win[1], caller[4] * win[2]
         if place == "right" then return cols * pct / 100, rows end
@@ -147,6 +151,17 @@ function Layout.tab_place(st)
         end
     end
     return place
+end
+
+-- The tab's cowork shell when it is on screen right of the caller, its
+-- block ID and rect, else nil. A right stack starts after it.
+function Layout.cowork_beside(st, rects, caller_id)
+    local caller = rects[caller_id]
+    if not caller then return nil end
+    for id, e in pairs(st.tab) do
+        local r = e.cowork and rects[id]
+        if r and math.abs(r[1] - (caller[1] + caller[3])) < 0.01 then return id, r end
+    end
 end
 
 -- The tab's side panes on screen in the stack at place, ordered along it.
