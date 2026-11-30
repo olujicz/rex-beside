@@ -419,21 +419,22 @@ local function cowork(ctx)
     return id, b
 end
 
-test("the cowork shell opens on the left once per tab", function()
+test("the cowork shell opens on the right once per tab", function()
     local ctx = fake:session()
     local id, new = I.open_cowork(ctx, {})
     assert(new, "new")
-    eq(fake:geometry(id), "0 0 45 100", "left")
+    eq(fake:geometry(id), "55 0 45 100", "right")
     eq(fake:block(id).label, "cowork", "label")
     local again, new2 = I.open_cowork(ctx, { focus = true })
     eq({ again, new2 }, { id, false }, "found again")
     eq(fake.sessions[ctx.session_id].focused, id, "focused")
-    eq(state_file()[1].place, "left", "place")
+    eq(state_file()[1].place, "right", "place")
     -- It isn't a stack: the next pane goes by the caller's shape, which
     -- is now 165 x 60 cells (1320 x 960 px), so below.
     local a = open(ctx, "a")
     eq(state_file()[2].place, "below", "a goes below")
-    eq(fake:geometry(a), "45 55 55 45", "a below the caller")
+    eq(fake:geometry(a), "0 55 55 45", "a below the caller")
+    eq(fake:geometry(id), "55 0 45 100", "the shell keeps its size")
 end)
 
 test("suggest types into an empty line", function()

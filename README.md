@@ -309,7 +309,7 @@ beside says so on stderr.
 
 For a deploy or a production change you may want your own hands on the
 commands, with an agent beside you as a second pair of eyes. `cowork` opens
-your normal login shell on the left of your pane, one per tab. You type and
+your normal login shell on the right of your pane, one per tab. You type and
 press Enter there; the agent types suggestions at your prompt and follows
 what happens.
 

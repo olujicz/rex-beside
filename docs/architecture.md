@@ -96,7 +96,7 @@ The file is a JSON array with one entry per pane:
 | `session_id`               | The Rex session.                                                     |
 | `block_id`                 | The pane.                                                            |
 | `window_id`                | The tab it was opened in.                                            |
-| `place`                    | `right` or `below` (`left` for the cowork shell).                    |
+| `place`                    | `right` or `below` (`right` for the cowork shell too).               |
 | `detail`                   | What `beside status` shows while the pane has no status.             |
 | `editor`                   | `nvim` or `plain` for an editor pane.                                |
 | `socket`, `nvim`           | The Neovim socket and program, for a Neovim pane.                    |
@@ -248,10 +248,10 @@ since it can't check it.
 ## Cowork shell
 
 `beside cowork` opens one shared shell per tab, labelled `cowork`, on the
-left of the caller (a split with `side = "before"`, whose ratio is the new
-pane's share). It runs Rex's default terminal, the user's login shell,
-unchanged. `left` is not a stack: one pane, never evened out, ignored by
-`tab_place` and `stack_members`. Like an editor, a command never replaces
+right of the caller (the same split as a pane that starts the right
+stack). It runs Rex's default terminal, the user's login shell, unchanged.
+Its entry has `cowork = true`, and it is not a stack member: one pane,
+never evened out, skipped by `tab_place` and `stack_members`. Like an editor, a command never replaces
 it and a bare `beside close` leaves it.
 
 Nothing runs inside the shell for rex-beside. Everything comes from Rex's

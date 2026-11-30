@@ -5,6 +5,9 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside cowork` opens the shared shell on the right of your pane instead
+  of the left, where your other side panes go. It still never joins their
+  stack: it isn't evened out with them or replaced.
 - `beside handoff AGENT` continues your agent's conversation in another
   agent (`claude`, `codex`, `pi`, `opencode`) in a pane beside you, and
   `beside resume THREAD` (or `--search WORDS`) reopens an earlier one, with

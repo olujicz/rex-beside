@@ -29,7 +29,7 @@ Opens panes beside your Rex pane, without taking focus.
   comments                      print the comments of the last review
   status [LABEL]                list this tab's side panes
   close [LABEL]                 close a pane, or the finished ones
-  cowork                        open a shared shell on the left
+  cowork                        open a shared shell on the right
   suggest TEXT                  type TEXT at the shared shell's prompt
   next                          wait for what happens next in the shared shell
   agents                        list the other coding agents in Rex
@@ -168,7 +168,7 @@ EOF
             cat <<'EOF'
 Usage: beside cowork
 
-Opens a shared shell on the left of your pane, your normal login shell,
+Opens a shared shell on the right of your pane, your normal login shell,
 where you run commands and an agent follows them. Prints its block ID (the
 tab's existing one if open).
 EOF

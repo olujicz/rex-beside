@@ -138,20 +138,21 @@ function Layout.roomy_place(wanted, size)
 end
 
 -- The place of the tab's most recently opened side pane, or nil when it
--- has none.
+-- has none. The cowork shell is no stack, so it doesn't count.
 function Layout.tab_place(st)
     local place
     for _, e in ipairs(st.entries) do
-        if st.tab[e.block_id] and Layout.valid_place(e.place) then place = e.place end
+        if st.tab[e.block_id] and not e.cowork and Layout.valid_place(e.place) then place = e.place end
     end
     return place
 end
 
 -- The tab's side panes on screen in the stack at place, ordered along it.
+-- The cowork shell sits on the right too but is never part of a stack.
 function Layout.stack_members(st, rects, place)
     local ids = {}
     for id, e in pairs(st.tab) do
-        if rects[id] and (e.place or "right") == place then ids[#ids + 1] = id end
+        if rects[id] and not e.cowork and (e.place or "right") == place then ids[#ids + 1] = id end
     end
     local axis = place == "below" and 1 or 2
     table.sort(ids, function(a, b) return rects[a][axis] < rects[b][axis] end)

@@ -198,7 +198,7 @@ local actions = {
     {
         name = "beside_cowork",
         title = "Cowork Shell",
-        description = "Opens a shared shell on the left of the calling pane, where you run commands and an agent suggests and follows them.",
+        description = "Opens a shared shell on the right of the calling pane, where you run commands and an agent suggests and follows them.",
         keywords = "cowork shared shell production deploy",
         args = { focus = "string?", shell = "string?" },
         run = function(actx, args)

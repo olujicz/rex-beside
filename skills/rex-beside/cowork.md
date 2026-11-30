@@ -1,15 +1,15 @@
 # Work together in a shared shell
 
-The user runs commands in the shared shell on the left; you suggest and
+The user runs commands in the shared shell on the right; you suggest and
 follow. Open it only when they agreed or asked for it.
 
 ```sh
-beside cowork                    # open it on the left (or get the tab's one): block ID
+beside cowork                    # open it on the right (or get the tab's one): block ID
 beside suggest 'kubectl rollout status deploy/api'   # type it at the prompt, no Enter
 beside next --timeout 90s        # wait for what happens next and print it
 ```
 
-- Tell the user the shell is on the left and that nothing runs until they
+- Tell the user the shell is on the right and that nothing runs until they
   press Enter.
 - Start `beside next --timeout DUR` right after opening (its first look
   only notes what is already there, such as a login banner) and keep one

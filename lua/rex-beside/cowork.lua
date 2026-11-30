@@ -1,4 +1,4 @@
--- rex-beside: The cowork shell, a shared shell on the left where the user runs
+-- rex-beside: The cowork shell, a shared shell on the right where the user runs
 -- commands, an agent types suggestions without running them, and the agent
 -- hears what happened. Everything is read from outside the shell.
 local core = require("rex-beside.core")
@@ -225,7 +225,7 @@ function Cowork.cowork_state(ctx, block_id)
     return "working", fg.argv0 or fg.name or ""
 end
 
--- Opens the tab's cowork shell on the left of the caller, or finds the one
+-- Opens the tab's cowork shell on the right of the caller, or finds the one
 -- it has. opts: focus (boolean), shell (an argv, for tests; else Rex starts
 -- the user's login shell). Returns the block ID and whether it is new.
 function Cowork.open_cowork(ctx, opts)
@@ -237,13 +237,13 @@ function Cowork.open_cowork(ctx, opts)
     local pct = (M.config or {}).ratio or Config.default_ratio
     local options = { cwd = core.caller_cwd(ctx) }
     if opts.shell then options.command = opts.shell end
+    local split = core.split_params("right", pct)
     local created = core.call("session.new_split", {
         session_id = ctx.session_id,
         anchor_id = ctx.block_id,
-        direction = "horizontal",
-        side = "before",
-        -- With side "before", the ratio is the new pane's share.
-        ratio = core.round2(pct / 100),
+        direction = split.direction,
+        side = split.side,
+        ratio = split.ratio,
         focus = opts.focus == true,
         layout = rex.layout.block({
             flavor = core.terminal .. ".shell",
@@ -257,7 +257,7 @@ function Cowork.open_cowork(ctx, opts)
         session_id = ctx.session_id,
         block_id = block_id,
         window_id = st.window,
-        place = "left",
+        place = "right",
         cowork = true,
     }
     local saved, err = pcall(State.save_state, ctx, st, { entry })

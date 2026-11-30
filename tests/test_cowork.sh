@@ -1,5 +1,5 @@
 #!/bin/sh
-# The cowork shell: a shared shell on the left of the caller, where the
+# The cowork shell: a shared shell on the right of the caller, where the
 # user runs commands and an agent types suggestions and hears what happened.
 # The test's shell is /bin/sh, so nothing depends on the tester's own shell.
 set -u
@@ -21,11 +21,11 @@ w_of() { xs | awk -v l="$1" '$1 == l { print $3 }'; }
 rex api call session.set_block_label \
     "{\"session_id\":\"$RP_SESSION\",\"block_id\":\"$RP_BLOCK\",\"label\":\"caller\"}" >/dev/null
 
-# Opening it puts one cowork pane on the left of the caller.
+# Opening it puts one cowork pane on the right of the caller.
 id=$(rp_do beside_cowork shell='["/bin/sh"]' | jq -r .block_id) || rp_fail "open cowork"
 case $id in block:*) ;; *) rp_fail "no block ID: $id" ;; esac
 [ "$(rp_count_label cowork)" = 1 ] || rp_fail "no cowork pane"
-[ "$(x_of cowork)" -lt "$(x_of caller)" ] || rp_fail "cowork isn't left of the caller: $(xs | tr '\n' ';')"
+[ "$(x_of cowork)" -gt "$(x_of caller)" ] || rp_fail "cowork isn't right of the caller: $(xs | tr '\n' ';')"
 # It takes setup's ratio (45%) of what the caller had.
 [ "$(w_of cowork)" = 45 ] || rp_fail "cowork width: $(xs | tr '\n' ';')"
 
