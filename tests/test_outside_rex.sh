@@ -43,4 +43,18 @@ out --timeout 5 x -- true >/dev/null 2>&1
 out --force notes.md >/dev/null 2>&1
 [ $? -eq 2 ] || rp_fail "--force with Markdown was accepted"
 out --version | grep -q '^rex-beside ' || rp_fail "--version outside Rex"
+
+# A command name before -- is that command, not a label: only run and watch
+# run a command, and they need a label before --.
+for cmd in suggest show 'show f.md' wait status close next resume run 'run -k' 'watch -w'; do
+    # shellcheck disable=SC2086 # a command and its options
+    got=$(out $cmd -- echo ran 2>/dev/null)
+    [ $? -eq 2 ] || rp_fail "beside $cmd -- echo ran did not exit 2"
+    [ -z "$got" ] || rp_fail "beside $cmd -- echo ran ran the command"
+done
+# For suggest, -- ends the options: the next word is the text.
+needs_rex suggest -- 'echo ran'
+needs_rex suggest -- --
+[ "$(out run x -- echo ran)" = ran ] || rp_fail "beside run x -- CMD did not run"
+[ "$(out x -- echo ran)" = ran ] || rp_fail "beside LABEL -- CMD did not run"
 exit 0
