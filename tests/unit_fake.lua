@@ -437,6 +437,32 @@ test("the cowork shell opens on the right once per tab", function()
     eq(fake:geometry(id), "55 0 45 100", "the shell keeps its size")
 end)
 
+test("the right stack starts after the cowork shell", function()
+    local ctx = fake:session()
+    local id = I.open_cowork(ctx, {})
+    local a = open(ctx, "a", { place = "right" })
+    eq(state_file()[2].place, "right", "a on the right")
+    eq(fake:geometry(ctx.block_id), "0 0 55 100", "the caller keeps its size")
+    local sx = tonumber(fake:geometry(id):match("^%S+"))
+    local ax = tonumber(fake:geometry(a):match("^%S+"))
+    assert(
+        sx == 55 and ax > sx,
+        "caller | cowork | a: " .. fake:geometry(id) .. " / " .. fake:geometry(a)
+    )
+    -- The next one joins the stack after a, not the shell.
+    local b = open(ctx, "b", { place = "right" })
+    eq(fake:geometry(b):match("^%S+"), fake:geometry(a):match("^%S+"), "b stacks under a")
+end)
+
+test("a cowork shell opened after the stack goes between them", function()
+    local ctx = fake:session()
+    local a = open(ctx, "a", { place = "right" })
+    local id = I.open_cowork(ctx, {})
+    local sx = tonumber(fake:geometry(id):match("^%S+"))
+    local ax = tonumber(fake:geometry(a):match("^%S+"))
+    assert(ax > sx, "caller | cowork | a: " .. fake:geometry(id) .. " / " .. fake:geometry(a))
+end)
+
 test("suggest types into an empty line", function()
     local ctx = fake:session()
     local _, b = cowork(ctx)

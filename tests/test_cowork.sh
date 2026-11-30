@@ -29,6 +29,12 @@ case $id in block:*) ;; *) rp_fail "no block ID: $id" ;; esac
 # It takes setup's ratio (45%) of what the caller had.
 [ "$(w_of cowork)" = 45 ] || rp_fail "cowork width: $(xs | tr '\n' ';')"
 
+# A right stack starts after the shell, which stays next to the caller.
+cli run side1 -p right -- sleep 60 >/dev/null 2>&1 || rp_fail "open side1"
+[ "$(x_of side1)" -gt "$(x_of cowork)" ] || rp_fail "side1 isn't after the shell: $(xs | tr '\n' ';')"
+[ "$(w_of caller)" = 55 ] || rp_fail "the caller shrank: $(xs | tr '\n' ';')"
+cli --close side1 >/dev/null 2>&1 || rp_fail "close side1"
+
 # Asking again gives the same pane.
 again=$(cli --cowork) || rp_fail "--cowork again: $again"
 [ "$again" = "$id" ] || rp_fail "--cowork again gave $again, want $id"

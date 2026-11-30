@@ -157,6 +157,7 @@ function Panes.open_beside(ctx, opts)
     if not Layout.valid_place(wanted) then error("place must be right or below", 0) end
     local pct = config.ratio or Config.default_ratio
     local in_place = replaced_place == wanted
+    local shell, shell_rect = Layout.cowork_beside(st, rects, ctx.block_id)
     -- A new pane goes in the other place when there is no room for a
     -- readable one where it was wanted.
     local place, note = wanted, nil
@@ -166,7 +167,7 @@ function Panes.open_beside(ctx, opts)
             for _, id in ipairs(Layout.stack_members(st, rects, p)) do
                 members[#members + 1] = rects[id]
             end
-            return Layout.new_pane_size(p, win, caller, members, pct)
+            return Layout.new_pane_size(p, win, caller, members, pct, shell_rect)
         end)
         if place ~= wanted then
             local where = { right = "on the right", below = "below" }
@@ -178,12 +179,16 @@ function Panes.open_beside(ctx, opts)
         end
     end
     -- Where in it: in place of the replaced pane, after the stack's last
-    -- pane, or (to start the stack) beside the caller.
+    -- pane, or (to start the stack) beside the caller, or on the right
+    -- after the cowork shell, so the shell stays next to the caller.
     local members = Layout.stack_members(st, rects, place)
     local anchor, split = ctx.block_id, nil
     if in_place then anchor = replace[1] end
     if anchor == ctx.block_id and members[1] then anchor = members[#members] end
-    if anchor ~= ctx.block_id then
+    if anchor == ctx.block_id and place == "right" and shell then
+        anchor = shell
+        split = { direction = "horizontal", side = "after", ratio = 0.5 }
+    elseif anchor ~= ctx.block_id then
         split = { direction = Layout.stack_direction(place), side = "after", ratio = 0.5 }
     else
         split = core.split_params(place, pct)
