@@ -6,7 +6,8 @@
 # Usage: watch.sh LABEL EVERY TIMEOUT UNTIL FAIL -- CMD [ARGS...]
 #   EVERY and TIMEOUT are seconds; UNTIL and FAIL are sh commands that read
 #   one round's output on stdin, or empty.
-# Exits 0 (done), 1 (FAIL matched), 124 (timed out) or 130 (Ctrl+C).
+# Exits 0 (done), 1 (FAIL matched), 124 (timed out), 129 (its pane was
+# closed) or 130 (Ctrl+C).
 label=$1 every=$2 timeout=$3 until_cmd=$4 fail_cmd=$5
 shift 6
 
@@ -98,6 +99,14 @@ stopped() {
     finish 130 "stopped after $(fmt_secs $(($(now) - start)))"
 }
 trap stopped INT TERM
+# The pane was closed: nothing to show any more, only cleaning up.
+# shellcheck disable=SC2329 # runs from the trap
+hung_up() {
+    [ -z "$pid" ] || stop "$pid"
+    rm -f "$out" "$out.next"
+    exit 129
+}
+trap hung_up HUP
 
 while :; do
     [ "$(now)" -lt "$deadline" ] || finish 124 "timed out after $(fmt_secs $(($(now) - start)))"

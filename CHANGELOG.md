@@ -12,6 +12,11 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
   it just opened, instead of leaving a pane it would never touch again.
 - The state file no longer grows forever: entries of sessions this Rex
   server doesn't know are dropped a week after their last save.
+- Every `git` call uses the `git` on your `PATH`, as other programs do.
+  Before, reviews and the palette always ran `/usr/bin/git` and `--agents`
+  searched a fixed list of folders, which missed Nix and other installs.
+- Closing a `--watch` pane stops its status command and removes its temp
+  files; before, both were left behind.
 
 ## 0.1.0 (2026-11-30)
 

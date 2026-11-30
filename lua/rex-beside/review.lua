@@ -312,9 +312,10 @@ end
 
 local exec_ok = core.exec_ok
 
--- The root of the git repository cwd is in. Raises when it isn't in one.
-local function repo_of(cwd)
-    local ok, root = exec_ok({ "/usr/bin/git", "-C", cwd, "rev-parse", "--show-toplevel" })
+-- The root of the git repository cwd is in, with git from search_path.
+-- Raises when it isn't in one.
+local function repo_of(cwd, search_path)
+    local ok, root = exec_ok({ I.git(search_path), "-C", cwd, "rev-parse", "--show-toplevel" })
     if not ok then error(cwd .. " is not in a git repository", 0) end
     return (root.stdout:gsub("\n$", ""))
 end
@@ -338,7 +339,7 @@ end
 function I.open_review(ctx, args)
     I.require_local(ctx)
     local cwd = args.cwd or I.caller_cwd(ctx)
-    local repo = repo_of(cwd)
+    local repo = repo_of(cwd, args.search_path)
     local scope = args.scope or "worktree"
     if not scope_names[scope] then error("scope must be worktree, staged or commits", 0) end
     local tool = I.resolve_review_tool(
@@ -395,7 +396,8 @@ function I.review_comments(ctx, args)
     I.require_local(ctx)
     I.require_pane(ctx)
     -- The caller's repository only matters when no block names the review.
-    local repo = args.block == nil and repo_of(args.cwd or I.caller_cwd(ctx)) or nil
+    local repo = args.block == nil and repo_of(args.cwd or I.caller_cwd(ctx), args.search_path)
+        or nil
     -- The review in args.block, else the newest of this repo's.
     local record, block_id
     for _, e in ipairs(I.read_state()) do
@@ -413,7 +415,7 @@ function I.review_comments(ctx, args)
         error("no review that rex-beside opened for " .. repo, 0)
     end
     -- Comments are read from the review's own repository.
-    repo = record.repo or repo or repo_of(args.cwd or I.caller_cwd(ctx))
+    repo = record.repo or repo or repo_of(args.cwd or I.caller_cwd(ctx), args.search_path)
     if core.truthy(args.if_closed) and review_running(ctx, block_id) then
         return { open = true, block_id = block_id }
     end

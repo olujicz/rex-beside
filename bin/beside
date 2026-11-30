@@ -582,7 +582,7 @@ case $mode in
         exit 0
         ;;
     agents)
-        report=$(rex_call beside_agents report -- cwd="$PWD") || exit
+        report=$(rex_call beside_agents report -- cwd="$PWD" search_path="$PATH") || exit
         if [ -z "$report" ]; then
             echo "no other agents"
             exit 0

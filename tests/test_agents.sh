@@ -44,4 +44,12 @@ printf '%s\n' "$out" | grep -q "^aider${tab}.*/repo${tab}main${tab}SAME CHECKOUT
 out=$(report "$outside/plain")
 # Only the relation column counts: the checkout's own path may say "worktree".
 printf '%s\n' "$out" | awk -F "$tab" '$6 != ""' | grep -q . && rp_fail "relation from a plain folder: $out"
+
+# git comes from the caller's PATH, as every other program does.
+mkdir -p "$RP_TMP/gitbin"
+real_git=$(command -v git)
+printf '#!/bin/sh\necho used >>"%s"\nexec "%s" "$@"\n' "$RP_TMP/git.log" "$real_git" >"$RP_TMP/gitbin/git"
+chmod +x "$RP_TMP/gitbin/git"
+rp_do beside_agents cwd="$RP_TMP/repo" search_path="$RP_TMP/gitbin:$PATH" >/dev/null || rp_fail "agents with search_path"
+[ -s "$RP_TMP/git.log" ] || rp_fail "git wasn't taken from search_path"
 exit 0
