@@ -16,105 +16,214 @@ protocol=1
 
 usage() {
     cat <<'EOF'
-Usage: beside [-p PLACE] [-k] [-w [--timeout DUR]] [--force] LABEL -- CMD [ARGS...]
-       beside [-p PLACE] [-w] [--force] LABEL --watch [--every DUR] [--timeout DUR]
-              [--until CHECK] [--fail CHECK] -- STATUS-CMD [ARGS...]
-       beside --wait LABEL [--timeout DUR]
-       beside [-p PLACE] FILE.md
-       CMD | beside [-p PLACE] [-]
-       beside --edit [-p PLACE] [--no-focus] FILE[:LINE[:COL]]...
-       beside --review [-p PLACE] [-w [--timeout DUR]] [--no-focus]
-              [--commits REVSET | --staged] [--all] [--json]
-       beside --review-comments [-w [--timeout DUR]] [--all] [--json]
-       beside --status [LABEL]
-       beside --close [--force] [LABEL]
-       beside --cowork
-       beside --suggest TEXT
-       beside --next [--timeout DUR]
-       beside --agents
-       beside --features
-       beside --doctor | --version | --help
-  -p PLACE    right (a column beside you) or below (a row under you); a
-              tab can have both. Default: where the pane with this LABEL
-              is, else where the last pane went, else by your pane's shape
-              in pixels: right when it is at least 1.5 times as wide as
-              tall, else below. When a new pane there would be under 30x6
-              cells and the other place has room, it goes there and beside
-              says so on stderr
-  -k          keep the pane open after CMD exits (Rex already keeps it
-              when CMD fails)
-  -w          wait for CMD to exit, print what the pane shows and exit with
-              CMD's status; the pane stays open (implies -k). With
-              --timeout DUR (30, 30s, 5m or 1h), give up after DUR while
-              CMD still runs: say so on stderr and exit 75
-  --wait      wait for the command in the pane labelled LABEL as -w does,
-              also with --timeout; ask again as often as you like
-  --watch     run STATUS-CMD every --every (default 5s, at least 1s) in a
-              pane beside you and show its latest output, until it
-              succeeds, --until (an sh command that reads the output on
-              stdin) succeeds, --fail matches (exit 1) or --timeout (default
-              30m, at least 1s; it also cuts off a round that hangs) runs
-              out (exit 124). Prints the block ID and exits 0; with -w,
-              waits and prints the last output and a closing line, then
-              exits with the result. Ctrl+C in the pane stops it (exit 130)
-  --edit      open files in your editor ($VISUAL, $EDITOR, nvim, else vi)
-              beside you, at LINE (and COL), and move focus there
-              (--no-focus keeps it here). Neovim is shared: later files open
-              in the same editor, keeping unsaved changes.
-  --review    open your review tool (tuicr, or setup's review_tool) on this
-              repository's uncommitted changes beside you, with focus there
-              (--no-focus keeps it here); --commits REVSET reviews commits
-              instead, --staged only staged changes where the tool can. With
-              -w, wait until the review is closed, then print its comments:
-              a summary line, then each comment under its file and line.
-              With --timeout DUR, give up after DUR while the review is
-              still open and exit 75. --json prints the comments as JSON;
-              --all includes ones from earlier reviews in the same session
-  --review-comments
-              print the comments of the review beside last opened for this
-              repository, so far; with -w, first wait for it to be closed
-  --status    list this tab's side panes: label, state, block ID and what
-              each is doing or how it ended
-  --close     close the pane labelled LABEL, or every pane rex-beside opened
-              in this tab except the editor and, without --force, commands
-              still running (closing the editor refuses while Neovim has
-              unsaved changes, and always for other editors)
-  --force     replace a pane whose command is still running, stopping it;
-              with a bare --close, close those panes too
-  --cowork    open a shared shell on the left of your pane, your normal
-              login shell, where you run commands and an agent follows
-              them; prints its block ID (the tab's existing one if open)
-  --suggest   type TEXT at the cowork shell's prompt without pressing
-              Enter; refuses (exit 3, saying why) when the line isn't
-              empty, a command or remote session runs there, or TEXT has a
-              newline or other control character. Exit 4: typed, but the
-              line doesn't show it as sent (the shell changed it)
-  --next      wait until something happens in the cowork shell and print
-              it: "finished (exit unknown)" and the new output once the
-              shell is back at its prompt (several commands together if
-              they all finished), or "still running: PROGRAM" once a
-              running program's new output has been still for 3 seconds.
-              With --timeout DUR, exit 75 when nothing new came in DUR
-  --agents    list the other coding agents in Rex: state, session, folder,
-              branch, and SAME CHECKOUT when one works in your git checkout
-  --features  list what agents use beside for on their own, and whether
-              setup's agent option turned it off: an agent uses a feature
-              that is off only when you ask for a pane
-  --doctor    check that rex-beside is set up and show what it would use
-  With -- it runs CMD; without, it shows FILE.md (created if missing) or
-  Markdown piped on stdin. For pipes or shell syntax in CMD use sh -c '...'.
-  One pane per LABEL per tab: running a LABEL again replaces its pane once
-  its command has ended (--force stops it first). Commands run with the
-  caller's PATH but Rex's other variables: put any in CMD (env VAR=x CMD).
-  Markdown uses the label "markdown" and the editor
-  "editor". The first pane in a place takes a share of your pane (setup's
-  ratio, 45%); later ones share that space evenly and yours keeps its size.
-  Command panes report working, done, error or idle to Rex's tab and
-  session indicators.
-Outside Rex, beside -- CMD runs CMD here (also with -w, but not with
---timeout); everything else needs Rex.
-Needs require("rex-beside").setup{} in the Rex init.lua.
+Usage: beside COMMAND [ARGS...]
+
+Opens panes beside your Rex pane, without taking focus.
+
+  run LABEL -- CMD [ARGS...]    run CMD in a pane labelled LABEL
+  watch LABEL -- STATUS-CMD     run STATUS-CMD again and again until it settles
+  wait LABEL                    wait for LABEL's command; print what it showed
+  show [FILE.md]                show Markdown: FILE (created if missing) or stdin
+  edit FILE[:LINE[:COL]]...     open files in your editor
+  review                        review your changes in your review tool
+  comments                      print the comments of the last review
+  status [LABEL]                list this tab's side panes
+  close [LABEL]                 close a pane, or the finished ones
+  cowork                        open a shared shell on the left
+  suggest TEXT                  type TEXT at the shared shell's prompt
+  next                          wait for what happens next in the shared shell
+  agents                        list the other coding agents in Rex
+  features                      list what agents use beside for on their own
+  doctor                        check that rex-beside is set up
+  version                       print the version
+
+Run beside help COMMAND (or beside COMMAND --help) for its options.
+DUR is 30, 30s, 5m or 1h. Outside Rex, beside run runs CMD here (also with
+-w, but not with --timeout); everything else needs Rex. Needs
+require("rex-beside").setup{} in the Rex init.lua.
+The flag forms of earlier versions (beside LABEL -- CMD, beside FILE.md,
+beside --review, ...) still work.
 EOF
+}
+
+# help_for COMMAND: one command's usage and options.
+help_for() {
+    case $1 in
+        run)
+            cat <<'EOF'
+Usage: beside run LABEL [-p PLACE] [-k] [-w [--timeout DUR]] [--force] -- CMD [ARGS...]
+
+Runs CMD in a pane labelled LABEL beside you and prints its block ID.
+One pane per LABEL per tab: running LABEL again replaces its pane once its
+command has ended. Commands run with your PATH but Rex's other variables:
+put any in CMD (env VAR=x CMD). For pipes or shell syntax use sh -c '...'.
+The pane reports working, done, error or idle to Rex's indicators.
+
+  -p PLACE    right (a column beside you) or below (a row under you).
+              Default: where the pane with this LABEL is, else where the
+              last pane went, else right when your pane is at least 1.5
+              times as wide as tall, else below. When a new pane there
+              would be under 30x6 cells and the other place has room, it
+              goes there and beside says so on stderr. The first pane in a
+              place takes setup's ratio (45%) of your pane; later ones
+              share that space evenly
+  -k          keep the pane open after CMD exits (Rex keeps it anyway when
+              CMD fails)
+  -w          wait for CMD to exit, print what the pane shows and exit with
+              CMD's status; the pane stays open. With --timeout DUR, give
+              up after DUR while CMD still runs and exit 75 (collect it
+              later with beside wait LABEL)
+  --force     replace a pane whose command still runs, stopping it
+EOF
+            ;;
+        watch)
+            cat <<'EOF'
+Usage: beside watch LABEL [-p PLACE] [-w] [--force] [--every DUR] [--timeout DUR]
+                    [--until CHECK] [--fail CHECK] -- STATUS-CMD [ARGS...]
+
+Runs STATUS-CMD every --every (default 5s, at least 1s) in a pane beside
+you, showing its latest output, until it succeeds, --until (an sh command
+that reads the output on stdin) succeeds, --fail matches (exit 1) or
+--timeout (default 30m, at least 1s; it also cuts off a round that hangs)
+runs out (exit 124). Prints the block ID and exits 0; with -w, waits and
+prints the last output and a closing line, then exits with the result.
+Ctrl+C in the pane stops it (exit 130). -p and --force are as for
+beside run.
+EOF
+            ;;
+        wait)
+            cat <<'EOF'
+Usage: beside wait LABEL [--timeout DUR]
+
+Waits for the command in the pane labelled LABEL, prints what the pane
+shows and exits with the command's status. With --timeout, exits 75 when
+it still runs after DUR. Ask as often as you like.
+EOF
+            ;;
+        show)
+            cat <<'EOF'
+Usage: beside show [-p PLACE] [FILE.md]
+       CMD | beside show [-p PLACE]
+
+Shows FILE.md (created if missing), or Markdown piped on stdin, in the
+pane labelled markdown. There is one: showing another file replaces it.
+-p is as for beside run.
+EOF
+            ;;
+        edit)
+            cat <<'EOF'
+Usage: beside edit [-p PLACE] [--no-focus] FILE[:LINE[:COL]]...
+
+Opens files in your editor ($VISUAL, $EDITOR, nvim, else vi) beside you,
+at LINE (and COL), and moves focus there (--no-focus keeps it here).
+Neovim is shared: later files open in the same editor, keeping unsaved
+changes. The editor's label is editor. After -- every argument is a file.
+EOF
+            ;;
+        review)
+            cat <<'EOF'
+Usage: beside review [-p PLACE] [-w [--timeout DUR]] [--no-focus]
+                     [--commits REVSET | --staged] [--all] [--json]
+
+Opens your review tool (tuicr, or setup's review_tool) on this
+repository's uncommitted changes beside you, with focus there (--no-focus
+keeps it here). --commits REVSET reviews commits instead, --staged only
+staged changes where the tool can. With -w, waits until the review is
+closed, then prints its comments: a summary line, then each comment under
+its file and line. With --timeout DUR, gives up after DUR while the review
+is still open and exits 75. --json prints the comments as JSON; --all
+includes ones from earlier reviews in the same session.
+EOF
+            ;;
+        comments)
+            cat <<'EOF'
+Usage: beside comments [-w [--timeout DUR]] [--all] [--json]
+
+Prints the comments of the review beside last opened for this repository,
+so far; with -w, first waits for it to be closed (exit 75 after
+--timeout DUR). --all and --json are as for beside review.
+EOF
+            ;;
+        status)
+            cat <<'EOF'
+Usage: beside status [LABEL]
+
+Lists this tab's side panes: label, state, block ID and what each is
+doing or how it ended.
+EOF
+            ;;
+        close)
+            cat <<'EOF'
+Usage: beside close [--force] [LABEL]
+
+Closes the pane labelled LABEL, or every pane rex-beside opened in this
+tab except the editor, the shared shell and, without --force, commands
+still running. Closing the editor refuses while Neovim has unsaved
+changes, and always for other editors.
+EOF
+            ;;
+        cowork)
+            cat <<'EOF'
+Usage: beside cowork
+
+Opens a shared shell on the left of your pane, your normal login shell,
+where you run commands and an agent follows them. Prints its block ID (the
+tab's existing one if open).
+EOF
+            ;;
+        suggest)
+            cat <<'EOF'
+Usage: beside suggest TEXT
+
+Types TEXT at the shared shell's prompt without pressing Enter. Refuses
+(exit 3, saying why) when the line isn't empty, a command or remote
+session runs there, or TEXT has a newline or other control character.
+Exit 4: typed, but the line doesn't show it as sent (the shell changed it).
+EOF
+            ;;
+        next)
+            cat <<'EOF'
+Usage: beside next [--timeout DUR]
+
+Waits until something happens in the shared shell and prints it:
+"finished (exit unknown)" and the new output once the shell is back at its
+prompt (several commands together if they all finished), or "still
+running: PROGRAM" once a running program's new output has been still for
+3 seconds. A full-screen program (an editor, a pager) is named once, not
+read. With --timeout DUR, exits 75 when nothing new came in DUR.
+EOF
+            ;;
+        agents)
+            cat <<'EOF'
+Usage: beside agents
+
+Lists the other coding agents in Rex: state, session, folder, branch, and
+SAME CHECKOUT when one works in your git checkout.
+EOF
+            ;;
+        features)
+            cat <<'EOF'
+Usage: beside features
+
+Lists what agents use beside for on their own, and whether setup's agent
+option turned it off: an agent uses a feature that is off only when you
+ask for a pane.
+EOF
+            ;;
+        doctor)
+            cat <<'EOF'
+Usage: beside doctor
+
+Checks that rex-beside is set up and shows what it would use.
+EOF
+            ;;
+        version) echo "Usage: beside version" ;;
+        help) echo "Usage: beside help [COMMAND]" ;;
+        *)
+            echo "beside: no command $1; run beside help" >&2
+            return 2
+            ;;
+    esac
 }
 bad_usage() { usage >&2; exit 2; }
 set_place() { # set_place -p PLACE ...
@@ -163,6 +272,60 @@ no_pane() {
     echo "beside: no pane labelled $1 that rex-beside opened in this tab" >&2
     exit 1
 }
+
+# Commands: COMMAND [ARGS...] becomes the flag form the loop below reads.
+# A first word that names a command is still a label in the flag form
+# LABEL [OPTIONS] -- CMD: for run and watch when no word comes before --,
+# for the others when -- comes at all (edit takes no label).
+label_form() { # label_form COMMAND ARGS...
+    lf_cmd=$1
+    shift
+    case $lf_cmd in
+        edit) return 1 ;;
+        run | watch)
+            while [ $# -gt 0 ]; do
+                case $1 in
+                    --) return 0 ;;
+                    -p | --timeout | --every | --until | --fail)
+                        [ $# -ge 2 ] || return 1
+                        shift 2
+                        ;;
+                    -*) shift ;;
+                    *) return 1 ;;
+                esac
+            done
+            return 1
+            ;;
+    esac
+    for lf_arg do
+        [ "$lf_arg" != -- ] || return 0
+    done
+    return 1
+}
+case ${1:-} in
+    run | watch | wait | show | edit | review | comments | status | close | cowork | suggest | next | agents | features | doctor | version | help)
+        if ! label_form "$@"; then
+            sub=$1
+            shift
+            case ${1:-} in
+                -h | --help)
+                    help_for "$sub"
+                    exit
+                    ;;
+            esac
+            case $sub in
+                run | show) ;;
+                watch) set -- --watch "$@" ;;
+                comments) set -- --review-comments "$@" ;;
+                help)
+                    if [ $# -eq 0 ]; then usage; else help_for "$1"; fi
+                    exit
+                    ;;
+                *) set -- "--$sub" "$@" ;;
+            esac
+        fi
+        ;;
+esac
 
 mode='' keep='' kflag='' wait='' pos='' run='' focus=1 place='' tmo=''
 suggestion='' watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus='' force=''
@@ -265,6 +428,17 @@ else
     [ -z "$keep" ] || bad_usage
     [ -n "$pos" ] || [ ! -t 0 ] || bad_usage
     file=${pos:--}
+    # A word that is neither a command nor Markdown is most likely a typo:
+    # don't create a file named after it.
+    case $file in
+        - | *.md | *.markdown) ;;
+        *)
+            if [ ! -e "$file" ]; then
+                echo "beside: no command $file; run beside help (Markdown files end in .md)" >&2
+                exit 2
+            fi
+            ;;
+    esac
 fi
 
 # --timeout belongs to -w, --wait, --next and --watch.
@@ -385,7 +559,7 @@ wait_pane() {
             done | error | idle | exited) wp_status='' ;;
             '') ;; # the pane is gone: see below
             *)
-                printf 'beside: %s is still running in pane %s; collect it with beside --wait %s\n' \
+                printf 'beside: %s is still running in pane %s; collect it with beside wait %s\n' \
                     "$1" "$2" "$1" >&2
                 exit 75
                 ;;
@@ -457,7 +631,7 @@ review_wait() {
         rw_open=$(review_open block="$1") || exit 1
         [ -n "$rw_open" ] || print_review block="$1"
         if [ -n "$tmo" ]; then
-            echo "beside: the review is still open; run beside --review-comments -w to keep waiting" >&2
+            echo "beside: the review is still open; run beside comments -w to keep waiting" >&2
             exit 75
         fi
         # rex wait returned while the tool still runs: don't spin.
@@ -618,7 +792,7 @@ case $mode in
                     ;;
             esac
             if [ -n "$nx_end" ] && [ "$(date +%s)" -ge "$nx_end" ]; then
-                echo "beside: nothing new in the cowork shell yet; run beside --next again" >&2
+                echo "beside: nothing new in the cowork shell yet; run beside next again" >&2
                 exit 75
             fi
             # Look often at first, then less: each look reads the screen.

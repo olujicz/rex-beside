@@ -45,7 +45,7 @@ if [ -z "${REX_BLOCK:-}" ]; then
     echo "demo: run this from a Rex pane" >&2
     exit 1
 fi
-if ! "$rp" --doctor >/dev/null 2>&1 && [ -z "${REX_BESIDE_SCRIPT:-}" ]; then
+if ! "$rp" doctor >/dev/null 2>&1 && [ -z "${REX_BESIDE_SCRIPT:-}" ]; then
     echo "demo: rex-beside isn't set up; run $rp --doctor to see why" >&2
     exit 1
 fi
@@ -57,11 +57,11 @@ cd "$work" || exit 1
 git init -q && git add -A && git -c user.name=demo -c user.email=demo@example.com commit -qm "Start the demo project"
 
 # An editor pane you already had is yours; the demo never closes it.
-had_editor=$("$rp" --status editor >/dev/null 2>&1 && echo 1)
+had_editor=$("$rp" status editor >/dev/null 2>&1 && echo 1)
 editor_block=''
 cleanup() {
     [ -n "$keep" ] && return
-    for label in live deploy tests logs devserver markdown review; do "$rp" --close "$label" 2>/dev/null; done
+    for label in live deploy tests logs devserver markdown review; do "$rp" close "$label" 2>/dev/null; done
     # The editor pane only if the demo started it, not one you had. It shows
     # the demo's own copy of add.sh, removed below, so close it directly.
     [ -n "$had_editor" ] || [ -z "$editor_block" ] || rex block close "$editor_block" >/dev/null 2>&1
@@ -76,15 +76,15 @@ say "Project copy: $work"
 step "A plan beside you"
 say "Agents keep a plan open where you can see it. Edits show up live."
 shown "beside -p right PLAN.md"
-"$rp" -p right PLAN.md >/dev/null || exit 1
+"$rp" show -p right PLAN.md >/dev/null || exit 1
 say "Documents go in a full-height column on the right."
 pause
 
 step "A dev server"
 if command -v python3 >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
     port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
-    shown "beside -p below devserver -- python3 -m http.server $port --directory public"
-    "$rp" -p below devserver -- python3 -m http.server "$port" --bind 127.0.0.1 --directory public >/dev/null || exit 1
+    shown "beside run devserver -p below -- python3 -m http.server $port --directory public"
+    "$rp" run devserver -p below -- python3 -m http.server "$port" --bind 127.0.0.1 --directory public >/dev/null || exit 1
     i=0
     until curl -fs "http://127.0.0.1:$port/" >/dev/null 2>&1; do
         i=$((i + 1))
@@ -101,8 +101,8 @@ fi
 pause
 
 step "Watch the app log"
-shown "beside logs -- tail -f app.log"
-"$rp" logs -- tail -f app.log >/dev/null || exit 1
+shown "beside run logs -- tail -f app.log"
+"$rp" run logs -- tail -f app.log >/dev/null || exit 1
 sleep 0.5
 for path in / /about /missing; do
     [ -z "$port" ] || curl -s -o /dev/null "http://127.0.0.1:$port$path"
@@ -124,8 +124,8 @@ pause
 
 step "Run the tests and wait for the result"
 say "-w waits for the command, hands back what the pane shows and its exit status."
-shown "beside tests -w -- sh test.sh"
-out=$("$rp" tests -w -- sh test.sh)
+shown "beside run tests -w -- sh test.sh"
+out=$("$rp" run tests -w -- sh test.sh)
 status=$?
 printf '%s\n' "$out" | indent
 say "exit status: $status"
@@ -133,46 +133,46 @@ tick "Run the tests"
 pause
 
 step "Check on everything at once"
-say "Panes report their state to Rex's own UI; --status lists it."
-shown "beside --status"
-"$rp" --status | indent
+say "Panes report their state to Rex's own UI; beside status lists it."
+shown "beside status"
+"$rp" status | indent
 pause
 
 step "Other agents"
 say "Agents running in parallel check who else works where before they edit."
-shown "beside --agents"
-"$rp" --agents | indent
+shown "beside agents"
+"$rp" agents | indent
 pause
 
 step "What agents use on their own"
 say "Agents use beside without being asked. setup's agent option turns a feature off."
-shown "beside --features"
-"$rp" --features | indent
+shown "beside features"
+"$rp" features | indent
 pause
 
 step "A shared shell"
 say "For a deploy or a production change, you run the commands; the agent"
 say "suggests and follows. The shared shell opens on the left, your own shell."
-shown "beside --cowork"
-"$rp" --cowork >/dev/null
+shown "beside cowork"
+"$rp" cowork >/dev/null
 sleep 1
-shown "beside --suggest 'ls'"
-if "$rp" --suggest 'ls' 2>/dev/null; then
+shown "beside suggest 'ls'"
+if "$rp" suggest 'ls' 2>/dev/null; then
     say "ls is typed at its prompt, and nothing runs until you press Enter."
 else
     say "Your prompt wasn't recognised, so the agent would say ls in chat; nothing runs until you press Enter."
 fi
-say "The agent waits with beside --next and comments on what happened."
+say "The agent waits with beside next and comments on what happened."
 pause
-"$rp" --close cowork >/dev/null
+"$rp" close cowork >/dev/null
 
 step "Fix the bug and rerun in the same pane"
 say "add.sh subtracted instead of adding. After the fix, the same label replaces the"
 say "pane in its place."
 # shellcheck disable=SC2016 # editing the literal text $1 - $2
 sed 's/\$1 - \$2/$1 + $2/' add.sh >add.sh.part && mv add.sh.part add.sh
-shown "beside tests -w -- sh test.sh"
-out=$("$rp" tests -w -- sh test.sh)
+shown "beside run tests -w -- sh test.sh"
+out=$("$rp" run tests -w -- sh test.sh)
 status=$?
 printf '%s\n' "$out" | indent
 say "exit status: $status"
@@ -184,52 +184,52 @@ step "A deploy that turns out slow"
 say "When an agent can't tell how long a command takes, it waits with a limit."
 say "A quick command just returns its output. This one is still running, so"
 say "beside exits 75 (still running) and the deploy goes on in its pane."
-shown "beside -w --timeout 1 -p below deploy -- sh deploy.sh"
+shown "beside run deploy -w --timeout 1 -p below -- sh deploy.sh"
 cat >deploy.sh <<'EOF'
 echo "building release"; sleep 0.8
 echo "uploading"; sleep 0.8
 echo "deployed v2"
 EOF
-"$rp" -w --timeout 1 -p below deploy -- sh deploy.sh >/dev/null 2>&1
+"$rp" run deploy -w --timeout 1 -p below -- sh deploy.sh >/dev/null 2>&1
 say "exit status: $?"
 say "The agent works on, and collects the result when it is done:"
-shown "beside --wait deploy"
-"$rp" --wait deploy 2>&1 | indent
+shown "beside wait deploy"
+"$rp" wait deploy 2>&1 | indent
 say "Work that succeeded doesn't need its pane any more:"
-shown "beside --close deploy"
-"$rp" --close deploy
+shown "beside close deploy"
+"$rp" close deploy
 pause
 
 step "Watch until the change takes effect"
-say "A deploy often returns before the change is live. --watch runs a status"
+say "A deploy often returns before the change is live. beside watch runs a status"
 say "command until a check passes, or a --fail check matches, or time runs out."
-shown "beside -p below live -w --watch --every 1 --timeout 30 --until 'grep -q v2' -- cat status"
+shown "beside watch live -p below -w --every 1 --timeout 30 --until 'grep -q v2' -- cat status"
 echo "v1" >status
 (sleep 2 && echo "v2" >status) &
-"$rp" -p below live -w --watch --every 1 --timeout 30 --until 'grep -q v2' -- cat status 2>&1 | indent
+"$rp" watch live -p below -w --every 1 --timeout 30 --until 'grep -q v2' -- cat status 2>&1 | indent
 say "Converged: the agent tells you and closes the watcher."
-"$rp" --close live
+"$rp" close live
 pause
 
 step "Open a file for you to edit"
 say "When you ask an agent to open a file for you, it opens your editor beside you"
 say "at the exact line. Focus moves there; --no-focus keeps this demo running."
-shown "beside --edit --no-focus add.sh:4"
-editor_block=$("$rp" --edit --no-focus add.sh:4) || exit 1
-say "Opened add.sh at line 4 ($("$rp" --status | awk '$2 == "editing" { print $1; exit }'))"
+shown "beside edit --no-focus add.sh:4"
+editor_block=$("$rp" edit --no-focus add.sh:4) || exit 1
+say "Opened add.sh at line 4 ($("$rp" status | awk '$2 == "editing" { print $1; exit }'))"
 pause
 
 step "Review the fix"
-if "$rp" --doctor 2>/dev/null | grep -q '^ok    review tool:'; then
+if "$rp" doctor 2>/dev/null | grep -q '^ok    review tool:'; then
     say "Before it moves on, an agent can open the change in your review tool beside you."
     say "With -w it waits until you close the review, then reads your comments back."
-    shown "beside --review --commits HEAD~1..HEAD --no-focus"
-    "$rp" --review --commits HEAD~1..HEAD --no-focus >/dev/null || exit 1
-    say "Opened a review of the fix ($("$rp" --status review | awk '{ print $1; exit }'))"
+    shown "beside review --commits HEAD~1..HEAD --no-focus"
+    "$rp" review --commits HEAD~1..HEAD --no-focus >/dev/null || exit 1
+    say "Opened a review of the fix ($("$rp" status review | awk '{ print $1; exit }'))"
     pause
-    "$rp" --close review
+    "$rp" close review
 else
-    say "No review tool found (beside --doctor says why); install tuicr to try it. Skipping."
+    say "No review tool found (beside doctor says why); install tuicr to try it. Skipping."
 fi
 pause
 
@@ -237,8 +237,8 @@ own=$(rex block inspect "$REX_BLOCK" --json 2>/dev/null | sed -n 's/.*"label": *
 if [ -n "$own" ]; then
     step "Your panes are safe"
     say "rex-beside only replaces panes it opened. This pane is labelled \"$own\":"
-    shown "beside $own -- true"
-    "$rp" "$own" -- true 2>&1 | indent
+    shown "beside run $own -- true"
+    "$rp" run "$own" -- true 2>&1 | indent
     pause
 fi
 
@@ -255,16 +255,16 @@ shown "git log --format='- %s' | beside"
 pause
 
 step "Close panes by label"
-shown "beside --close tests"
-"$rp" --close tests
-shown "beside --close logs"
-"$rp" --close logs
+shown "beside close tests"
+"$rp" close tests
+shown "beside close logs"
+"$rp" close logs
 say "The rest even out. The dev server and the summary stay open."
 pause
 
 echo
 if [ -n "$keep" ]; then
-    say "Left open. Close them with: beside --close"
+    say "Left open. Close them with: beside close"
     say "Project copy: $work"
 else
     say "Done. Closing the demo's panes."

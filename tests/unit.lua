@@ -103,12 +103,12 @@ eq(
 eq(
     I.features_report({ agent = { slow_work = false } }),
     table.concat({
-        "changes\ton\tshow your changes and diffs with --review",
+        "changes\ton\tshow your changes and diffs with beside review",
         "plans\ton\tplans and reports you write in the Markdown pane",
         "output\ton\tdev servers, tests and logs in a pane to watch",
-        "slow_work\toff\ta pane for work that takes a while (-w --timeout, --watch)",
+        "slow_work\toff\ta pane for work that takes a while (-w --timeout, beside watch)",
         "cowork\ton\twork with the user in a shared shell for deploys and production changes",
-        "files\ton\topen files for the user with --edit",
+        "files\ton\topen files for the user with beside edit",
         "agents\ton\tcheck for other agents before editing; clean up worktrees",
     }, "\n"),
     "features report"

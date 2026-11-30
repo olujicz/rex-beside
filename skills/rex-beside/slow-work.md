@@ -3,18 +3,18 @@
 Each recipe says which case it is, gives the `beside` command, and says what
 "done" and "failed" look like. Names such as `api`, `prod` and `app` are
 examples: use the real ones. Collect results with
-`beside --wait LABEL --timeout DUR` as SKILL.md describes.
+`beside wait LABEL --timeout DUR` as SKILL.md describes.
 
 The two cases:
 
 - **Slow command.** The command itself takes long and its exit status is
-  the result. Run it with `beside -k` (known slow) or `beside -w --timeout
-15s` (unsure).
+  the result. Run it with `beside run LABEL -k` (known slow) or
+  `beside run LABEL -w --timeout 15s` (unsure).
 - **Converges later.** The command returns quickly, but the change goes on
-  after it. Run it as usual, then watch the end state with `--watch` (or a
+  after it. Run it as usual, then watch the end state with `beside watch` (or a
   native waiter under `-k`).
 
-A `--watch` round's stdout and stderr both go to the CHECK on stdin. Without
+A `beside watch` round's stdout and stderr both go to the CHECK on stdin. Without
 `--until`, a round that exits 0 ends the watch; with `--until`, the status
 command's exit status is ignored, so a round that fails (say, the resource
 doesn't exist yet) just waits for the next one. `--fail` is checked before
@@ -33,7 +33,7 @@ approval of the plan is the only confirmation.
 ```sh
 terraform plan -input=false -out=tfplan
 # show the plan; wait for the user's approval
-beside -k -p below tf -- terraform apply -input=false tfplan
+beside run tf -k -p below -- terraform apply -input=false tfplan
 ```
 
 Done: exit 0 and `Apply complete!`. Failed: non-zero exit and `Error:` in
@@ -48,7 +48,7 @@ objects; the rollout goes on. `kubectl rollout status` prints progress
 
 ```sh
 kubectl apply -f deploy.yaml
-beside -k -p below rollout -- kubectl rollout status deployment/api -n prod --timeout=10m
+beside run rollout -k -p below -- kubectl rollout status deployment/api -n prod --timeout=10m
 ```
 
 Done: exit 0, `successfully rolled out`. Failed: non-zero exit, such as
@@ -61,12 +61,12 @@ Slow command. A suite the user wants to watch that may outlast your shell
 tool's limit:
 
 ```sh
-beside -k -p below tests -- npm test
-beside --wait tests --timeout 90s >"${TMPDIR:-/tmp}/tests.out" 2>&1; echo "exit $?"
+beside run tests -k -p below -- npm test
+beside wait tests --timeout 90s >"${TMPDIR:-/tmp}/tests.out" 2>&1; echo "exit $?"
 ```
 
 Done: exit 0. Failed: the test runner's non-zero exit. For a suite that
-finishes within your limit, `beside -p below tests -w -- npm test` is
+finishes within your limit, `beside run tests -p below -w -- npm test` is
 simpler.
 
 ### CI run
@@ -79,7 +79,7 @@ run with another conclusion:
 
 ```sh
 sha=$(git rev-parse HEAD)
-beside -p below ci --watch --every 20s --timeout 1h \
+beside watch ci -p below --every 20s --timeout 1h \
     --until "awk '{ n++ } \$1 != \"completed\" || \$2 !~ /^(success|skipped|neutral)\$/ { bad = 1 } END { exit !(n && !bad) }'" \
     --fail "awk '\$1 == \"completed\" && \$2 !~ /^(success|skipped|neutral)\$/ { bad = 1 } END { exit !bad }'" \
     -- gh run list --commit "$sha" --json status,conclusion,workflowName,databaseId \
@@ -92,7 +92,7 @@ listed; if you know how many there are, make the `--until` require them
 (`n >= 3` instead of `n`). Done: exit 0. Failed: exit 1;
 `gh run view RUN-ID --log-failed` (the last column) shows why.
 
-GitLab: `beside -k -p below ci -- glab ci status --wait`, and read the final
+GitLab: `beside run ci -k -p below -- glab ci status --wait`, and read the final
 status in its output rather than trusting the exit status.
 
 ### Dev server becoming ready
@@ -101,8 +101,8 @@ Converges later. Start the server in its own pane, then wait for it to
 answer. Close the `ready` pane when it ends; the server pane stays:
 
 ```sh
-beside -p below devserver -- npm run dev
-beside -p below ready --watch --every 1s --timeout 90s -w -- curl -fsS -o /dev/null http://localhost:3000/
+beside run devserver -p below -- npm run dev
+beside watch ready -p below --every 1s --timeout 90s -w -- curl -fsS -o /dev/null http://localhost:3000/
 ```
 
 Done: exit 0. Failed: 124; the `devserver` pane shows why it didn't start.
@@ -113,7 +113,7 @@ For an in-house tool or anything not listed, find a command that prints the
 current state, and decide which output means done and which means failed:
 
 ```sh
-beside -p below LABEL --watch --every 10s --timeout 30m \
+beside watch LABEL -p below --every 10s --timeout 30m \
     --until "grep -q 'state: done'" \
     --fail "grep -Eq 'state: (failed|error)'" \
     -- ./tools/status.sh --env prod
@@ -126,7 +126,7 @@ beside -p below LABEL --watch --every 10s --timeout 30m \
 - Give `--fail` for every failure state you know; otherwise a failure only
   shows up as a timeout.
 - For a slow script that waits for itself and exits with the result,
-  `beside -w --timeout 15s -p below LABEL -- ./deploy.sh` is enough.
+  `beside run LABEL -w --timeout 15s -p below -- ./deploy.sh` is enough.
 - Prefer a tool's own waiter when it prints progress: `kubectl rollout
 status`, `helm upgrade --wait`, `flux reconcile`, `gcloud` without
   `--async`, `cdk deploy --progress events`. Watch a silent one (`kubectl

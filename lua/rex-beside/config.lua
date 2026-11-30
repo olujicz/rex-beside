@@ -1,5 +1,5 @@
 -- rex-beside: setup{} options, checked with warnings instead of errors, and the report
--- behind beside --doctor.
+-- behind beside doctor.
 local core = require("rex-beside.core")
 local M = core.M
 local Config = core.module("config")
@@ -15,12 +15,12 @@ Config.default_ratio = default_ratio
 -- on; setup{ agent = { NAME = false } } turns one off, and agents then use
 -- it only when the user asks for a pane.
 local agent_features = {
-    { "changes", "show your changes and diffs with --review" },
+    { "changes", "show your changes and diffs with beside review" },
     { "plans", "plans and reports you write in the Markdown pane" },
     { "output", "dev servers, tests and logs in a pane to watch" },
-    { "slow_work", "a pane for work that takes a while (-w --timeout, --watch)" },
+    { "slow_work", "a pane for work that takes a while (-w --timeout, beside watch)" },
     { "cowork", "work with the user in a shared shell for deploys and production changes" },
-    { "files", "open files for the user with --edit" },
+    { "files", "open files for the user with beside edit" },
     { "agents", "check for other agents before editing; clean up worktrees" },
 }
 local known_features = {}

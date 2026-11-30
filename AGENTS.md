@@ -52,7 +52,7 @@ When the CLI's behaviour changes, update `README.md`, the skill and
 ## Working beside other agents
 
 Several agents often work on this repo at once. Before your first edit,
-run `beside --agents`; if another agent shows `SAME CHECKOUT`, work in your
+run `beside agents`; if another agent shows `SAME CHECKOUT`, work in your
 own worktree and never switch the branch of a checkout another agent is
 using. After your branch is merged, remove your worktree and branch as the
 skill's "Working beside other agents" section says. Tests run the module
