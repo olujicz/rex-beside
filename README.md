@@ -66,12 +66,24 @@ open it, and a summary piped into the Markdown pane. It runs on a copy of
 
 ## Requirements
 
+Required:
+
 - Rex 0.1.0-preview.25 or later. Rex is a preview, so its API may change.
 - macOS or Linux, POSIX `sh`.
 - A terminal Markdown viewer for `beside show` (see
   [Markdown viewers](docs/configuration.md#markdown-viewers)).
-- Optional: [tuicr](https://tuicr.dev/) for `beside review`, and `jq` for
-  `install.sh --skills` to add the agent hook.
+
+Optional:
+
+- [tuicr](https://tuicr.dev/) for `beside review`.
+- `jq` for `install.sh --skills` to add the agent hook.
+- [Atuin](https://atuin.sh) 18.25 or later for `beside handoff` and
+  `beside resume`.
+- For readable `beside watch` panes, agents use these when they are
+  installed and fall back to plain commands when not:
+  [hwatch](https://github.com/blacknon/hwatch) for any command, and the
+  kubectl plugins [status](https://github.com/bergerx/kubectl-status) and
+  [tree](https://github.com/ahmetb/kubectl-tree) for Kubernetes rollouts.
 
 ## Install
 
