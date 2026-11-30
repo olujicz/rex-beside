@@ -98,6 +98,14 @@ function Panes.replace_ids(st, label)
                     0
                 )
             end
+            if st.tab[block.block_id].agent then
+                error(
+                    ("the %s pane holds an agent conversation, which rex-beside never replaces;"):format(
+                        label
+                    ) .. " close it first",
+                    0
+                )
+            end
             if st.tab[block.block_id].cowork then
                 error(
                     ("the %s pane is the shared shell, which rex-beside never replaces; use another label"):format(

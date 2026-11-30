@@ -45,6 +45,7 @@ the module that owns it.
 | `palette`  | Asking for arguments when an action runs from the palette or a key, and the file pickers. |
 | `review`   | `review`: review tool adapters, the review record, comment output.                        |
 | `cowork`   | `cowork`, `suggest`, `next`: the shared shell, read from outside.                         |
+| `threads`  | `handoff`, `resume`: Atuin's agent threads, continued in a pane beside the caller.        |
 
 ## A call from start to end
 

@@ -10,6 +10,7 @@ local Markdown = core.module("markdown")
 local Palette = core.module("palette")
 local Panes = core.module("panes")
 local Review = core.module("review")
+local Threads = core.module("threads")
 local truthy = core.truthy
 for _, part in ipairs({
     "state",
@@ -23,6 +24,7 @@ for _, part in ipairs({
     "agents",
     "review",
     "cowork",
+    "threads",
 }) do
     require("rex-beside." .. part)
 end
@@ -221,6 +223,60 @@ local actions = {
         title = "Check the Cowork Shell",
         description = "Reports what is new in the cowork shell since the last report, if anything.",
         run = function(actx) return Cowork.cowork_next(actx) end,
+    },
+    {
+        name = "beside_handoff",
+        title = "Hand Off Conversation…",
+        description = "Continues the calling pane's agent conversation in another agent (to: claude, codex, pi or opencode) in a pane beside it, with Atuin; from the palette, asks which agent.",
+        keywords = "handoff hand off agent conversation thread atuin claude codex",
+        args = {
+            to = "string?",
+            thread = "string?",
+            search_path = "string?",
+            place = "string?",
+            focus = "string?",
+        },
+        run = function(actx, args)
+            if not args.to then
+                if Palette.interactive(actx) then return Palette.handoff_menu(actx) end
+                error("to is required: claude, codex, pi or opencode", 0)
+            end
+            return Threads.handoff(actx, {
+                to = args.to,
+                thread = args.thread,
+                search_path = args.search_path,
+                place = args.place,
+                focus = args.focus ~= "0",
+            })
+        end,
+    },
+    {
+        name = "beside_resume",
+        title = "Resume Conversation…",
+        description = "Opens an earlier agent conversation Atuin captured (thread: its id; query: words in it) beside the calling pane, in its own agent or in another (to); from the palette, picks one, this folder's first.",
+        keywords = "resume continue conversation thread history atuin",
+        args = {
+            thread = "string?",
+            query = "string?",
+            to = "string?",
+            search_path = "string?",
+            place = "string?",
+            focus = "string?",
+        },
+        run = function(actx, args)
+            if not args.thread and not args.query then
+                if Palette.interactive(actx) then return Palette.resume_pick(actx) end
+                error("thread or query is required", 0)
+            end
+            return Threads.resume_thread(actx, {
+                thread = args.thread,
+                query = args.query,
+                to = args.to,
+                search_path = args.search_path,
+                place = args.place,
+                focus = args.focus ~= "0",
+            })
+        end,
     },
     {
         name = "beside_info",

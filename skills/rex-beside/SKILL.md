@@ -227,6 +227,31 @@ beside agents   # other agents: program, state, session, folder, branch, relatio
   anything you need first. After a squash or rebase merge the check fails:
   leave the branch and tell the user.
 
+## Hand off or pick up a conversation (`threads`)
+
+Needs atuin with thread capture (`beside doctor` shows it). Use it when the
+user asks, never on your own initiative to switch agents.
+
+```sh
+beside handoff codex           # "give this to codex": your conversation continues in Codex beside you
+beside resume THREAD-ID        # "where were we" / "that thing from yesterday": reopen it beside you
+beside resume --search "WORDS" # the same, best match for some words
+```
+
+- `handoff` takes `claude`, `codex`, `pi` or `opencode`. It finds your own
+  conversation: the newest one your agent has in the folder you started
+  in. Pass `--thread ID` if you know it's another.
+- Before `handoff`, finish what you're writing so the other agent gets the
+  whole conversation, then tell the user it's open beside them and stop:
+  the other agent takes over from there.
+- To find a thread's id, use Atuin's MCP tools (`atuin_threads_search`,
+  `atuin_threads_list`) when you have them, else `atuin threads search
+WORDS`. Read it there when you only need what was said; `resume` is for
+  continuing it.
+- Each prints the pane's block ID, the agent and the title. `beside:
+already open` means it went to the pane that already has it. It refuses
+  to reopen the conversation running in your own pane.
+
 ## Check and close
 
 ```sh

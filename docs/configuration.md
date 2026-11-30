@@ -24,7 +24,7 @@ a warning and falls back to the default, so a typo never stops the rest of
 `init.lua` from loading.
 
 `agent` turns off the features agents use on their own: `changes`, `plans`,
-`output`, `slow_work`, `cowork`, `files` and `agents`. All are on unless you
+`output`, `slow_work`, `cowork`, `files`, `agents` and `threads`. All are on unless you
 set one to `false`. The README's
 [Agent features](../README.md#agent-features) says what each covers.
 
@@ -179,6 +179,8 @@ files first, with how long ago each changed.
 | `beside_close`    | Close Side Panes…: closes the finished panes, all of them (running ones too), or the one you pick; never editors.      |
 | `beside_cowork`   | Cowork Shell: opens the shared shell on the left and moves focus to it.                                                |
 | `beside_agents`   | Other Agents…: lists the other agents, where they work and whether they share your checkout; focuses the one you pick. |
+| `beside_handoff`  | Hand Off Conversation…: asks which agent should continue this pane's conversation, and opens it beside you.            |
+| `beside_resume`   | Resume Conversation…: picks an earlier agent conversation, this folder's first, and opens it beside you.               |
 | `beside_info`     | Reports the version, Markdown viewer and editor.                                                                       |
 
 Three more actions back `beside comments`, `beside suggest` and
