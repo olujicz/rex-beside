@@ -366,16 +366,18 @@ function I.open_review(ctx, args)
     -- Records of earlier reviews of this repo whose pane is gone go; a
     -- review still open (in another tab) keeps its record.
     local st = I.tab_state(ctx)
-    local kept = {}
     for _, e in ipairs(st.entries) do
-        local old = e.session_id == ctx.session_id
+        if
+            e.session_id == ctx.session_id
             and e.block_id ~= block_id
             and not st.blocks[e.block_id]
             and type(e.review) == "table"
             and e.review.repo == repo
-        if not old then kept[#kept + 1] = e end
+        then
+            st.removed[e.block_id] = true
+        end
     end
-    I.write_state(kept)
+    I.save_state(ctx, st)
     return { block_id = block_id, tool = tool.name, note = note }
 end
 

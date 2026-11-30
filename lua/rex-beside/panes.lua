@@ -208,7 +208,13 @@ function I.open_beside(ctx, opts)
     end
     st.entries[#st.entries + 1] = entry
     st.tab[block_id] = entry
-    I.write_state(st.entries)
+    -- A pane missing from the state file is one rex-beside would never
+    -- touch again, so it doesn't stay open when it can't be recorded.
+    local saved, err = pcall(I.save_state, ctx, st, { entry })
+    if not saved then
+        rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
+        error(err, 0)
+    end
     I.balance(ctx, st)
     return block_id, note
 end
@@ -284,7 +290,7 @@ function I.close_side_panes(ctx, label, force)
         if wanted then ids[#ids + 1] = id end
     end
     local closed = I.close_blocks(ctx, st, ids)
-    I.write_state(st.entries)
+    I.save_state(ctx, st)
     if closed > 0 then I.balance(ctx, st) end
     return closed
 end

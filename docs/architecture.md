@@ -97,16 +97,32 @@ The file is a JSON array with one entry per pane:
 | `seen`                     | Byte offset of the cowork shell's text already reported.             |
 | `pending`, `pending_since` | While something runs: the offset that must stay put, and since when. |
 | `ran`, `fullscreen`        | A still-running report was made; a full-screen program was named.    |
+| `at`                       | When the entry's session last saved it (seconds).                    |
 
-Writes go to a temporary file that is renamed over the old one, so a
-reader never sees half a file. Each action reads the file, works out the
-caller's tab (`I.tab_state`) and writes it back:
+Several `beside` calls can run at once (several agents, or a script), each
+reading the file, so no call writes back a snapshot it read earlier. An
+action reads the file to work out the caller's tab (`I.tab_state`), and
+saves its changes with `I.save_state`, which:
 
-- Entries from other sessions are kept, since another Rex server may share
-  the file.
+- takes a lock: the folder `panes.json.lock`, made with `mkdir` (atomic).
+  A call waits up to about 5 seconds for it, then takes the lock as left
+  behind by a call that died;
+- reads the file again, lists the session's panes again, and merges in the
+  action's changes (`I.merge_state`): entries it added or changed, and
+  ones it removed (`st.removed`);
+- writes a temporary file and renames it over the old one, so a reader
+  never sees half a file. When that fails, the action raises; a pane it
+  just opened is closed again, since rex-beside would never touch it.
+
+What the merge keeps:
+
 - Entries of this session whose pane is gone are dropped, unless they
   record a review, whose comments are read after its pane closes. The next
   review in the same repository replaces that record.
+- This session's live entries get `at`, the time of the last save.
+- Entries of other sessions stay, since another Rex server may share the
+  file, unless this server doesn't know their session and their `at` is
+  more than a week old.
 
 rex-beside never replaces or closes a pane missing from the state file.
 Asking for a pane with its label is an error.
