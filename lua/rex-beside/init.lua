@@ -175,12 +175,14 @@ local actions = {
         title = "Other Agents…",
         description = "Lists the other coding agents in Rex, where they work, and whether they share your git checkout; from the palette, focuses the one you pick.",
         keywords = "agents parallel worktree",
-        args = { cwd = "string?" },
+        args = { cwd = "string?", search_path = "string?" },
         run = function(actx, args)
             if I.interactive(actx) then
                 return I.agents_menu(actx, args.cwd or I.caller_cwd(actx))
             end
-            return { report = I.agents(actx, args.cwd or I.caller_cwd(actx)) }
+            return {
+                report = I.agents(actx, args.cwd or I.caller_cwd(actx), args.search_path),
+            }
         end,
     },
     {

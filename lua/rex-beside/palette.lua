@@ -52,16 +52,17 @@ end
 
 -- Files under the caller's Git root (tracked and untracked, not ignored)
 -- or, outside Git, up to three folders down from cwd, leaving out hidden
--- ones. glob (such as "*.md") limits them by name. Returns the root and
--- the paths relative to it, by name.
-function I.project_files(cwd, glob)
+-- ones. glob (such as "*.md") limits them by name; git comes from
+-- search_path. Returns the root and the paths relative to it, by name.
+function I.project_files(cwd, glob, search_path)
     local root = cwd
-    local in_repo, repo = exec_ok({ "/usr/bin/git", "-C", cwd, "rev-parse", "--show-toplevel" })
+    local git = I.git(search_path)
+    local in_repo, repo = exec_ok({ git, "-C", cwd, "rev-parse", "--show-toplevel" })
     local files = {}
     if in_repo then
         root = repo.stdout:gsub("\n$", "")
         local argv = {
-            "/usr/bin/git",
+            git,
             "-C",
             root,
             "-c",
@@ -229,7 +230,7 @@ function I.edit_pick(ctx, args)
     I.require_pane(ctx)
     I.require_local(ctx)
     local cwd = args.cwd or I.caller_cwd(ctx)
-    local root, files = I.project_files(cwd)
+    local root, files = I.project_files(cwd, nil, args.search_path)
     if #files == 0 then error("No files under " .. root, 0) end
     local times
     files, times = I.recent_first(root, files)
@@ -320,10 +321,11 @@ end
 
 -- The branch the caller's branch is compared with: main, else master,
 -- whichever exists, unless the caller is on it. Returns it and the
--- current branch, or nil.
-function I.review_base(cwd)
+-- current branch, or nil. git comes from search_path.
+function I.review_base(cwd, search_path)
+    local program = I.git(search_path)
     local function git(...)
-        local ok, result = exec_ok({ "/usr/bin/git", "-C", cwd, ... })
+        local ok, result = exec_ok({ program, "-C", cwd, ... })
         return ok and (result.stdout:gsub("\n$", "")) or nil
     end
     local current = git("rev-parse", "--abbrev-ref", "HEAD")
@@ -370,7 +372,7 @@ function I.review_menu(ctx, args)
         (core.M.config or {}).review_tool,
         function(name) return I.find_executable(name, args.search_path) end
     )
-    local base, current = I.review_base(cwd)
+    local base, current = I.review_base(cwd, args.search_path)
     local scope = I.picked(rex.ui.pick({
         title = "Review Changes Beside",
         confirm = "Review",

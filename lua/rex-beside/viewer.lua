@@ -12,6 +12,17 @@ function I.find_executable(name, search_path)
     if ok then return (result.stdout:gsub("\n$", "")) end
 end
 
+-- git's path on search_path (as find_executable looks), found once per
+-- search path; /usr/bin/git when it isn't there.
+local git_paths = {}
+function I.git(search_path)
+    local key = search_path or ""
+    if git_paths[key] == nil then
+        git_paths[key] = I.find_executable("git", search_path) or false
+    end
+    return git_paths[key] or "/usr/bin/git"
+end
+
 -- Tried in order when setup sets no markdown_viewer.
 local auto_viewers = {
     { "leaf", "-w" },

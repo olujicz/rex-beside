@@ -54,10 +54,11 @@ function I.checkout_relation(mine, theirs)
     return nil
 end
 
--- { top, common, branch } for the checkout holding dir, or nil.
-local function git_info(dir)
+-- { top, common, branch } for the checkout holding dir, or nil, with git
+-- from search_path.
+local function git_info(dir, search_path)
     local ok, result = exec_ok({
-        "git",
+        I.git(search_path),
         "-C",
         dir,
         "rev-parse",
@@ -66,7 +67,7 @@ local function git_info(dir)
         "--git-common-dir",
         "--abbrev-ref",
         "HEAD",
-    }, { timeout = 5, env = { PATH = "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin" } })
+    }, { timeout = 5 })
     if not ok then return nil end
     local top, common, branch = result.stdout:match("^([^\n]*)\n([^\n]*)\n([^\n]*)")
     if not top then return nil end
@@ -78,12 +79,12 @@ local function pane_state(session_id, block_id)
 end
 
 -- The other agent panes in every session, the ones sharing the caller's
--- checkout (cwd) first, as { program, state, session, folder, branch,
--- relation, session_id, block_id } tables.
-function I.agent_list(ctx, cwd)
+-- checkout (cwd) first, with git from search_path, as { program, state,
+-- session, folder, branch, relation, session_id, block_id } tables.
+function I.agent_list(ctx, cwd, search_path)
     local cache = {}
     local function info(dir)
-        if cache[dir] == nil then cache[dir] = git_info(dir) or false end
+        if cache[dir] == nil then cache[dir] = git_info(dir, search_path) or false end
         return cache[dir] or nil
     end
     local mine = cwd and info(cwd)
@@ -126,9 +127,9 @@ end
 
 -- The same as report lines
 -- "program TAB state TAB session TAB folder TAB branch TAB relation".
-function I.agents(ctx, cwd)
+function I.agents(ctx, cwd, search_path)
     local lines = {}
-    for i, a in ipairs(I.agent_list(ctx, cwd)) do
+    for i, a in ipairs(I.agent_list(ctx, cwd, search_path)) do
         lines[i] =
             table.concat({ a.program, a.state, a.session, a.folder, a.branch, a.relation }, "\t")
     end
