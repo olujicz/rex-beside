@@ -255,8 +255,11 @@ function I.open_cowork(ctx, opts)
         place = "left",
         cowork = true,
     }
-    st.entries[#st.entries + 1] = entry
-    I.write_state(st.entries)
+    local saved, err = pcall(I.save_state, ctx, st, { entry })
+    if not saved then
+        core.call("block.close", { session_id = ctx.session_id, block_id = block_id })
+        error(err, 0)
+    end
     return block_id, true
 end
 
@@ -373,7 +376,7 @@ function I.cowork_next(ctx)
     if modes.screen == "alternate" then
         if entry.fullscreen then return { ready = "no" } end
         entry.fullscreen, entry.pending, entry.pending_since = true, nil, nil
-        I.write_state(st.entries)
+        I.save_state(ctx, st, { entry })
         return {
             ready = "yes",
             header = "full-screen program: " .. program .. " (not followed until it exits)",
@@ -387,7 +390,7 @@ function I.cowork_next(ctx)
     if entry.seen == nil then
         local _, seen = I.unseen(text, base, 0, not idle)
         entry.seen = seen
-        I.write_state(st.entries)
+        I.save_state(ctx, st, { entry })
         return { ready = "no" }
     end
     local lines, seen, skipped, drawn = I.unseen(text, base, entry.seen, not idle)
@@ -395,7 +398,7 @@ function I.cowork_next(ctx)
     -- still gets its "finished".
     local ended = idle and drawn and entry.ran
     if #lines == 0 and not ended then
-        if changed then I.write_state(st.entries) end
+        if changed then I.save_state(ctx, st, { entry }) end
         return { ready = "no" }
     end
     local header = "finished (exit unknown)"
@@ -403,7 +406,7 @@ function I.cowork_next(ctx)
         local now = os.time()
         if entry.pending ~= seen then
             entry.pending, entry.pending_since = seen, now
-            I.write_state(st.entries)
+            I.save_state(ctx, st, { entry })
             return { ready = "no" }
         end
         if now - (entry.pending_since or now) < 3 then return { ready = "no" } end
@@ -423,6 +426,6 @@ function I.cowork_next(ctx)
         out = ("(%d earlier lines not shown)\n"):format(dropped) .. out
     end
     entry.seen, entry.pending, entry.pending_since = seen, nil, nil
-    I.write_state(st.entries)
+    I.save_state(ctx, st, { entry })
     return { ready = "yes", header = header, output = out }
 end

@@ -3,6 +3,16 @@
 Versions follow [Semantic Versioning](https://semver.org). Releases are
 tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
+## Unreleased
+
+- Panes opened at the same time, by several agents or a script, are all
+  recorded. Before, one could be lost from the state file, and `beside`
+  then refused to close it or reuse its label.
+- When the state file can't be saved, `beside` says so and closes the pane
+  it just opened, instead of leaving a pane it would never touch again.
+- The state file no longer grows forever: entries of sessions this Rex
+  server doesn't know are dropped a week after their last save.
+
 ## 0.1.0 (2026-11-30)
 
 First release.

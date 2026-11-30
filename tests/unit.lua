@@ -859,4 +859,51 @@ eq({ c.review_tool, w }, {
     },
 }, "bad review_tool")
 
+-- merge_state: this session's changes merged into what the file holds now.
+do
+    local function e(session, block, extra)
+        local t = { session_id = session, block_id = block }
+        for k, v in pairs(extra or {}) do
+            t[k] = v
+        end
+        return t
+    end
+    local week = I.state_max_age
+    local fresh = {
+        e("s1", "a", { at = 1 }), -- live: kept, at refreshed
+        e("s1", "b"), -- written by a call running at the same time: kept
+        e("s1", "gone"), -- its pane closed: dropped
+        e("s1", "rev", { review = { repo = "/r" } }), -- review: kept though gone
+        e("s1", "closed"), -- closed by this call: dropped
+        e("s2", "x", { at = 100 }), -- known session: kept however old
+        e("s3", "y", { at = 100 }), -- unknown and old: dropped
+        e("s3", "z", { at = 200 + week }), -- unknown, recent: kept
+        e("s4", "w"), -- no at yet: gets one
+    }
+    local out = I.merge_state(fresh, {
+        session_id = "s1",
+        live = { a = true, b = true, closed = true, c = true },
+        removed = { closed = true },
+        changed = { e("s1", "a", { detail = "new" }), e("s1", "c") },
+        sessions = { s1 = true, s2 = true },
+        now = 300 + week,
+    })
+    local now = 300 + week
+    eq(out, {
+        e("s1", "a", { detail = "new", at = now }),
+        e("s1", "b", { at = now }),
+        e("s1", "rev", { review = { repo = "/r" } }),
+        e("s2", "x", { at = 100 }),
+        e("s3", "z", { at = 200 + week }),
+        e("s4", "w", { at = now }),
+        e("s1", "c", { at = now }),
+    }, "merge_state")
+    -- Without the session list nothing of another session's is dropped.
+    out = I.merge_state(
+        { e("s3", "y", { at = 1 }) },
+        { session_id = "s1", live = {}, now = 2 * week }
+    )
+    eq(#out, 1, "merge_state without sessions")
+end
+
 return "ok"
