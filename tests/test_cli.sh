@@ -198,4 +198,34 @@ cli --agents -k 2>/dev/null; [ $? -eq 2 ] || rp_fail "--agents took -k"
 out=$(cli --agents) || rp_fail "--agents failed: $out"
 printf '%s\n' "$out" | grep -qvE '^(no other agents|(claude|codex|opencode|pi|gemini|aider) )' &&
     rp_fail "--agents output: $out"
+# Commands: each maps to the flag form, with its own help.
+out=$(cli run sub -w -- echo from-run) || rp_fail "beside run: $out"
+printf '%s\n' "$out" | grep -qx from-run || rp_fail "beside run output: $out"
+cli status sub | grep -q '^sub ' || rp_fail "beside status sub: $(cli status sub)"
+out=$(cli wait sub) || rp_fail "beside wait: $out"
+printf '%s\n' "$out" | grep -qx from-run || rp_fail "beside wait output: $out"
+cli close sub >/dev/null || rp_fail "beside close sub"
+[ "$(rp_count_label sub)" = 0 ] || rp_fail "beside close left the pane"
+out=$(cli watch subw -w --every 1 --timeout 10 -- true) || rp_fail "beside watch: $out"
+printf '%s\n' "$out" | grep -q 'converged' || rp_fail "beside watch output: $out"
+cli help | grep -q '^Usage: beside COMMAND' || rp_fail "beside help"
+for c in run watch wait show edit review comments status close cowork suggest next agents features doctor version help; do
+    cli help "$c" | grep -q "^Usage: beside $c" || rp_fail "beside help $c"
+    cli "$c" --help | grep -q "^Usage: beside $c" || rp_fail "beside $c --help"
+done
+cli help nope 2>/dev/null; [ $? -eq 2 ] || rp_fail "beside help of an unknown command"
+cli version | grep -qx "rex-beside $(rp_version)" || rp_fail "beside version"
+cli agents >/dev/null || rp_fail "beside agents"
+cli review -k 2>/dev/null; [ $? -eq 2 ] || rp_fail "beside review took -k"
+
+# A command name is still a label in the flag form: before -- comes no
+# other word (run, watch) or -- comes at all (the rest).
+cli status -k -- true >/dev/null || rp_fail "label status in the flag form"
+[ "$(rp_count_label status)" = 1 ] || rp_fail "no pane labelled status"
+cli run -k -- true >/dev/null || rp_fail "label run in the flag form"
+[ "$(rp_count_label run)" = 1 ] || rp_fail "no pane labelled run"
+
+# A bare word that is neither a command nor Markdown is a typo, not a file.
+(cd "$RP_TMP" && cli typo 2>/dev/null); [ $? -eq 2 ] || rp_fail "a bare unknown word was accepted"
+[ ! -e "$RP_TMP/typo" ] || rp_fail "a bare unknown word created a file"
 exit 0

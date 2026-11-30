@@ -8,7 +8,7 @@ the version and changelog, and how coding agents share the repository.
 ## Report a bug
 
 Open an issue with what you ran, what you expected and what happened. The
-output of `beside --doctor` and `beside --version` helps, along with your
+output of `beside doctor` and `beside version` helps, along with your
 Rex version.
 
 ## Set up

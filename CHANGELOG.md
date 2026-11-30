@@ -5,6 +5,18 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside` takes commands: `beside run LABEL -- CMD`, `beside watch`,
+  `beside wait`, `beside show FILE.md`, `beside edit`, `beside review`,
+  `beside comments`, `beside status`, `beside close`, `beside cowork`,
+  `beside suggest`, `beside next`, `beside agents`, `beside features`,
+  `beside doctor` and `beside version`. `beside help COMMAND` (or
+  `beside COMMAND --help`) shows one command's options. The flag forms
+  (`beside LABEL -- CMD`, `beside --review`, ...) still work.
+- A bare word that is neither a command nor a Markdown file is an error,
+  instead of creating a file with that name.
+- The README is shorter; configuration, viewers, review tools and the
+  palette actions moved to `docs/configuration.md`. The agent skill keeps
+  the shared shell's details in `cowork.md`, read only when it is used.
 - Panes opened at the same time, by several agents or a script, are all
   recorded. Before, one could be lost from the state file, and `beside`
   then refused to close it or reuse its label.

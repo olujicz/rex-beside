@@ -135,7 +135,7 @@ jq -e '.status == "ok" and (.comments | length) == 2' "$RP_TMP/j.out" >/dev/null
 # --timeout runs out while the review is open: 75, and how to resume.
 rv --review -w --timeout 1 --no-focus >/dev/null 2>"$RP_TMP/t.err"
 [ $? -eq 75 ] || rp_fail "--timeout did not exit 75"
-grep -q "the review is still open; run beside --review-comments -w to keep waiting" "$RP_TMP/t.err" ||
+grep -q "the review is still open; run beside comments -w to keep waiting" "$RP_TMP/t.err" ||
     rp_fail "--timeout message: $(cat "$RP_TMP/t.err")"
 # --review-comments without -w reads what is there so far.
 [ "$(rv --review-comments | sed -n 1p)" = "2 comments." ] || rp_fail "--review-comments while open"

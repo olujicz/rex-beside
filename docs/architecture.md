@@ -13,7 +13,7 @@ Rex server.
 | `bin/beside`            | the caller's pane | Parses options, reads stdin, `$PWD` and `PATH`, blocks for `-w`, exits. |
 | `lua/rex-beside/*.lua`  | the Rex server    | Decides where panes go, opens and closes them, keeps the state file.    |
 | `lua/rex-beside/run.sh` | a side pane       | Runs a pane's command and reports its state to Rex.                     |
-| `watch.sh`              | a side pane       | Runs a `--watch` status command until it settles, under `run.sh`.       |
+| `watch.sh`              | a side pane       | Runs a `beside watch` status command until it settles, under `run.sh`.  |
 | `skills/rex-beside/`    | the agent         | Tells coding agents when and how to use `beside`.                       |
 
 The shell side only does what needs the caller's shell. Everything about
@@ -40,17 +40,20 @@ the module that owns it.
 | `panes`    | Opening, listing and closing side panes.                                                  |
 | `viewer`   | Finding the Markdown viewer.                                                              |
 | `markdown` | Showing Markdown and the Markdown file picker.                                            |
-| `editor`   | `--edit`: the shared Neovim, or one pane for any other editor.                            |
-| `agents`   | `--agents`: other coding agents and whether they share your checkout.                     |
+| `editor`   | `edit`: the shared Neovim, or one pane for any other editor.                              |
+| `agents`   | `agents`: other coding agents and whether they share your checkout.                       |
 | `palette`  | Asking for arguments when an action runs from the palette or a key, and the file pickers. |
-| `review`   | `--review`: review tool adapters, the review record, comment output.                      |
-| `cowork`   | `--cowork`, `--suggest`, `--next`: the shared shell, read from outside.                   |
+| `review`   | `review`: review tool adapters, the review record, comment output.                        |
+| `cowork`   | `cowork`, `suggest`, `next`: the shared shell, read from outside.                         |
 
 ## A call from start to end
 
-`beside tests -- npm test` goes through these steps:
+`beside run tests -- npm test` goes through these steps:
 
-1. `bin/beside` parses the options and builds `key=value` arguments: one
+1. `bin/beside` turns a command into the flag form of earlier versions
+   (`run tests -- npm test` into `tests -- npm test`, `review` into
+   `--review`, …), which it still accepts, then parses the options and
+   builds `key=value` arguments: one
    `argv[]=` per word of the command, so `argv[]=npm argv[]=test`.
 2. `rex_call` writes them, each ended by a NUL, to a small Lua client run
    with `rex do -e`. The client gathers each `key[]` into a list (sent as a
@@ -93,7 +96,7 @@ The file is a JSON array with one entry per pane:
 | `block_id`                 | The pane.                                                            |
 | `window_id`                | The tab it was opened in.                                            |
 | `place`                    | `right` or `below` (`left` for the cowork shell).                    |
-| `detail`                   | What `--status` shows while the pane has no status.                  |
+| `detail`                   | What `beside status` shows while the pane has no status.             |
 | `editor`                   | `nvim` or `plain` for an editor pane.                                |
 | `socket`, `nvim`           | The Neovim socket and program, for a Neovim pane.                    |
 | `file`                     | The first file of a `plain` editor pane.                             |
@@ -134,7 +137,7 @@ Asking for a pane with its label is an error.
 
 ## Reviews
 
-`beside --review` opens a review tool on the caller's repository, and the
+`beside review` opens a review tool on the caller's repository, and the
 comments come back through the `beside_review_comments` action.
 
 A review tool is an adapter table in `review.lua`: the program, the argv
@@ -206,21 +209,21 @@ guarded this way.
   `beside_status` for the pane's state. Only an ended state (`done`,
   `error`, `idle`, `exited`) goes on as `-w`; any other, including one not
   reported yet, exits 75.
-- **`--wait LABEL`** finds the pane's block ID with `beside_status` and does
+- **`beside wait LABEL`** finds the pane's block ID with `beside_status` and does
   the same. It reads the pane, so the pane must still be open.
-- **`--watch`** is `beside_run` with `watch=1`: Lua runs `watch.sh` under
+- **`beside watch`** is `beside_run` with `watch=1`: Lua runs `watch.sh` under
   `run.sh` and keeps the pane. `watch.sh` runs the status command each
   round in the background and polls it, so it can cut off a round that
   runs past `--timeout`: TERM to the round and every process under it,
   then KILL after a second for what is left. It redraws the pane with a header, the round's
   output and, at the end, a closing line. `-w` then waits as above.
 
-| Status | Meaning                                               |
-| ------ | ----------------------------------------------------- |
-| 75     | Still running (`--timeout` passed for `-w`/`--wait`). |
-| 124    | A watch timed out.                                    |
-| 130    | A watch was stopped with Ctrl+C.                      |
-| 1      | A watch's `--fail` check matched.                     |
+| Status | Meaning                                                       |
+| ------ | ------------------------------------------------------------- |
+| 75     | Still running (`--timeout` passed for `-w` or `beside wait`). |
+| 124    | A watch timed out.                                            |
+| 130    | A watch was stopped with Ctrl+C.                              |
+| 1      | A watch's `--fail` check matched.                             |
 
 Any other status is the command's own. Rex can't pass an environment to a
 new terminal, so a command pane gets Rex's: `bin/beside` sends the caller's
@@ -229,26 +232,26 @@ so the command at least finds programs where the caller does.
 
 ## Editors
 
-`beside --edit` opens one editor pane per tab, labelled `editor`:
+`beside edit` opens one editor pane per tab, labelled `editor`:
 
 - **Neovim** starts with `--listen` on a socket in the state folder. Later
   files are sent to it with `--remote-expr` and `:drop`, so it is never
   replaced and its unsaved changes stay.
-- **Any other editor** can't be reached once it runs, so `--edit` refuses
+- **Any other editor** can't be reached once it runs, so `beside edit` refuses
   while its pane is open.
 
-`beside --close editor` asks Neovim for unsaved buffers first and refuses
+`beside close editor` asks Neovim for unsaved buffers first and refuses
 if there are any or it doesn't answer. It always refuses another editor,
 since it can't check it.
 
 ## Cowork shell
 
-`beside --cowork` opens one shared shell per tab, labelled `cowork`, on the
+`beside cowork` opens one shared shell per tab, labelled `cowork`, on the
 left of the caller (a split with `side = "before"`, whose ratio is the new
 pane's share). It runs Rex's default terminal, the user's login shell,
 unchanged. `left` is not a stack: one pane, never evened out, ignored by
 `tab_place` and `stack_members`. Like an editor, a command never replaces
-it and a bare `--close` leaves it.
+it and a bare `beside close` leaves it.
 
 Nothing runs inside the shell for rex-beside. Everything comes from Rex's
 view of the pane:
@@ -256,7 +259,7 @@ view of the pane:
 - **At its prompt or not**: `terminal.process`. The shell is idle when it is
   the foreground process, or (macOS) the only process between the
   foreground and `login`. Inside `ssh` or `kubectl exec` it never is.
-- **`--suggest`** also needs `terminal.input_mode` non-canonical (a line
+- **`beside suggest`** also needs `terminal.input_mode` non-canonical (a line
   editor reading keys, not `read`). It reads the cursor's line from the
   `vt` format, which holds the scrollback and then one line per screen
   row, so the cursor's row counts from the end minus the screen's height
@@ -269,7 +272,8 @@ view of the pane:
   paste when mode 2004 is on, never a newline or control character, then
   reads the line again for a second and returns a warning (exit 4) when it
   doesn't show the text.
-- **`--next`** polls `beside_cowork_next` every 0.5 s. That reads the
+- **`beside next`** polls `beside_cowork_next`, every 0.5 s at first, then
+  every 1 s and 2 s while nothing happens. That reads the
   trimmed `text` format with `max_bytes`, and when the scrollback is longer
   than one read, its last 900 KB with `blob_read`. `seen` is a byte offset
   into that text: the end of the lines already reported. The first look
@@ -286,7 +290,7 @@ view of the pane:
 
 ## Agents
 
-`beside --agents` attaches to each Rex session to list its panes and reads
+`beside agents` attaches to each Rex session to list its panes and reads
 each terminal's foreground process. It matches the program name against
 known agents. It reads the command line with `ps` when an interpreter such
 as node or python runs the agent. `git rev-parse` in each agent's folder

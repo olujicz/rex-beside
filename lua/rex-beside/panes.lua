@@ -66,7 +66,7 @@ end
 function Panes.check_not_running(ctx, st, block_id, label, force)
     if force or not Panes.command_running(ctx, block_id, st.tab[block_id]) then return end
     error(
-        ("the %s pane's command is still running; wait for it with beside --wait %s,"):format(
+        ("the %s pane's command is still running; wait for it with beside wait %s,"):format(
             label,
             label
         ) .. " or pass --force to stop it",
