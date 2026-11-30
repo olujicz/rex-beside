@@ -5,6 +5,10 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- A pane's title and message in Rex never end in half a UTF-8 character
+  when cut to length.
+- `beside watch` also stops processes a status command starts when told
+  to stop (from a TERM trap), instead of leaving them running.
 - `beside suggest` types into a shell whose prompt ends in a Nerd Font icon
   (as tide, starship and oh-my-posh themes do). It refused before, saying
   the line wasn't empty.

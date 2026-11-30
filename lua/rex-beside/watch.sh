@@ -36,7 +36,8 @@ tree() {
 # stop PID: ends a command run in the background and every process it
 # started (they ignore Ctrl+C, as sh runs background commands that way):
 # TERM, then KILL for what is left after a second, so one that ignores
-# TERM can't hold the watch past its deadline.
+# TERM can't hold the watch past its deadline. The tree is listed again
+# before KILL, as a TERM trap may have started more processes.
 stop() {
     s_pids=$(tree "$1")
     # shellcheck disable=SC2086 # a list of PIDs
@@ -46,8 +47,9 @@ stop() {
         sleep 0.2
         s_i=$((s_i + 1))
     done
+    s_all=$(for s_p in $s_pids; do tree "$s_p"; done)
     # shellcheck disable=SC2086 # a list of PIDs
-    kill -KILL $s_pids 2>/dev/null
+    kill -KILL $s_all 2>/dev/null
 }
 
 # run_until_deadline IN CMD...: runs CMD with stdin IN and its output in
