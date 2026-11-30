@@ -114,6 +114,13 @@ err=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_REPO/tests/stub_old.lua "$RP_REP
 [ $? -eq 1 ] || rp_fail "old module did not exit 1"
 printf '%s' "$err" | grep -q "module loaded in Rex is 0.0.1, but this command is $(rp_version)" || rp_fail "old module message: $err"
 
+# Another version that speaks the same protocol (a patch release before
+# rex config reload) still works.
+printf '# x\n' >"$RP_TMP/patch.md"
+out=$(STUB_OUT=$RP_TMP/patch.json STUB_VERSION=9.9.9 REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_REPO/tests/stub_show.lua \
+    "$RP_REPO/bin/beside" "$RP_TMP/patch.md" 2>&1) || rp_fail "same protocol, other version: $out"
+[ "$out" = block:stub ] || rp_fail "same protocol output: $out"
+
 # --version matches the module and the manifests.
 [ "$("$RP_REPO/bin/beside" --version)" = "rex-beside $(rp_version)" ] ||
     rp_fail "--version: $("$RP_REPO/bin/beside" --version)"

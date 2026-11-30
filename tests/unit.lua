@@ -906,4 +906,16 @@ do
     eq(#out, 1, "merge_state without sessions")
 end
 
+-- utc_stamp: tuicr's times, however written, as comparable UTC strings.
+eq(I.utc_stamp("2026-11-29T17:10:05Z"), "2026-11-29T17:10:05", "utc Z")
+eq(I.utc_stamp("2026-11-29 17:10:05.123456"), "2026-11-29T17:10:05", "space and fraction")
+eq(I.utc_stamp("2026-11-30T01:10:05+02:00"), "2026-11-29T23:10:05", "positive offset")
+eq(I.utc_stamp("2026-12-31T23:30:00-0130"), "2027-01-01T01:00:00", "negative offset")
+eq(I.utc_stamp("2024-02-29T00:00:00"), "2024-02-29T00:00:00", "leap day")
+eq(
+    { I.utc_stamp("yesterday"), I.utc_stamp(5), I.utc_stamp("2026-11-29T17:10:05 PST") },
+    {},
+    "not times"
+)
+
 return "ok"

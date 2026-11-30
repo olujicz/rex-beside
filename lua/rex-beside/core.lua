@@ -9,6 +9,10 @@ M._internal = I
 -- Keep in step with bin/beside, the plugin manifests and CHANGELOG.md.
 M.version = "0.1.0"
 
+-- Keep in step with protocol in bin/beside: raise both when the actions
+-- change in a way an older script or module can't handle.
+M.protocol = 1
+
 local places = {
     right = { direction = "horizontal", side = "after" },
     below = { direction = "vertical", side = "after" },

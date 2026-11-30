@@ -115,6 +115,7 @@ function I.info(args)
     end
     return {
         version = M.version,
+        protocol = M.protocol,
         ratio = config.ratio,
         viewer = ok and table.concat(viewer, " ") or ("error: " .. tostring(viewer)),
         editor = editor_text or ("error: " .. tostring(editor)),

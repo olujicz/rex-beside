@@ -17,6 +17,13 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
   searched a fixed list of folders, which missed Nix and other installs.
 - Closing a `--watch` pane stops its status command and removes its temp
   files; before, both were left behind.
+- A `beside` command and the module loaded in Rex now only need the same
+  protocol, not the same version, so a patch release keeps working until
+  `rex config reload`. `beside --doctor` warns about the difference.
+- Review comments are matched to the review by their UTC time, whatever
+  format tuicr writes it in (a space or `T`, fractions, an offset).
+- `beside --next` looks at the cowork shell less often the longer nothing
+  happens (every 0.5s, then 1s, then 2s).
 
 ## 0.1.0 (2026-11-30)
 
