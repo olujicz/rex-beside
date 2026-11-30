@@ -107,6 +107,34 @@ beside watch ready -p below --every 1s --timeout 90s -w -- curl -fsS -o /dev/nul
 
 Done: exit 0. Failed: 124; the `devserver` pane shows why it didn't start.
 
+## Make the pane readable
+
+The user watches the pane, so its output should answer "how far along, and
+is anything wrong?" at a glance. Prefer a tool that already shows that over
+raw `kubectl get` columns; check it is installed (`command -v`) and fall
+back to the next one:
+
+| Watching                         | Status command                                                                           |
+| -------------------------------- | ---------------------------------------------------------------------------------------- |
+| Argo CD sync                     | `argocd app get APP --refresh` (resource tree, sync and health each)                     |
+| Argo Rollouts                    | `beside run rollout -k -- kubectl argo rollouts get rollout NAME -w`                     |
+| Deployment or StatefulSet        | `kubectl status sts/NAME -n NS` (krew `status`), else `kubectl rollout status` with `-k` |
+| Which pods are on which revision | `kubectl tree sts/NAME -n NS` (krew `tree`)                                              |
+| Anything else, by hand           | `beside run LABEL -- hwatch -n 5 CMD`: highlights what changed between runs              |
+
+When you write the status command yourself:
+
+- Print a one-line verdict first (rolling 3/7 updated, 6/7 ready), then the
+  details.
+- Show what changes as the work goes on: the revision or version of each
+  item (old/new), counts out of the total, the item that is not ready.
+- Drop what never changes or is too long: shared name prefixes, domain
+  suffixes, columns that are the same on every line.
+- Put it in a script file when it gets longer than one pipe.
+
+The header shows when the output last changed (`changed 6m ago`). If it
+stops changing for longer than a round or two should take, look for a stall.
+
 ## Anything else: a status command and a CHECK
 
 For an in-house tool or anything not listed, find a command that prints the
