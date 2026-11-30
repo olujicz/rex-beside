@@ -488,6 +488,32 @@ test("suggest refuses a line that isn't empty", function()
     eq(b.writes, {}, "nothing written")
 end)
 
+test("suggest refuses a half-typed redirect", function()
+    local ctx = fake:session()
+    local _, b = cowork(ctx)
+    for _, typed in ipairs({ "echo hi >> ", "make 2> ", "make &> " }) do
+        b.lines[2], b.cursor = "~ $ " .. typed, { 2, 5 + #typed }
+        eq(I.cowork_suggest(ctx, "ls").typed, false, typed)
+    end
+    eq(b.writes, {}, "nothing written")
+end)
+
+test("suggest knows the prompt it saw and refuses text after it", function()
+    local ctx = fake:session()
+    local _, b = cowork(ctx)
+    I.cowork_next(ctx)
+    eq(state_file()[1].prompt, "~ $ ", "prompt noted at the first look")
+    -- "$ " ends the line, but it was typed after the prompt.
+    b.lines[2], b.cursor = "~ $ echo $ ", { 2, 12 }
+    eq(I.cowork_suggest(ctx, "ls").typed, false, "text after the prompt")
+    b.lines[2], b.cursor = "~ $ ", { 2, 5 }
+    eq(I.cowork_suggest(ctx, "ls").typed, true, "the prompt alone")
+    -- After cd the prompt changes; the new one is learnt.
+    b.lines[2], b.cursor = "~/p $ ", { 2, 7 }
+    eq(I.cowork_suggest(ctx, "ls").typed, true, "a new prompt")
+    eq(state_file()[1].prompt, "~/p $ ", "new prompt kept")
+end)
+
 test("suggest refuses when the shell isn't at its prompt", function()
     local ctx = fake:session()
     eq(I.cowork_suggest(ctx, "ls").reason, "no cowork shell in this tab", "no shell")
@@ -542,6 +568,87 @@ test("next reports what is new once the prompt is back", function()
     b.lines[5] = "~ $ "
     local r = I.cowork_next(ctx)
     assert(r.header:find("cancelled"), "cancelled: " .. tostring(r.header))
+end)
+
+test("next keeps its place when the scrollback drops old lines", function()
+    local ctx = fake:session()
+    local _, b = cowork(ctx)
+    local long = ("x"):rep(300)
+    b.lines = { "Last login: today", "old", long, "~ $ ls", "a  b", "~ $ " }
+    I.cowork_next(ctx)
+    -- The scrollback is full: the oldest lines go as new ones come.
+    b.lines = { long, "~ $ ls", "a  b", "~ $ pwd", "/home", "~ $ " }
+    eq(
+        I.cowork_next(ctx),
+        { header = "finished (exit unknown)", output = "~ $ pwd\n/home", ready = "yes" },
+        "only the new lines"
+    )
+    eq(I.cowork_next(ctx), { ready = "no" }, "nothing re-reported")
+    b.lines = { long, "~ $ ls", "a  b", "~ $ pwd", "/home", "~ $ echo hi", "hi", "~ $ " }
+    eq(I.cowork_next(ctx).output, "~ $ echo hi\nhi", "again")
+    -- clear: a shorter screen without what was reported is all new.
+    b.lines = { "~ $ date", "today", "~ $ " }
+    eq(I.cowork_next(ctx).output, "~ $ date\ntoday", "after clear")
+end)
+
+test("agents sees a checkout in a repository without commits", function()
+    local dir = fake.tmp .. "/unborn"
+    os.execute("git init -q " .. dir)
+    local info = I.git_info(dir)
+    assert(info, "a checkout")
+    eq(info.top:match("[^/]+$"), "unborn", "top")
+    assert(info.branch and info.branch ~= "", "branch: " .. tostring(info.branch))
+    eq(I.git_info(fake.tmp), nil, "not a checkout")
+end)
+
+test("project files under a hidden folder, from / or a trailing slash", function()
+    local dir = fake.tmp .. "/.config/nvim"
+    os.execute(
+        ("mkdir -p %s/lua/.cache %s/.git-ish && touch %s/init.lua %s/lua/a.lua %s/lua/.cache/x %s/.hidden %s/.git-ish/y"):format(
+            dir,
+            dir,
+            dir,
+            dir,
+            dir,
+            dir,
+            dir
+        )
+    )
+    local root, files = I.project_files(dir)
+    eq(root, dir, "root")
+    eq(files, { "init.lua", "lua/a.lua" }, "files")
+    eq(select(2, I.project_files(dir .. "/")), { "init.lua", "lua/a.lua" }, "trailing slash")
+    eq(select(2, I.project_files(dir, "*.lua")), { "init.lua", "lua/a.lua" }, "glob")
+    eq(I.relative("/", "/etc/hosts"), "etc/hosts", "from /")
+    eq(I.relative("/a/", "/a/b"), "b", "trailing slash")
+    eq(I.relative("/a", "/a/b"), "b", "plain")
+end)
+
+test("a Claude Code pane's conversation from its session file", function()
+    local function run(cmd)
+        local pipe = assert(io.popen(cmd))
+        local line = pipe:read("*l")
+        pipe:close()
+        return line
+    end
+    -- This test's own process, which really runs.
+    local pid = assert(tonumber(run("echo $PPID")))
+    local lstart = run("TZ=UTC LC_ALL=C /bin/ps -o lstart= -p " .. pid)
+    local home = fake.tmp .. "/home"
+    os.execute("mkdir -p " .. home .. "/.claude/sessions")
+    local function session_file(start)
+        local f = assert(io.open(("%s/.claude/sessions/%d.json"):format(home, pid), "w"))
+        f:write(json.encode({ pid = pid, sessionId = "s-mine", procStart = start }))
+        f:close()
+    end
+    local process = { home = home, foreground = { pid = pid } }
+    session_file(lstart)
+    local info = I.pane_info(process, "claude-code")
+    eq(info.session_id, "s-mine", "session")
+    assert(info.started and math.abs(info.started - os.time()) < 3600, "started")
+    eq(I.pane_info(process, "codex").session_id, nil, "only Claude Code's")
+    session_file("Thu Jan  1 00:00:00 1970")
+    eq(I.pane_info(process, "claude-code").session_id, nil, "another process with that pid")
 end)
 
 test("next names a full-screen program once", function()

@@ -21,7 +21,11 @@ cat >"$RP_TMP/bin/atuin" <<EOF
 #!/bin/sh
 case "\$1 \$2" in
     "threads list") cat "$RP_TMP/threads.ndjson" ;;
-    "threads search") printf '{"session":{"atuin_id":"old1","harness":"pi","cwd":"/elsewhere","title":"old pi work"}}\n' ;;
+    "threads search")
+        # A subagent's thread matches first: one result isn't enough.
+        printf '{"session":{"atuin_id":"sub1","harness":"claude-code","cwd":"$repo","parent_kind":"subagent"}}\n'
+        case " \$* " in *" --limit 1 "*) exit 0 ;; esac
+        printf '{"session":{"atuin_id":"old1","harness":"pi","cwd":"/elsewhere","title":"old pi work"}}\n' ;;
     "resume "*) echo "\$*" >>"$log"; exec sleep 60 ;;
 esac
 EOF
@@ -58,6 +62,21 @@ from_agent beside_resume thread=cla 2>&1 | grep -q "running in this pane" || rp_
 out=$(from_agent beside_resume query="old pi" focus=0) || rp_fail "resume by query: $out"
 [ "$(label_of "$(printf '%s' "$out" | jq -r .block_id)")" = pi ] || rp_fail "resume label: $out"
 rp_wait "grep -q '^resume old1$' '$log'" || rp_fail "resume old1 not run: $(cat "$log")"
+
+# A prefix two threads share is refused.
+from_agent beside_resume thread=c 2>&1 | grep -q "ambiguous id c" || rp_fail "ambiguous prefix"
+
+# Two Claude conversations in the repo, both updated since the agent
+# started: handoff can't tell which is the pane's and asks for --thread.
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+cp "$RP_TMP/threads.ndjson" "$RP_TMP/threads.keep"
+cat >"$RP_TMP/threads.ndjson" <<EOF
+{"atuin_id":"cla2","session_id":"u-cla2","harness":"claude-code","cwd":"$repo","updated_at":"$now"}
+{"atuin_id":"cla1","session_id":"u-cla1","harness":"claude-code","cwd":"$repo","updated_at":"$now"}
+EOF
+out=$(from_agent beside_handoff to=pi focus=0 2>&1) && rp_fail "handoff guessed: $out"
+printf '%s' "$out" | grep -q -- "--thread" || rp_fail "ambiguous handoff: $out"
+mv "$RP_TMP/threads.keep" "$RP_TMP/threads.ndjson"
 
 # Without atuin on the caller's PATH it says so.
 out=$(REX_BLOCK=$agent rex do "$RP_HARNESS" --action beside_handoff to=pi search_path="$RP_TMP/nobin" 2>&1)

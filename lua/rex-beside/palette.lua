@@ -56,6 +56,29 @@ function Palette.pane_action_items(pane)
     }
 end
 
+-- The find command for files up to three folders down from cwd, leaving
+-- out hidden files and folders below cwd (cwd itself may be hidden, or
+-- inside a hidden folder such as ~/.config), named like glob if given.
+function Palette.find_argv(cwd, glob)
+    local argv = { "/usr/bin/find", cwd, "-mindepth", "1", "-maxdepth", "3" }
+    for _, a in ipairs({ "-name", ".*", "-prune", "-o", "-type", "f" }) do
+        argv[#argv + 1] = a
+    end
+    if glob then
+        argv[#argv + 1] = "-name"
+        argv[#argv + 1] = glob
+    end
+    argv[#argv + 1] = "-print"
+    return argv
+end
+
+-- path (found under cwd) relative to cwd, which may be / or end in a slash.
+function Palette.relative(cwd, path)
+    local prefix = cwd:sub(-1) == "/" and cwd or cwd .. "/"
+    if path:sub(1, #prefix) == prefix then return path:sub(#prefix + 1) end
+    return path
+end
+
 -- Files under the caller's Git root (tracked and untracked, not ignored)
 -- or, outside Git, up to three folders down from cwd, leaving out hidden
 -- ones. glob (such as "*.md") limits them by name; git comes from
@@ -93,14 +116,9 @@ function Palette.project_files(cwd, glob, search_path)
             end
         end
     else
-        local argv = { "/usr/bin/find", cwd, "-maxdepth", "3", "-type", "f", "!", "-path", "*/.*" }
-        if glob then
-            argv[#argv + 1] = "-name"
-            argv[#argv + 1] = glob
-        end
-        local found_ok, found = exec_ok(argv)
+        local found_ok, found = exec_ok(Palette.find_argv(cwd, glob))
         for line in (found_ok and found.stdout or ""):gmatch("[^\n]+") do
-            files[#files + 1] = line:sub(#cwd + 2)
+            files[#files + 1] = Palette.relative(cwd, line)
         end
     end
     table.sort(files)
