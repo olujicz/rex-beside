@@ -142,7 +142,9 @@ end
 function Layout.tab_place(st)
     local place
     for _, e in ipairs(st.entries) do
-        if st.tab[e.block_id] and not e.cowork and Layout.valid_place(e.place) then place = e.place end
+        if st.tab[e.block_id] and not e.cowork and Layout.valid_place(e.place) then
+            place = e.place
+        end
     end
     return place
 end
