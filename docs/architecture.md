@@ -23,12 +23,17 @@ behaviour as the command.
 ### Lua modules
 
 `init.lua` registers the actions. Each other module holds one concern and
-adds its functions to a shared internal table (`I`), which the tests reach
-through `require("rex-beside")._internal`.
+keeps its functions in its own table, which any module gets with
+`core.module("panes")` (named `Panes` there). `module` returns the same
+table before and after the module is loaded, so modules use each other
+without `require` cycles; `init.lua` loads them all before any action runs.
+Tests reach every module's functions through one view,
+`require("rex-beside")._internal`; setting a function there replaces it in
+the module that owns it.
 
 | Module     | Concern                                                                                   |
 | ---------- | ----------------------------------------------------------------------------------------- |
-| `core`     | The module table, the internal table and helpers every module uses.                       |
+| `core`     | The public table, the module registry and helpers every module uses.                      |
 | `config`   | `setup{}` options, checked with warnings, and the `--doctor` report.                      |
 | `state`    | The state file and the caller's tab as rex-beside sees it.                                |
 | `layout`   | Where a new pane goes and how stacks are evened out.                                      |
@@ -101,14 +106,14 @@ The file is a JSON array with one entry per pane:
 
 Several `beside` calls can run at once (several agents, or a script), each
 reading the file, so no call writes back a snapshot it read earlier. An
-action reads the file to work out the caller's tab (`I.tab_state`), and
-saves its changes with `I.save_state`, which:
+action reads the file to work out the caller's tab (`State.tab_state`), and
+saves its changes with `State.save_state`, which:
 
 - takes a lock: the folder `panes.json.lock`, made with `mkdir` (atomic).
   A call waits up to about 5 seconds for it, then takes the lock as left
   behind by a call that died;
 - reads the file again, lists the session's panes again, and merges in the
-  action's changes (`I.merge_state`): entries it added or changed, and
+  action's changes (`State.merge_state`): entries it added or changed, and
   ones it removed (`st.removed`);
 - writes a temporary file and renames it over the old one, so a reader
   never sees half a file. When that fails, the action raises; a pane it

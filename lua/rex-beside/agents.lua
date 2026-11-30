@@ -1,7 +1,8 @@
 -- rex-beside: the other coding agents running in Rex, where they work, and
 -- whether they share the caller's git checkout. Read-only.
 local core = require("rex-beside.core")
-local M, I = core.M, core.I
+local Agents = core.module("agents")
+local Viewer = core.module("viewer")
 local exec_ok, terminal = core.exec_ok, core.terminal
 
 local agent_programs =
@@ -11,7 +12,7 @@ local agent_programs =
 -- foreground program's argv0 without its folder or a login "-".
 local function program_name(fg) return ((fg.argv0 or fg.name or ""):match("[^/]*$"):gsub("^%-", "")) end
 
-function I.agent_name(process)
+function Agents.agent_name(process)
     local fg = process and process.foreground
     if not fg then return nil end
     local name = program_name(fg)
@@ -21,7 +22,7 @@ end
 -- The agent in a command line run by an interpreter (gemini is a node
 -- script, aider a Python one): a later word whose file name, without an
 -- extension such as .js, is an agent's.
-function I.agent_in_args(args)
+function Agents.agent_in_args(args)
     local first = true
     for word in (args or ""):gmatch("%S+") do
         local name = word:match("[^/]*$"):gsub("%.%w+$", "")
@@ -36,18 +37,18 @@ local interpreters = { node = true, bun = true, deno = true, python = true, ruby
 -- The agent a pane runs, also when an interpreter runs it: Rex reports
 -- the interpreter then, so its command line is read with ps.
 local function pane_agent(process)
-    local name = I.agent_name(process)
+    local name = Agents.agent_name(process)
     local fg = process and process.foreground
     if name or not (fg and fg.pid) then return name end
     local program = program_name(fg):gsub("[%d.]+$", "")
     if not interpreters[program:lower()] then return nil end
     local ok, result = exec_ok({ "/bin/ps", "-o", "args=", "-p", tostring(fg.pid) })
-    return ok and I.agent_in_args(result.stdout) or nil
+    return ok and Agents.agent_in_args(result.stdout) or nil
 end
 
 -- How another agent's checkout relates to the caller's; each is
 -- { top, common } from git, or nil outside a repository.
-function I.checkout_relation(mine, theirs)
+function Agents.checkout_relation(mine, theirs)
     if not (mine and theirs) then return nil end
     if mine.top == theirs.top then return "SAME CHECKOUT" end
     if mine.common == theirs.common then return "same repo, own worktree" end
@@ -58,7 +59,7 @@ end
 -- from search_path.
 local function git_info(dir, search_path)
     local ok, result = exec_ok({
-        I.git(search_path),
+        Viewer.git(search_path),
         "-C",
         dir,
         "rev-parse",
@@ -75,13 +76,13 @@ local function git_info(dir, search_path)
 end
 
 local function pane_state(session_id, block_id)
-    return (I.program_state(session_id, block_id)) or "running"
+    return (core.program_state(session_id, block_id)) or "running"
 end
 
 -- The other agent panes in every session, the ones sharing the caller's
 -- checkout (cwd) first, with git from search_path, as { program, state,
 -- session, folder, branch, relation, session_id, block_id } tables.
-function I.agent_list(ctx, cwd, search_path)
+function Agents.agent_list(ctx, cwd, search_path)
     local cache = {}
     local function info(dir)
         if cache[dir] == nil then cache[dir] = git_info(dir, search_path) or false end
@@ -97,7 +98,7 @@ function I.agent_list(ctx, cwd, search_path)
         local blocks = rex.call("session.list_blocks", { session_id = session.session_id })
         for _, block in ipairs(blocks and blocks.blocks or {}) do
             if block.block_id ~= ctx.block_id and block.creator_name == terminal then
-                local process = I.terminal_call("process", session.session_id, block.block_id)
+                local process = core.terminal_call("process", session.session_id, block.block_id)
                 local name = pane_agent(process)
                 if name then
                     local dir = (process and process.foreground and process.foreground.cwd) or ""
@@ -106,9 +107,9 @@ function I.agent_list(ctx, cwd, search_path)
                         program = name,
                         state = pane_state(session.session_id, block.block_id),
                         session = session.label or session.session_id,
-                        folder = I.home_short(dir),
+                        folder = core.home_short(dir),
                         branch = theirs and theirs.branch or "",
-                        relation = I.checkout_relation(mine, theirs) or "",
+                        relation = Agents.checkout_relation(mine, theirs) or "",
                         session_id = session.session_id,
                         block_id = block.block_id,
                     }
@@ -127,13 +128,13 @@ end
 
 -- The same as report lines
 -- "program TAB state TAB session TAB folder TAB branch TAB relation".
-function I.agents(ctx, cwd, search_path)
+function Agents.agents(ctx, cwd, search_path)
     local lines = {}
-    for i, a in ipairs(I.agent_list(ctx, cwd, search_path)) do
+    for i, a in ipairs(Agents.agent_list(ctx, cwd, search_path)) do
         lines[i] =
             table.concat({ a.program, a.state, a.session, a.folder, a.branch, a.relation }, "\t")
     end
     return table.concat(lines, "\n")
 end
 
-return M
+return Agents

@@ -1,13 +1,18 @@
 -- rex-beside: In the command palette: the actions ask for what the command line would
 -- pass, with rex.ui.input and rex.ui.pick.
 local core = require("rex-beside.core")
-local I = core.I
+local Palette = core.module("palette")
+local Agents = core.module("agents")
+local Editor = core.module("editor")
+local Panes = core.module("panes")
+local Review = core.module("review")
+local Viewer = core.module("viewer")
 local exec_ok = core.exec_ok
 
-function I.interactive(ctx) return ctx and (ctx.origin == "palette" or ctx.origin == "key") end
+function Palette.interactive(ctx) return ctx and (ctx.origin == "palette" or ctx.origin == "key") end
 
 -- A short label for a command typed in the palette: its program's name.
-function I.label_for(command)
+function Palette.label_for(command)
     local first = command:match("%S+") or ""
     local label = (first:match("([^/]+)/*$") or first):gsub("[^%w._-]", "")
     if label == "" then label = "cmd" end
@@ -18,7 +23,7 @@ end
 local pane_icons = { markdown = "document", editor = "code" }
 
 -- Picker items for side panes: label, what it's doing, and its state.
-function I.pane_items(panes)
+function Palette.pane_items(panes)
     local items = {}
     for _, p in ipairs(panes) do
         items[#items + 1] = {
@@ -34,7 +39,7 @@ end
 
 -- What can be done to a side pane from the Side Panes menu. Closing a
 -- command that still runs stops it, so that choice says so.
-function I.pane_action_items(pane)
+function Palette.pane_action_items(pane)
     local close = "Close"
     if pane.state == "working" or (pane.state == "running" and pane.label ~= "markdown") then
         close = "Stop and close"
@@ -54,9 +59,9 @@ end
 -- or, outside Git, up to three folders down from cwd, leaving out hidden
 -- ones. glob (such as "*.md") limits them by name; git comes from
 -- search_path. Returns the root and the paths relative to it, by name.
-function I.project_files(cwd, glob, search_path)
+function Palette.project_files(cwd, glob, search_path)
     local root = cwd
-    local git = I.git(search_path)
+    local git = Viewer.git(search_path)
     local in_repo, repo = exec_ok({ git, "-C", cwd, "rev-parse", "--show-toplevel" })
     local files = {}
     if in_repo then
@@ -104,7 +109,7 @@ end
 -- When each of files (relative to root) last changed, in seconds since
 -- the epoch, by path, from one stat call: GNU's flags, else BSD's. Files
 -- that are gone have no time; so has every file when stat fails.
-function I.file_times(root, files)
+function Palette.file_times(root, files)
     local times = {}
     if #files == 0 then return times end
     for _, format in ipairs({ { "-c", "%Y %n" }, { "-f", "%m %N" } }) do
@@ -124,8 +129,8 @@ end
 
 -- files, the most recently changed first (then by name), without the ones
 -- that are gone, and their times (see file_times).
-function I.recent_first(root, files)
-    local times = I.file_times(root, files)
+function Palette.recent_first(root, files)
+    local times = Palette.file_times(root, files)
     if not next(times) then return files, times end
     local present = {}
     for _, f in ipairs(files) do
@@ -139,7 +144,7 @@ function I.recent_first(root, files)
 end
 
 -- How long ago seconds is, in a few characters, such as "5 min ago".
-function I.ago(seconds)
+function Palette.ago(seconds)
     if seconds < 60 then return "just now" end
     local steps = {
         { 3600, 60, "min" },
@@ -154,21 +159,21 @@ function I.ago(seconds)
 end
 
 -- rex.ui.pick shows at most this many items.
-I.pick_limit = 2000
+Palette.pick_limit = 2000
 
 -- Picker items for files: the name as title, its folder as subtitle and,
 -- with times and now, how long ago it changed; cut to the picker's limit.
-function I.pick_items(root, files, times, now)
+function Palette.pick_items(root, files, times, now)
     local items = {}
     for i, rel in ipairs(files) do
-        if i > I.pick_limit then break end
+        if i > Palette.pick_limit then break end
         local dir, name = rel:match("^(.*)/([^/]+)$")
         local t = times and times[rel]
         items[#items + 1] = {
             id = root .. "/" .. rel,
             title = name or rel,
             subtitle = dir,
-            detail = t and now and I.ago(math.max(0, now - t)) or nil,
+            detail = t and now and Palette.ago(math.max(0, now - t)) or nil,
             icon = "document",
         }
     end
@@ -176,47 +181,48 @@ function I.pick_items(root, files, times, now)
 end
 
 -- What a rex.ui call returned, or nil when cancelled; other failures raise.
-function I.picked(value, reason, detail)
+function Palette.picked(value, reason, detail)
     if value then return value end
     if reason and reason ~= "cancelled" then error(detail or reason, 0) end
 end
 
 -- Asks for a command and runs it beside the caller.
-function I.run_prompt(ctx)
-    I.require_pane(ctx)
-    local command = I.picked(rex.ui.input({
+function Palette.run_prompt(ctx)
+    core.require_pane(ctx)
+    local command = Palette.picked(rex.ui.input({
         title = "Run beside",
         placeholder = "npm run dev",
         confirm = "Run beside",
     }))
     if not command or not command:match("%S") then return nil end
-    return I.open_beside(ctx, {
-        label = I.label_for(command),
+    return Panes.open_beside(ctx, {
+        label = Palette.label_for(command),
         argv = { "/bin/sh", "-c", command },
         wrap = true,
     })
 end
 
 -- Lists the tab's side panes with their state and focuses the chosen one.
-function I.panes_menu(ctx)
-    local panes = I.pane_list(ctx)
+function Palette.panes_menu(ctx)
+    local panes = Panes.pane_list(ctx)
     if #panes == 0 then error("No side panes in this tab", 0) end
-    local id = I.picked(rex.ui.pick({ title = "Side panes", items = I.pane_items(panes) }))
+    local id =
+        Palette.picked(rex.ui.pick({ title = "Side panes", items = Palette.pane_items(panes) }))
     if not id then return nil end
     local pane
     for _, p in ipairs(panes) do
         if p.id == id then pane = p end
     end
-    local action = I.picked(rex.ui.pick({
+    local action = Palette.picked(rex.ui.pick({
         title = pane.label .. " (" .. pane.state .. ")",
-        items = I.pane_action_items(pane),
+        items = Palette.pane_action_items(pane),
     }))
     if action == "focus" then
-        I.focus_block(ctx, id)
+        core.focus_block(ctx, id)
     elseif action == "zoom" then
         core.call("session.zoom_block", { session_id = ctx.session_id, block_id = id })
     elseif action == "close" then
-        I.close_side_panes(ctx, pane.label, true)
+        Panes.close_side_panes(ctx, pane.label, true)
     else
         return nil
     end
@@ -226,21 +232,21 @@ end
 -- Picks a file under the caller's repository, the most recently changed
 -- first, and opens it in the editor beside the caller. args: the
 -- beside_edit action's, without targets.
-function I.edit_pick(ctx, args)
-    I.require_pane(ctx)
-    I.require_local(ctx)
-    local cwd = args.cwd or I.caller_cwd(ctx)
-    local root, files = I.project_files(cwd, nil, args.search_path)
+function Palette.edit_pick(ctx, args)
+    core.require_pane(ctx)
+    core.require_local(ctx)
+    local cwd = args.cwd or core.caller_cwd(ctx)
+    local root, files = Palette.project_files(cwd, nil, args.search_path)
     if #files == 0 then error("No files under " .. root, 0) end
     local times
-    files, times = I.recent_first(root, files)
-    local path = I.picked(rex.ui.pick({
+    files, times = Palette.recent_first(root, files)
+    local path = Palette.picked(rex.ui.pick({
         title = "Edit File Beside",
         confirm = "Edit",
-        items = I.pick_items(root, files, times, os.time()),
+        items = Palette.pick_items(root, files, times, os.time()),
     }))
     if not path then return nil end
-    return I.edit(ctx, {
+    return Editor.edit(ctx, {
         targets = { path },
         cwd = cwd,
         search_path = args.search_path,
@@ -253,7 +259,7 @@ end
 
 -- Picker items for other agents: the program, where it works, and how its
 -- checkout relates to the caller's (else its state).
-function I.agent_items(agents)
+function Palette.agent_items(agents)
     local items = {}
     for _, a in ipairs(agents) do
         local where = a.folder
@@ -270,10 +276,11 @@ function I.agent_items(agents)
 end
 
 -- Lists the other agents and focuses the chosen one's pane.
-function I.agents_menu(ctx, cwd)
-    local agents = I.agent_list(ctx, cwd)
+function Palette.agents_menu(ctx, cwd)
+    local agents = Agents.agent_list(ctx, cwd)
     if #agents == 0 then error("No other agents in Rex", 0) end
-    local id = I.picked(rex.ui.pick({ title = "Other Agents", items = I.agent_items(agents) }))
+    local id =
+        Palette.picked(rex.ui.pick({ title = "Other Agents", items = Palette.agent_items(agents) }))
     if not id then return nil end
     for _, a in ipairs(agents) do
         if a.block_id == id then
@@ -284,7 +291,7 @@ function I.agents_menu(ctx, cwd)
 end
 
 -- The Close Side Panes choices: the finished panes, all of them, or one.
-function I.close_items(panes)
+function Palette.close_items(panes)
     local items = {
         {
             id = "finished",
@@ -297,7 +304,7 @@ function I.close_items(panes)
             subtitle = "Stops running commands; keeps editors",
         },
     }
-    for _, item in ipairs(I.pane_items(panes)) do
+    for _, item in ipairs(Palette.pane_items(panes)) do
         item.id = "pane:" .. item.title
         items[#items + 1] = item
     end
@@ -305,25 +312,25 @@ function I.close_items(panes)
 end
 
 -- Asks which side panes to close and closes them. Returns { closed }.
-function I.close_menu(ctx)
-    local panes = I.pane_list(ctx)
+function Palette.close_menu(ctx)
+    local panes = Panes.pane_list(ctx)
     if #panes == 0 then error("No side panes in this tab", 0) end
-    local choice = I.picked(rex.ui.pick({
+    local choice = Palette.picked(rex.ui.pick({
         title = "Close Side Panes",
         confirm = "Close",
-        items = I.close_items(panes),
+        items = Palette.close_items(panes),
     }))
     if not choice then return nil end
-    if choice == "finished" then return { closed = I.close_side_panes(ctx, nil, false) } end
-    if choice == "all" then return { closed = I.close_side_panes(ctx, nil, true) } end
-    return { closed = I.close_side_panes(ctx, choice:sub(#"pane:" + 1), true) }
+    if choice == "finished" then return { closed = Panes.close_side_panes(ctx, nil, false) } end
+    if choice == "all" then return { closed = Panes.close_side_panes(ctx, nil, true) } end
+    return { closed = Panes.close_side_panes(ctx, choice:sub(#"pane:" + 1), true) }
 end
 
 -- The branch the caller's branch is compared with: main, else master,
 -- whichever exists, unless the caller is on it. Returns it and the
 -- current branch, or nil. git comes from search_path.
-function I.review_base(cwd, search_path)
-    local program = I.git(search_path)
+function Palette.review_base(cwd, search_path)
+    local program = Viewer.git(search_path)
     local function git(...)
         local ok, result = exec_ok({ program, "-C", cwd, ... })
         return ok and (result.stdout:gsub("\n$", "")) or nil
@@ -339,7 +346,7 @@ end
 
 -- Review choices: uncommitted changes, staged ones when the tool can
 -- review them, and the branch against base when there is one.
-function I.review_scope_items(tool, base, current)
+function Palette.review_scope_items(tool, base, current)
     local items = {
         {
             id = "worktree",
@@ -364,19 +371,19 @@ end
 
 -- Asks what to review, then opens the review. args: beside_review's,
 -- without scope or revset.
-function I.review_menu(ctx, args)
-    I.require_pane(ctx)
-    I.require_local(ctx)
-    local cwd = args.cwd or I.caller_cwd(ctx)
-    local tool = I.resolve_review_tool(
+function Palette.review_menu(ctx, args)
+    core.require_pane(ctx)
+    core.require_local(ctx)
+    local cwd = args.cwd or core.caller_cwd(ctx)
+    local tool = Review.resolve_review_tool(
         (core.M.config or {}).review_tool,
-        function(name) return I.find_executable(name, args.search_path) end
+        function(name) return Viewer.find_executable(name, args.search_path) end
     )
-    local base, current = I.review_base(cwd, args.search_path)
-    local scope = I.picked(rex.ui.pick({
+    local base, current = Palette.review_base(cwd, args.search_path)
+    local scope = Palette.picked(rex.ui.pick({
         title = "Review Changes Beside",
         confirm = "Review",
-        items = I.review_scope_items(tool, base, current),
+        items = Palette.review_scope_items(tool, base, current),
     }))
     if not scope then return nil end
     local chosen = {}
@@ -385,5 +392,7 @@ function I.review_menu(ctx, args)
     end
     chosen.cwd, chosen.scope = cwd, scope
     if scope == "commits" then chosen.revset = base .. "..HEAD" end
-    return I.open_review(ctx, chosen)
+    return Review.open_review(ctx, chosen)
 end
+
+return Palette

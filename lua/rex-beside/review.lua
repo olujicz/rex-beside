@@ -2,7 +2,10 @@
 -- beside it and writes comments; the caller gets them back in one format,
 -- whichever tool was used.
 local core = require("rex-beside.core")
-local I = core.I
+local Review = core.module("review")
+local Panes = core.module("panes")
+local State = core.module("state")
+local Viewer = core.module("viewer")
 
 -- ---- The result every tool's comments are turned into ---------------------
 
@@ -15,7 +18,7 @@ end
 -- checked and normalized: status, reviewed_files?, files?, comments, each
 -- { path?, start_line?, end_line?, side?, type?, body, resolved? }. Returns
 -- nil and why when it isn't one.
-function I.check_review_result(t)
+function Review.check_review_result(t)
     if type(t) ~= "table" then return nil, "not a JSON object" end
     if t.status ~= "ok" and t.status ~= "nothing_reviewed" then
         return nil, "status must be ok or nothing_reviewed"
@@ -85,7 +88,7 @@ local function plural(n, word)
 end
 
 -- The plain text an agent reads: a summary line, then each comment.
-function I.format_review(result)
+function Review.format_review(result)
     if result.status == "nothing_reviewed" then
         return "Nothing reviewed: the review was closed without comments or reviewed files.\n"
     end
@@ -109,7 +112,7 @@ end
 
 -- The --json text: the normalized result, with comments always an array
 -- (an empty Lua table would encode as an object).
-function I.review_json(result)
+function Review.review_json(result)
     local function field(v) return v == nil and "null" or rex.json.encode(v) end
     local list = sorted_comments(result)
     return ('{"status":%s,"reviewed_files":%s,"files":%s,"comments":%s}'):format(
@@ -143,7 +146,7 @@ end
 -- An ISO 8601 time (T or a space between date and time, optional
 -- fractions, and Z or an offset; none means UTC) as UTC
 -- "YYYY-MM-DDTHH:MM:SS", which compares as a string; nil when it isn't one.
-function I.utc_stamp(s)
+function Review.utc_stamp(s)
     if type(s) ~= "string" then return nil end
     local y, mo, d, h, mi, sec, rest =
         s:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)[T ](%d%d):(%d%d):(%d%d)[%.%d]*(.*)$")
@@ -165,17 +168,17 @@ end
 -- The review's tuicr session: the newest one updated since the review
 -- opened, for its scope. A session with nothing in it is deleted when
 -- tuicr quits, so none means nothing was reviewed.
-function I.tuicr_session(rows, record)
+function Review.tuicr_session(rows, record)
     local segment = record.scope == "commits" and "/commits/" or "/staged-and-unstaged/"
     local best, best_updated
     for _, row in ipairs(rows or {}) do
         if
             type(row) == "table"
             and type(row.slug) == "string"
-            and I.utc_stamp(row.updated_at)
+            and Review.utc_stamp(row.updated_at)
             and row.slug:find(segment, 1, true)
         then
-            local updated = I.utc_stamp(row.updated_at)
+            local updated = Review.utc_stamp(row.updated_at)
             if updated >= (record.opened_at or "") and (not best or updated > best_updated) then
                 best, best_updated = row, updated
             end
@@ -190,13 +193,15 @@ local not_object = "tuicr printed a comment that isn't a JSON object"
 -- session for the same changes, so comments written before the review
 -- opened (created_at, UTC, before record.opened_at) are left out unless
 -- all. Returns nil and why when a comment isn't an object.
-function I.tuicr_result(row, comments, record, all)
-    if not row then return I.check_review_result({ status = "nothing_reviewed", comments = {} }) end
+function Review.tuicr_result(row, comments, record, all)
+    if not row then
+        return Review.check_review_result({ status = "nothing_reviewed", comments = {} })
+    end
     local opened = record.opened_at or ""
     local list = {}
     for _, c in ipairs(comments or {}) do
         if type(c) ~= "table" then return nil, not_object end
-        local created = I.utc_stamp(c.created_at) or opened
+        local created = Review.utc_stamp(c.created_at) or opened
         if all or created >= opened then
             list[#list + 1] = {
                 path = c.path,
@@ -208,7 +213,7 @@ function I.tuicr_result(row, comments, record, all)
             }
         end
     end
-    return I.check_review_result({
+    return Review.check_review_result({
         status = "ok",
         reviewed_files = row.reviewed_count,
         files = row.file_count,
@@ -233,34 +238,34 @@ function tuicr.result(self, repo, record, run, all)
     if not ok then return nil, err end
     local rows = decode(out)
     if type(rows) ~= "table" then return nil, "tuicr review list printed no JSON" end
-    local row = I.tuicr_session(rows, record)
-    if not row then return I.tuicr_result(nil, nil, record, all) end
+    local row = Review.tuicr_session(rows, record)
+    if not row then return Review.tuicr_result(nil, nil, record, all) end
     local got, text, why =
         run({ self.path, "review", "comments", "--repo", repo, "--session", row.slug })
     if not got then return nil, why end
     local comments = decode(text)
     if type(comments) ~= "table" then return nil, "tuicr review comments printed no JSON" end
-    return I.tuicr_result(row, comments, record, all)
+    return Review.tuicr_result(row, comments, record, all)
 end
 
-I.review_tools = { tuicr }
+Review.review_tools = { tuicr }
 
 -- A custom tool from setup{ review_tool = { open, comments, scopes, name? } }:
 -- argv lists only, so setup never runs anything. Returns the tool, or nil
 -- and why.
-function I.custom_review_tool(t)
+function Review.custom_review_tool(t)
     if type(t) ~= "table" then return nil, "review_tool must be a table" end
     if
         not (
-            I.is_string_list(t.open)
-            and I.is_string_list(t.comments)
+            core.is_string_list(t.open)
+            and core.is_string_list(t.comments)
             and type(t.scopes) == "table"
         )
     then
         return nil, "review_tool needs open, comments and scopes"
     end
     for scope, args in pairs(t.scopes) do
-        if not scope_names[scope] or not I.is_string_list(args) then
+        if not scope_names[scope] or not core.is_string_list(args) then
             return nil,
                 "review_tool scopes must map worktree, staged or commits to lists of strings"
         end
@@ -284,7 +289,7 @@ function I.custom_review_tool(t)
             if not ok then return nil, err end
             local decoded = decode(out)
             if decoded == nil then return nil, self.name .. " printed no JSON" end
-            return I.check_review_result(decoded)
+            return Review.check_review_result(decoded)
         end,
     }
 end
@@ -292,7 +297,7 @@ end
 -- The tool to use, with path set to its program: setup's review_tool (a
 -- built-in's name or a custom table), else the first built-in installed.
 -- find(name) returns a path or nil.
-function I.resolve_review_tool(configured, find)
+function Review.resolve_review_tool(configured, find)
     local function located(tool)
         local copy = {}
         for k, v in pairs(tool) do
@@ -304,17 +309,17 @@ function I.resolve_review_tool(configured, find)
         return copy
     end
     if type(configured) == "table" then
-        local tool, why = I.custom_review_tool(configured.custom or configured)
+        local tool, why = Review.custom_review_tool(configured.custom or configured)
         if not tool then error(why, 0) end
         return located(tool)
     end
     if configured then
-        for _, tool in ipairs(I.review_tools) do
+        for _, tool in ipairs(Review.review_tools) do
             if tool.name == configured then return located(tool) end
         end
         error("unknown review tool: " .. tostring(configured), 0)
     end
-    for _, tool in ipairs(I.review_tools) do
+    for _, tool in ipairs(Review.review_tools) do
         if find(tool.program) then return located(tool) end
     end
     error("no review tool found; install tuicr (brew install tuicr) or set review_tool", 0)
@@ -322,7 +327,7 @@ end
 
 -- The pane's argv for a scope: open with its program's path, and the
 -- scope's args (revset filled in) in place of {scope}.
-function I.review_open_argv(tool, scope, revset)
+function Review.review_open_argv(tool, scope, revset)
     local args = tool.scopes[scope]
     if not args then error(("%s can't review %s changes"):format(tool.name, scope), 0) end
     if scope == "commits" and (not revset or revset == "") then
@@ -348,7 +353,7 @@ local exec_ok = core.exec_ok
 -- The root of the git repository cwd is in, with git from search_path.
 -- Raises when it isn't in one.
 local function repo_of(cwd, search_path)
-    local ok, root = exec_ok({ I.git(search_path), "-C", cwd, "rev-parse", "--show-toplevel" })
+    local ok, root = exec_ok({ Viewer.git(search_path), "-C", cwd, "rev-parse", "--show-toplevel" })
     if not ok then error(cwd .. " is not in a git repository", 0) end
     return (root.stdout:gsub("\n$", ""))
 end
@@ -369,17 +374,17 @@ end
 -- (worktree, staged or commits; default worktree), revset?, cwd?,
 -- search_path?, focus? ("0" keeps focus here), place?. Returns { block_id,
 -- tool, note? }.
-function I.open_review(ctx, args)
-    I.require_local(ctx)
-    local cwd = args.cwd or I.caller_cwd(ctx)
+function Review.open_review(ctx, args)
+    core.require_local(ctx)
+    local cwd = args.cwd or core.caller_cwd(ctx)
     local repo = repo_of(cwd, args.search_path)
     local scope = args.scope or "worktree"
     if not scope_names[scope] then error("scope must be worktree, staged or commits", 0) end
-    local tool = I.resolve_review_tool(
+    local tool = Review.resolve_review_tool(
         (core.M.config or {}).review_tool,
-        function(name) return I.find_executable(name, args.search_path) end
+        function(name) return Viewer.find_executable(name, args.search_path) end
     )
-    local argv = I.review_open_argv(tool, scope, args.revset)
+    local argv = Review.review_open_argv(tool, scope, args.revset)
     local record = {
         tool = tool.custom or tool.name,
         repo = repo,
@@ -387,7 +392,7 @@ function I.open_review(ctx, args)
         revset = args.revset,
         opened_at = os.date("!%Y-%m-%dT%H:%M:%S"),
     }
-    local block_id, note = I.open_beside(ctx, {
+    local block_id, note = Panes.open_beside(ctx, {
         label = "review",
         argv = argv,
         cwd = repo,
@@ -399,7 +404,7 @@ function I.open_review(ctx, args)
     })
     -- Records of earlier reviews of this repo whose pane is gone go; a
     -- review still open (in another tab) keeps its record.
-    local st = I.tab_state(ctx)
+    local st = State.tab_state(ctx)
     for _, e in ipairs(st.entries) do
         if
             e.session_id == ctx.session_id
@@ -411,13 +416,13 @@ function I.open_review(ctx, args)
             st.removed[e.block_id] = true
         end
     end
-    I.save_state(ctx, st)
+    State.save_state(ctx, st)
     return { block_id = block_id, tool = tool.name, note = note }
 end
 
 -- True while the review pane's tool still runs.
 local function review_running(ctx, block_id)
-    local process = I.terminal_call("process", ctx.session_id, block_id)
+    local process = core.terminal_call("process", ctx.session_id, block_id)
     return process ~= nil and process.child ~= nil
 end
 
@@ -425,15 +430,15 @@ end
 -- args: cwd?, search_path?, all? ("1": comments from earlier reviews too),
 -- if_closed? ("1": while the review is open, return { open, block_id }
 -- instead). Returns { text, json, status }; raises when they can't be read.
-function I.review_comments(ctx, args)
-    I.require_local(ctx)
-    I.require_pane(ctx)
+function Review.review_comments(ctx, args)
+    core.require_local(ctx)
+    core.require_pane(ctx)
     -- The caller's repository only matters when no block names the review.
-    local repo = args.block == nil and repo_of(args.cwd or I.caller_cwd(ctx), args.search_path)
+    local repo = args.block == nil and repo_of(args.cwd or core.caller_cwd(ctx), args.search_path)
         or nil
     -- The review in args.block, else the newest of this repo's.
     local record, block_id
-    for _, e in ipairs(I.read_state()) do
+    for _, e in ipairs(State.read_state()) do
         if
             e.session_id == ctx.session_id
             and type(e.review) == "table"
@@ -448,17 +453,17 @@ function I.review_comments(ctx, args)
         error("no review that rex-beside opened for " .. repo, 0)
     end
     -- Comments are read from the review's own repository.
-    repo = record.repo or repo or repo_of(args.cwd or I.caller_cwd(ctx), args.search_path)
+    repo = record.repo or repo or repo_of(args.cwd or core.caller_cwd(ctx), args.search_path)
     if core.truthy(args.if_closed) and review_running(ctx, block_id) then
         return { open = true, block_id = block_id }
     end
-    local tool = I.resolve_review_tool(
+    local tool = Review.resolve_review_tool(
         record.tool,
-        function(name) return I.find_executable(name, args.search_path) end
+        function(name) return Viewer.find_executable(name, args.search_path) end
     )
     -- A tool that failed leaves its pane open with the error (Rex keeps a
     -- failed pane): the user never saw a review, so there is no answer.
-    if I.program_state(ctx.session_id, block_id) == "error" then
+    if core.program_state(ctx.session_id, block_id) == "error" then
         error(("%s exited with an error; see the review pane"):format(tool.name), 0)
     end
     local result, why =
@@ -466,5 +471,11 @@ function I.review_comments(ctx, args)
     if not result then
         error(("couldn't read the review comments from %s: %s"):format(tool.name, why), 0)
     end
-    return { text = I.format_review(result), json = I.review_json(result), status = result.status }
+    return {
+        text = Review.format_review(result),
+        json = Review.review_json(result),
+        status = result.status,
+    }
 end
+
+return Review
