@@ -34,11 +34,15 @@ worktree.
 make fmt            # StyLua and Prettier
 make lint           # StyLua, lua-language-server, shellcheck, Prettier
 make test           # every test; needs a running local Rex server and jq
-make test-offline   # the unit tests and the tests that need no Rex
+make test-offline   # the unit tests, the fake Rex tests and the tests that need no Rex
 ```
 
 CI runs `make lint` and `make test-offline` on macOS and Linux. It can't
-run the pane tests, so run `make test` before you open a pull request. The
+run the pane tests, so run `make test` before you open a pull request.
+`tests/unit_fake.lua` runs the pane logic (placement, replacing, closing,
+the state file, the cowork shell) against `tests/fake_rex.lua`, an
+in-memory Rex, so CI covers it too; when the Lua starts using another Rex
+call, teach the fake that call. The
 tests make their own Rex sessions and temp folders and remove them. If a
 layout test fails while other tests run in Rex, run it again on its own
 before you look for a bug.

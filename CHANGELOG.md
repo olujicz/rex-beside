@@ -38,6 +38,9 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
   happens (every 0.5s, then 1s, then 2s).
 - For contributors: each Lua module keeps its functions in its own table
   (`core.module("panes")`) instead of one shared internal table.
+- For contributors: CI runs the pane, layout, state and cowork logic
+  against a fake Rex (`tests/fake_rex.lua`), so it no longer needs a live
+  Rex server to catch regressions there.
 
 ## 0.1.0 (2026-11-30)
 

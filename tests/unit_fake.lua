@@ -1,0 +1,575 @@
+-- Tests of rex-beside's pane logic (placement, replacing, closing, the
+-- state file, the cowork shell) against tests/fake_rex.lua, a stand-in for
+-- Rex's Lua API, so they run without a Rex server. Needs no Rex.
+-- Usage: luajit tests/unit_fake.lua REPO. Prints "ok" when every test
+-- passes, else each failure.
+local repo = assert(arg and arg[1], "usage: unit_fake.lua REPO")
+package.path = repo .. "/lua/?.lua;" .. repo .. "/lua/?/init.lua;" .. package.path
+
+local Fake = dofile(repo .. "/tests/fake_rex.lua")
+local json = Fake.json
+
+-- The module needs rex while it loads and sets up.
+local fake = Fake.new()
+local M = require("rex-beside")
+local I = M._internal
+fake:cleanup()
+
+local function eq(actual, expected, what)
+    local a, e = json.encode(actual), json.encode(expected)
+    if a ~= e then error((what or "value") .. ": expected " .. e .. ", got " .. a, 2) end
+end
+
+local function fails(fn, pattern, what)
+    local ok, err = pcall(fn)
+    if ok then error(what .. ": expected an error", 2) end
+    if pattern and not tostring(err):find(pattern, 1, true) then
+        error(what .. ": error " .. tostring(err) .. " lacks " .. pattern, 2)
+    end
+end
+
+-- The state file's entries.
+local function state_file()
+    local f = io.open(I.state_path(), "r")
+    if not f then return {} end
+    local text = f:read("*a")
+    f:close()
+    return json.decode(text)
+end
+
+local function write_state(entries)
+    local f = assert(io.open(I.state_path(), "w"))
+    f:write(#entries > 0 and json.encode(entries) or "[]")
+    f:close()
+end
+
+-- Opens a command pane like beside_run does; returns its block ID and note.
+local function open(ctx, label, opts)
+    opts = opts or {}
+    return I.open_beside(ctx, {
+        label = label,
+        argv = opts.argv or { "sleep", "60" },
+        wrap = opts.wrap ~= false,
+        place = opts.place,
+        force = opts.force,
+        fields = opts.fields,
+        detail = opts.detail,
+    })
+end
+
+local tests, names = {}, {}
+local function test(name, fn)
+    names[#names + 1] = name
+    tests[name] = fn
+end
+
+---------------------------------------------------------------------------
+-- The fake itself.
+
+test("fake json round-trips the state file's shapes", function()
+    local v = {
+        { session_id = "s", block_id = "b", at = 1700000000, place = "right", cowork = true },
+        { review = { scope = "worktree", argv = { "a b", 'q"\\\n\t\1' } }, seen = 0.5 },
+    }
+    eq(json.decode(json.encode(v)), v, "round trip")
+    eq(json.decode(' [ 1 , -2.5e1, "\\u00e9\\ud83d\\ude00", true, false ] '), {
+        1,
+        -25,
+        "é😀",
+        true,
+        false,
+    }, "decode")
+    eq(json.decode('{"a":null}'), {}, "null")
+    eq(json.encode({}), "{}", "empty table")
+    fails(function() json.decode("[1,") end, "json.decode", "truncated")
+    fails(function() json.decode("[1] x") end, "trailing", "trailing")
+end)
+
+test("fake exec runs programs and reports status", function()
+    local r = assert(rex.exec({ "/bin/sh", "-c", "printf 'a b'; echo err >&2; exit 3" }))
+    eq({ r.ok, r.code, r.stdout, r.stderr }, { false, 3, "a b", "err\n" }, "exit 3")
+    r = assert(
+        rex.exec({ "/bin/sh", "-c", 'printf %s "$X"; pwd' }, { env = { X = "it's" }, cwd = "/" })
+    )
+    eq({ r.ok, r.stdout }, { true, "it's/\n" }, "env and cwd")
+    eq(rex.exec({ "/bin/cat" }, { stdin = "in" }).stdout, "in", "stdin")
+end)
+
+test("fake splits, resizes and closes like Rex", function()
+    local ctx = fake:session()
+    local a = fake:split(ctx.block_id, { direction = "horizontal", ratio = 0.6, label = "a" })
+    local b = fake:split(a.id, { direction = "vertical", ratio = 0.5, label = "b" })
+    eq(fake:geometry(ctx.block_id), "0 0 60 100", "caller")
+    eq(fake:geometry(b.id), "60 50 40 50", "b")
+    eq(
+        fake:size_of(a),
+        { cell_height_px = 16, cell_width_px = 8, columns = 120, rows = 30 },
+        "size"
+    )
+    assert(rex.call("session.resize_pane", {
+        session_id = ctx.session_id,
+        direction = "vertical",
+        before_block_id = a.id,
+        after_block_id = b.id,
+        ratio = 0.25,
+    }))
+    eq(fake:geometry(a.id), "60 0 40 25", "resized")
+    assert(rex.call("block.close", { session_id = ctx.session_id, block_id = a.id }))
+    eq(fake:geometry(b.id), "60 0 40 100", "collapsed")
+    local _, err = rex.call("block.close", { session_id = ctx.session_id, block_id = a.id })
+    assert(err, "closing twice fails")
+end)
+
+---------------------------------------------------------------------------
+-- Where panes go.
+
+test("first pane goes right of a wide caller", function()
+    local ctx = fake:session({ cols = 300, rows = 60 })
+    local id, note = open(ctx, "a")
+    eq(note, nil, "note")
+    eq(fake:block(id).label, "a", "label")
+    eq(fake:geometry(ctx.block_id), "0 0 55 100", "caller")
+    eq(fake:geometry(id), "55 0 45 100", "a")
+    local split = fake:calls_of("session.new_split")[1]
+    eq(
+        { split.anchor_id, split.direction, split.side, split.ratio, split.focus },
+        { ctx.block_id, "horizontal", "after", 0.55, false },
+        "split"
+    )
+    local command = fake:block(id).options.command
+    eq(
+        { command[1], command[2]:match("run%.sh$"), command[3] },
+        { "/bin/sh", "run.sh", "a" },
+        "wrap"
+    )
+    local saved = state_file()
+    eq(#saved, 1, "one entry")
+    eq(
+        { saved[1].session_id, saved[1].block_id, saved[1].place, saved[1].window_id },
+        { ctx.session_id, id, "right", fake:block(ctx.block_id).window.id },
+        "entry"
+    )
+    assert(type(saved[1].at) == "number", "at is set")
+end)
+
+test("first pane goes below a nearly square caller", function()
+    -- 960 x 800 px in 8 x 16 cells.
+    local ctx = fake:session({ cols = 120, rows = 50 })
+    local id = open(ctx, "a")
+    eq(fake:geometry(id), "0 55 100 45", "a")
+    eq(state_file()[1].place, "below", "place")
+end)
+
+test("the shape is measured in pixels, not cells", function()
+    -- 100 x 50 cells is wide in cells but tall in pixels with 8 x 32 cells.
+    local ctx = fake:session({ cols = 100, rows = 50, cw = 8, ch = 32 })
+    eq(fake:geometry(open(ctx, "a")), "0 55 100 45", "tall cells")
+    ctx = fake:session({ cols = 100, rows = 50, cw = 16, ch = 16 })
+    eq(fake:geometry(open(ctx, "a")), "55 0 45 100", "square cells")
+end)
+
+test("later panes join the stack and share it evenly", function()
+    local ctx = fake:session()
+    local a, b, c = open(ctx, "a"), open(ctx, "b"), open(ctx, "c")
+    eq(fake:geometry(ctx.block_id), "0 0 55 100", "caller keeps its size")
+    eq(fake:geometry(a), "55 0 45 33", "a")
+    eq(fake:geometry(b), "55 33 45 33", "b")
+    eq(fake:geometry(c), "55 67 45 33", "c")
+    -- Replacing keeps the place; closing evens out the rest.
+    local b2 = open(ctx, "b")
+    assert(b2 ~= b and fake:block(b) == nil, "old b closed")
+    eq(fake:geometry(b2), "55 33 45 33", "replace in place")
+    eq(I.close_side_panes(ctx, "a"), 1, "closed a")
+    eq(fake:geometry(b2), "55 0 45 50", "b after close")
+    eq(fake:geometry(c), "55 50 45 50", "c after close")
+end)
+
+test("a column and a row, each balanced on its own", function()
+    local ctx = fake:session()
+    local plan = open(ctx, "plan", { place = "right" })
+    local logs = open(ctx, "logs", { place = "below" })
+    local tests_ = open(ctx, "tests", { place = "below" })
+    local more = open(ctx, "more")
+    eq(fake:geometry(ctx.block_id), "0 0 55 55", "caller")
+    eq(fake:geometry(plan), "55 0 45 100", "plan")
+    eq(fake:geometry(logs), "0 55 18 45", "logs")
+    eq(fake:geometry(tests_), "18 55 18 45", "tests")
+    eq(fake:geometry(more), "37 55 18 45", "a pane without a place joins the last one used")
+    -- Replacing with another place moves the pane there.
+    plan = open(ctx, "plan", { place = "below" })
+    eq(fake:geometry(ctx.block_id), "0 0 100 55", "caller after move")
+    eq(fake:geometry(plan), "75 55 25 45", "plan moved below")
+    fails(function() open(ctx, "x", { place = "left" }) end, "place must be right or below", "left")
+end)
+
+test("a pane goes to the other stack when there is no room", function()
+    -- 50 columns: 45% of them is too narrow for a pane on the right.
+    local ctx = fake:session({ cols = 50, rows = 60 })
+    local id, note = open(ctx, "x", { place = "right" })
+    eq(note, "not enough room on the right; opened x below", "note")
+    eq(fake:geometry(id), "0 55 100 45", "below")
+    eq(state_file()[1].place, "below", "recorded place")
+end)
+
+test("a zoomed caller measures the window by its own cells", function()
+    local ctx = fake:session({ cols = 300, rows = 60 })
+    open(ctx, "a")
+    rex.call("session.zoom_block", { session_id = ctx.session_id, block_id = ctx.block_id })
+    -- Zoomed, the caller fills the 300 x 60 window; unzoomed it would make
+    -- the window seem 545 columns wide. Either way b joins the column.
+    local b = open(ctx, "b")
+    eq(fake:geometry(b), "55 50 45 50", "b")
+end)
+
+---------------------------------------------------------------------------
+-- Replacing.
+
+test("a pane with the same label is replaced", function()
+    local ctx = fake:session()
+    local first = open(ctx, "logs")
+    local second = open(ctx, "logs")
+    assert(first ~= second, "a new pane")
+    assert(fake:block(first) == nil, "old pane closed")
+    local saved = state_file()
+    eq(#saved, 1, "one entry")
+    eq(saved[1].block_id, second, "the new pane recorded")
+    -- Only labels in this tab count.
+    local other = fake:window(ctx.session_id)
+    local other_ctx = { session_id = ctx.session_id, block_id = other }
+    local there = open(other_ctx, "logs")
+    assert(fake:block(second), "this tab's pane stays")
+    eq(#state_file(), 2, "two entries")
+    assert(fake:block(there).window ~= fake:block(second).window, "different tabs")
+end)
+
+test("a running command is replaced only with force", function()
+    local ctx = fake:session()
+    local id = open(ctx, "tests")
+    fake:block(id).records = { { state = "working", msg = "npm test" } }
+    fails(function() open(ctx, "tests") end, "still running", "running")
+    assert(fake:block(id), "still open")
+    eq(#fake:calls_of("session.new_split"), 1, "no pane opened")
+    -- A status record with an id belongs to something else.
+    fake:block(id).records = { { id = "x", state = "working" }, { state = "done" } }
+    local done = open(ctx, "tests")
+    fake:block(done).records = { { state = "working" } }
+    local forced = open(ctx, "tests", { force = true })
+    assert(fake:block(done) == nil and fake:block(forced), "forced")
+end)
+
+test("panes rex-beside didn't open are never replaced", function()
+    local ctx = fake:session()
+    fake:split(ctx.block_id, { label = "mine" })
+    fails(function() open(ctx, "mine") end, "can't replace", "user's pane")
+    fake:block(ctx.block_id).label = "me"
+    fails(function() open(ctx, "me") end, "can't replace", "the caller")
+    open(ctx, "editor", { wrap = false, fields = { editor = "plain", file = "/x" } })
+    fails(function() open(ctx, "editor") end, "is an editor", "editor")
+    I.open_cowork(ctx, {})
+    fails(function() open(ctx, "cowork") end, "shared shell", "cowork")
+    eq(#state_file(), 2, "only rex-beside's panes recorded")
+end)
+
+test("a pane that can't be recorded is closed again", function()
+    local ctx = fake:session()
+    local before = #fake:calls_of("session.new_split")
+    -- The state folder can't be made: its parent is a file.
+    local file = fake.tmp .. "/afile"
+    assert(io.open(file, "w")):close()
+    M.ctx = { data_dir = file .. "/state" }
+    fails(function() open(ctx, "a") end, "can't save rex-beside's state", "unwritable")
+    eq(#fake:calls_of("session.new_split"), before + 1, "a pane was opened")
+    eq(#fake:calls_of("block.close"), 1, "and closed again")
+    eq(#rex.call("session.list_blocks", ctx).blocks, 1, "only the caller is left")
+end)
+
+---------------------------------------------------------------------------
+-- Closing and status.
+
+test("closing skips running commands, the editor and the cowork shell", function()
+    local ctx = fake:session()
+    local running = open(ctx, "running")
+    fake:block(running).records = { { state = "working" } }
+    local done = open(ctx, "done")
+    fake:block(done).records = { { state = "done" } }
+    local viewer = open(ctx, "plan", { wrap = false })
+    local editor = open(ctx, "editor", { wrap = false, fields = { editor = "plain", file = "/x" } })
+    local cowork = I.open_cowork(ctx, {})
+    local user = fake:split(ctx.block_id, { label = "user" }).id
+    eq(I.close_side_panes(ctx), 2, "closed done and plan")
+    assert(not fake:block(done) and not fake:block(viewer), "finished ones closed")
+    assert(fake:block(running) and fake:block(editor), "running and editor stay")
+    assert(fake:block(cowork) and fake:block(user), "cowork and the user's pane stay")
+    eq(I.close_side_panes(ctx, nil, true), 1, "force closes the running one")
+    assert(not fake:block(running), "running closed")
+    assert(fake:block(editor) and fake:block(cowork), "force leaves the editor and cowork")
+    fails(function() I.close_side_panes(ctx, "editor") end, "can't check", "plain editor")
+    eq(I.close_side_panes(ctx, "cowork"), 1, "naming cowork closes it")
+    eq(I.close_side_panes(ctx, "user"), 0, "never the user's pane")
+    local left = {}
+    for _, e in ipairs(state_file()) do
+        left[#left + 1] = e.block_id
+    end
+    eq(left, { editor }, "state file")
+end)
+
+test("closing by label closes a running command", function()
+    local ctx = fake:session()
+    local id = open(ctx, "server")
+    fake:block(id).records = { { state = "working" } }
+    eq(I.close_side_panes(ctx, "server"), 1, "closed")
+    eq(state_file(), {}, "state file empty")
+end)
+
+test("status lists the tab's panes in reading order", function()
+    local ctx = fake:session()
+    local a = open(ctx, "a", { detail = "Running a" })
+    local b = open(ctx, "b")
+    fake:block(a).records = { { state = "working", msg = "building" } }
+    fake:block(b).records = {}
+    fake:block(b).process = { last_exit = { code = 2 } }
+    fake:split(ctx.block_id, { label = "user" })
+    eq(
+        I.status(ctx),
+        table.concat({ "a\tworking\tbuilding\t" .. a, "b\texited\texit 2\t" .. b }, "\n"),
+        "status"
+    )
+    fake:block(a).records = {}
+    eq(I.pane_list(ctx, "a")[1].state, "running", "running from its process")
+    eq(I.pane_list(ctx, "a")[1].detail, "Running a", "detail")
+end)
+
+---------------------------------------------------------------------------
+-- The state file.
+
+test("saving keeps entries another call wrote meanwhile", function()
+    local ctx = fake:session()
+    local mine = open(ctx, "a")
+    -- Another beside call (another agent in the same session, and one in
+    -- another session) saves between this call's read and its save.
+    local theirs = fake:split(ctx.block_id, { label = "b" }).id
+    local save = I.save_state
+    I.save_state = function(...)
+        local entries = state_file()
+        entries[#entries + 1] = { session_id = ctx.session_id, block_id = theirs, place = "right" }
+        entries[#entries + 1] = { session_id = "other-session", block_id = "x", at = os.time() }
+        write_state(entries)
+        return save(...)
+    end
+    local ok, err = pcall(open, ctx, "c")
+    I.save_state = save
+    assert(ok, err)
+    local ids = {}
+    for _, e in ipairs(state_file()) do
+        ids[e.block_id] = true
+    end
+    assert(ids[mine], "this call's earlier pane kept")
+    assert(ids[theirs], "the other call's pane kept")
+    assert(ids.x, "the other session's entry kept")
+    eq(#state_file(), 4, "four entries")
+end)
+
+test("saving drops gone panes and stale sessions, keeps reviews", function()
+    local ctx = fake:session()
+    local a = open(ctx, "a")
+    local review = open(ctx, "review", { wrap = false, fields = { review = { root = "/r" } } })
+    local week = 7 * 24 * 3600
+    local entries = state_file()
+    entries[#entries + 1] = { session_id = "gone", block_id = "old", at = os.time() - week - 10 }
+    entries[#entries + 1] = { session_id = "gone", block_id = "new", at = os.time() - 10 }
+    entries[#entries + 1] = { session_id = "gone", block_id = "undated" }
+    write_state(entries)
+    -- Both panes close outside rex-beside.
+    rex.call("block.close", { session_id = ctx.session_id, block_id = a })
+    rex.call("block.close", { session_id = ctx.session_id, block_id = review })
+    open(ctx, "b")
+    local ids = {}
+    for _, e in ipairs(state_file()) do
+        ids[e.block_id] = e
+    end
+    assert(not ids[a], "gone pane dropped")
+    assert(ids[review], "review kept after its pane closed")
+    assert(not ids.old, "a week-old unknown session dropped")
+    assert(ids.new, "a recent unknown session kept")
+    assert(ids.undated and ids.undated.at, "an undated entry gets at")
+end)
+
+test("a state file left unreadable is started afresh", function()
+    local ctx = fake:session()
+    os.execute("mkdir -p '" .. fake.tmp .. "/state'")
+    local f = assert(io.open(I.state_path(), "w"))
+    f:write("{not json")
+    f:close()
+    local id = open(ctx, "a")
+    eq(#state_file(), 1, "one entry")
+    eq(state_file()[1].block_id, id, "the new pane")
+end)
+
+---------------------------------------------------------------------------
+-- The cowork shell.
+
+-- A cowork shell at an empty prompt, with bracketed paste on.
+local function cowork(ctx)
+    local id = I.open_cowork(ctx, {})
+    local b = fake:block(id)
+    b.lines = { "Last login: today", "~ $ " }
+    b.cursor = { 2, 5 }
+    b.input = { canonical = false }
+    b.modes = { modes = { { name = "bracketed_paste", number = 2004, set = true } } }
+    return id, b
+end
+
+test("the cowork shell opens on the left once per tab", function()
+    local ctx = fake:session()
+    local id, new = I.open_cowork(ctx, {})
+    assert(new, "new")
+    eq(fake:geometry(id), "0 0 45 100", "left")
+    eq(fake:block(id).label, "cowork", "label")
+    local again, new2 = I.open_cowork(ctx, { focus = true })
+    eq({ again, new2 }, { id, false }, "found again")
+    eq(fake.sessions[ctx.session_id].focused, id, "focused")
+    eq(state_file()[1].place, "left", "place")
+    -- It isn't a stack: the next pane goes by the caller's shape, which
+    -- is now 165 x 60 cells (1320 x 960 px), so below.
+    local a = open(ctx, "a")
+    eq(state_file()[2].place, "below", "a goes below")
+    eq(fake:geometry(a), "45 55 55 45", "a below the caller")
+end)
+
+test("suggest types into an empty line", function()
+    local ctx = fake:session()
+    local _, b = cowork(ctx)
+    eq(I.cowork_suggest(ctx, "git status"), { typed = true }, "typed")
+    eq(b.writes, { "\27[200~git status\27[201~" }, "bracketed paste")
+    eq(b.lines[2], "~ $ git status", "line")
+    b.lines[2], b.cursor = "~ $ ", { 2, 5 }
+    b.modes = { modes = {} }
+    eq(I.cowork_suggest(ctx, "ls"), { typed = true }, "typed plain")
+    eq(b.writes[2], "ls", "plain")
+end)
+
+test("suggest refuses a line that isn't empty", function()
+    local ctx = fake:session()
+    local _, b = cowork(ctx)
+    b.lines[2], b.cursor = "~ $ rm -rf build", { 2, 17 }
+    eq(I.cowork_suggest(ctx, "ls").typed, false, "typed text")
+    -- The user moved back to the start of what they typed.
+    b.cursor = { 2, 5 }
+    eq(I.cowork_suggest(ctx, "ls").reason, "the line isn't empty; suggest in chat", "under cursor")
+    b.lines[2], b.cursor = "~ $ cat <<EOF", { 2, 14 }
+    eq(I.cowork_suggest(ctx, "ls").typed, false, "heredoc")
+    eq(b.writes, {}, "nothing written")
+end)
+
+test("suggest refuses when the shell isn't at its prompt", function()
+    local ctx = fake:session()
+    eq(I.cowork_suggest(ctx, "ls").reason, "no cowork shell in this tab", "no shell")
+    local _, b = cowork(ctx)
+    eq(I.cowork_suggest(ctx, "a\nb").typed, false, "newline")
+    eq(I.cowork_suggest(ctx, "").typed, false, "empty")
+    b.process = {
+        child = { pid = 1, name = "zsh" },
+        foreground = { pid = 2, name = "ssh", argv0 = "ssh" },
+    }
+    eq(I.cowork_suggest(ctx, "ls").typed, false, "ssh running")
+    b.process = { child = { pid = 1, name = "zsh" }, foreground = { pid = 1, name = "zsh" } }
+    b.input = { canonical = true }
+    eq(
+        I.cowork_suggest(ctx, "ls").reason,
+        "the shell is reading a line (read or similar); suggest in chat",
+        "canonical"
+    )
+    -- macOS: login between the terminal and the shell.
+    b.input = { canonical = false }
+    b.process = {
+        child = { pid = 1, name = "login" },
+        foreground = { pid = 2, name = "zsh" },
+        ancestors = { { pid = 1 } },
+    }
+    eq(I.cowork_suggest(ctx, "ls"), { typed = true }, "under login")
+end)
+
+test("suggest warns when the line doesn't show the text", function()
+    local ctx = fake:session()
+    local _, b = cowork(ctx)
+    b.echo = false
+    local r = I.cowork_suggest(ctx, "ls")
+    eq(r.typed, true, "typed")
+    assert(r.warning and r.warning:find("doesn't show"), "warning")
+end)
+
+test("next reports what is new once the prompt is back", function()
+    local ctx = fake:session()
+    eq(I.cowork_next(ctx), { ready = "missing" }, "no shell")
+    local _, b = cowork(ctx)
+    eq(I.cowork_next(ctx), { ready = "no" }, "first look only notes the banner")
+    eq(I.cowork_next(ctx), { ready = "no" }, "nothing new")
+    b.lines = { "Last login: today", "~ $ ls", "a  b", "~ $ " }
+    eq(
+        I.cowork_next(ctx),
+        { header = "finished (exit unknown)", output = "~ $ ls\na  b", ready = "yes" },
+        "reported"
+    )
+    eq(I.cowork_next(ctx), { ready = "no" }, "reported once")
+    b.lines[4] = "~ $ sleep 1^C"
+    b.lines[5] = "~ $ "
+    local r = I.cowork_next(ctx)
+    assert(r.header:find("cancelled"), "cancelled: " .. tostring(r.header))
+end)
+
+test("next names a full-screen program once", function()
+    local ctx = fake:session()
+    local _, b = cowork(ctx)
+    I.cowork_next(ctx)
+    b.process.foreground = { pid = 99, name = "less", argv0 = "less" }
+    b.modes = { modes = {}, screen = "alternate" }
+    eq(
+        I.cowork_next(ctx).header,
+        "full-screen program: less (not followed until it exits)",
+        "named"
+    )
+    eq(I.cowork_next(ctx), { ready = "no" }, "once")
+end)
+
+test("next reports a running command's output after 3 quiet seconds", function()
+    local ctx = fake:session()
+    local _, b = cowork(ctx)
+    I.cowork_next(ctx)
+    local now, time = 1000000, os.time
+    rawset(os, "time", function(t) return t and time(t) or now end)
+    local ok, err = pcall(function()
+        b.process.foreground = { pid = 99, name = "make", argv0 = "make" }
+        b.lines = { "Last login: today", "~ $ make", "building" }
+        eq(I.cowork_next(ctx), { ready = "no" }, "output just came")
+        now = now + 2
+        eq(I.cowork_next(ctx), { ready = "no" }, "not quiet for 3s yet")
+        now = now + 2
+        eq(I.cowork_next(ctx), {
+            header = "still running: make (no new output for 3s)",
+            output = "~ $ make\nbuilding",
+            ready = "yes",
+        }, "reported while running")
+        b.process.foreground = b.process.child
+        b.lines[4] = "~ $ "
+        eq(I.cowork_next(ctx).header, "finished (exit unknown)", "finished")
+    end)
+    rawset(os, "time", time)
+    assert(ok, err)
+end)
+
+---------------------------------------------------------------------------
+
+local failures = {}
+for _, name in ipairs(names) do
+    fake = Fake.new()
+    M.setup({}, { data_dir = fake.tmp .. "/state" })
+    local ok, err = pcall(tests[name])
+    if not ok then failures[#failures + 1] = name .. ": " .. tostring(err) end
+    fake:cleanup()
+end
+M.ctx = nil
+if #failures > 0 then
+    print(table.concat(failures, "\n"))
+    os.exit(1)
+end
+print("ok")
