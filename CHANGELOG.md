@@ -8,6 +8,8 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 - `beside suggest` types into a shell whose prompt ends in a Nerd Font icon
   (as tide, starship and oh-my-posh themes do). It refused before, saying
   the line wasn't empty.
+- `beside suggest` no longer warns "the line doesn't show the suggestion as
+  sent" when a long command wraps onto the next row of a narrow pane.
 
 - `beside watch` says in its header how long ago the output last changed
   (`changed 6m ago`), so a stalled rollout stands out. The skill tells

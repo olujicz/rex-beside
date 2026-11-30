@@ -285,9 +285,9 @@ function Cowork.open_cowork(ctx, opts)
     return block_id, true
 end
 
--- The text before the cursor on its line in block_id and the character
--- in the cursor's cell, or nil when they can't be read.
-function Cowork.cursor_split(ctx, block_id)
+-- block_id's screen in the vt format with the cursor set, and the
+-- screen's height, or nil when they can't be read.
+local function screen_vt(ctx, block_id)
     local screen = core.terminal_call(
         "format",
         ctx.session_id,
@@ -295,12 +295,44 @@ function Cowork.cursor_split(ctx, block_id)
         { format = "vt", extra_cursor = true }
     )
     local vt = screen and screen.content
-    if type(vt) ~= "string" then return nil end
     local size = core.terminal_call("size", ctx.session_id, block_id)
+    if type(vt) ~= "string" or not (size and size.rows) then return nil end
+    return vt, size.rows
+end
+
+-- The text before the cursor on its row of a vt screen rows high and the
+-- character in the cursor's cell, or nil when they can't be read.
+function Cowork.vt_cursor_split(vt, rows)
     local row, col = Cowork.cursor_from_vt(vt)
-    local line = row and size and size.rows and Cowork.vt_line(vt, row, size.rows)
+    local line = row and Cowork.vt_line(vt, row, rows)
     if not line then return nil end
     return Cowork.split_at_cursor(line, col)
+end
+
+-- Whether the text before the cursor is want, ignoring trailing blanks.
+-- A line longer than the pane is wide wraps, so the rows above the
+-- cursor's row are joined in front of it, a few at most.
+function Cowork.vt_shows(vt, rows, want)
+    local row = Cowork.cursor_from_vt(vt)
+    local text = Cowork.vt_cursor_split(vt, rows)
+    if not (row and text) then return false end
+    want = want:gsub(" +$", "")
+    for above = 1, 8 do
+        if text:gsub(" +$", "") == want then return true end
+        if #text >= #want or row - above < 1 then return false end
+        local line = Cowork.vt_line(vt, row - above, rows)
+        if not line then return false end
+        text = line .. text
+    end
+    return false
+end
+
+-- The text before the cursor on its line in block_id and the character
+-- in the cursor's cell, or nil when they can't be read.
+function Cowork.cursor_split(ctx, block_id)
+    local vt, rows = screen_vt(ctx, block_id)
+    if not vt then return nil end
+    return Cowork.vt_cursor_split(vt, rows)
 end
 
 -- Whether the terminal has a mode on, by its name or DEC private number.
@@ -345,8 +377,8 @@ function Cowork.cowork_suggest(ctx, text)
     -- The shell draws what it got a moment later.
     local want = before .. text
     for _ = 1, 10 do
-        local now = Cowork.cursor_split(ctx, b)
-        if now and now:gsub(" +$", "") == want:gsub(" +$", "") then return { typed = true } end
+        local vt, rows = screen_vt(ctx, b)
+        if vt and Cowork.vt_shows(vt, rows, want) then return { typed = true } end
         rex.exec({ "/bin/sleep", "0.1" })
     end
     return {

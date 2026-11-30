@@ -289,6 +289,30 @@ eq(
 eq(I.vt_line("a\27[3Cb\27(Bc", 1), "a   bc", "cursor-forward is blanks; charset escapes go")
 eq(I.vt_line("one\r\n", 5), nil, "vt line past the end")
 eq(I.vt_line("old\r\nolder\r\nrow1\r\nrow2\27[2;3H", 1, 2), "row1", "screen row below scrollback")
+eq(I.vt_shows("old\r\n$ kubectl get\27[2;14H", 2, "$ kubectl get"), true, "typed text on one row")
+eq(
+    I.vt_shows(
+        "old\r\n$ kubectl rollout restart deploy\r\n/envoy-gateway\27[3;15H",
+        3,
+        "$ kubectl rollout restart deploy/envoy-gateway"
+    ),
+    true,
+    "typed text wrapped onto the next row"
+)
+eq(
+    I.vt_shows(
+        "old\r\n$ kubectl rollout restart deploy\r\n/envoy-gatewa\27[3;14H",
+        3,
+        "$ kubectl rollout restart deploy/envoy-gateway"
+    ),
+    false,
+    "wrapped text with a character missing"
+)
+eq(
+    I.vt_shows("$ \r\n/envoy-gateway\27[2;15H", 2, "$ deploy/envoy-gateway"),
+    false,
+    "a row above that doesn't match"
+)
 eq(
     {
         I.line_is_empty("~/p ❯ "),
