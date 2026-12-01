@@ -72,3 +72,12 @@ rp_wait() {
         sleep 0.1
     done
 }
+
+# Puts tests/rex_shim.sh first on PATH as rex.
+rp_shim() {
+    mkdir -p "$RP_TMP/shim"
+    ln -sf "$RP_REPO/tests/rex_shim.sh" "$RP_TMP/shim/rex"
+    RP_SHIM_LOG=$RP_TMP/shim.log RP_KEYMAP=$RP_TMP/keymap PATH=$RP_TMP/shim:$PATH
+    printf 'KEY ACTION ARGS SOURCE\n' >"$RP_KEYMAP"
+    export RP_SHIM_LOG RP_KEYMAP PATH
+}

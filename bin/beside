@@ -38,7 +38,8 @@ Opens panes beside your Rex pane, without taking focus.
   handoff AGENT                 continue your conversation in another agent
   resume THREAD                 reopen an earlier agent conversation
   features                      list what agents use beside for on their own
-  doctor                        check that rex-beside is set up
+  keys [--install|--uninstall]  print, add or remove keys for beside's actions
+  doctor [--fix]                check that rex-beside is set up; --fix repairs
   version                       print the version
 
 Run beside help COMMAND (or beside COMMAND --help) for its options.
@@ -254,11 +255,26 @@ option turned it off: an agent uses a feature that is off only when you
 ask for a pane.
 EOF
             ;;
+        keys)
+            cat <<'EOF'
+Usage: beside keys [--install | --uninstall]
+
+Prints the block of rex.bind lines that puts beside's actions on
+ctrl+cmd+b, then a letter. --install appends it to your Rex config
+($REX_CONFIG, else ~/.config/rex/init.lua) unless it is there, and runs
+rex config reload; --uninstall removes it. Neither changes other lines.
+To change a key, edit its line in the block.
+EOF
+            ;;
         doctor)
             cat <<'EOF'
-Usage: beside doctor
+Usage: beside doctor [--fix]
 
-Checks that rex-beside is set up and shows what it would use.
+Checks that rex-beside is set up and shows what it would use, one line per
+check: ok, WARN, FAIL (each with its fix) or -- (not checked here). Exits 1
+when a check fails. --fix adds the keys (beside keys --install), or
+reloads Rex's config when they are there but not loaded, and prints what
+it changed as "fixed" lines.
 EOF
             ;;
         version) echo "Usage: beside version" ;;
@@ -317,14 +333,128 @@ no_pane() {
     exit 1
 }
 
+# ---- Keys -------------------------------------------------------------------
+
+# The block beside keys --install adds to the Rex config, marked like
+# leaf's own, so --uninstall removes exactly it.
+keys_begin='-- >>> rex-beside keys >>>'
+keys_end='-- <<< rex-beside keys <<<'
+
+keys_config() { printf '%s\n' "${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}"; }
+
+keys_block() {
+    printf '%s\n' "$keys_begin" \
+        "-- Added by beside keys --install; --uninstall removes it. Change keys here." \
+        'rex.bind("ctrl+cmd+b>r", "beside_review")' \
+        'rex.bind("ctrl+cmd+b>m", "beside_markdown")' \
+        'rex.bind("ctrl+cmd+b>v", "beside_view")' \
+        'rex.bind("ctrl+cmd+b>e", "beside_edit")' \
+        'rex.bind("ctrl+cmd+b>s", "beside_status")' \
+        'rex.bind("ctrl+cmd+b>c", "beside_close")' \
+        'rex.bind("ctrl+cmd+b>a", "beside_agents")' \
+        'rex.bind("ctrl+cmd+b>w", "beside_cowork")' \
+        'rex.bind("ctrl+cmd+b>h", "beside_handoff")' \
+        'rex.bind("ctrl+cmd+b>u", "beside_resume")' \
+        "$keys_end"
+}
+
+# keys_state FILE: none, block, or broken (markers missing, repeated or out
+# of order). Lines may end in CRLF. Fails when FILE can't be read.
+keys_state() {
+    [ -e "$1" ] || { echo none; return 0; }
+    awk -v b="$keys_begin" -v e="$keys_end" '
+        { sub(/\r$/, "") }
+        $0 == b { nb++; if (!lb) lb = NR }
+        $0 == e { ne++; if (!le) le = NR }
+        END {
+            if (!nb && !ne) print "none"
+            else if (nb == 1 && ne == 1 && lb < le) print "block"
+            else print "broken"
+        }' "$1"
+}
+
+keys_reload() {
+    if rex config reload >/dev/null; then echo "reloaded Rex's config"; else return 1; fi
+}
+
+# keys_edit CONFIG PRODUCER: writes PRODUCER's whole output to a temporary
+# file, then, only if it succeeded, into CONFIG (through a link, as
+# install.sh's settings_edit does), so CONFIG is never left half written.
+keys_edit() {
+    ke_tmp=$(mktemp "${TMPDIR:-/tmp}/beside-keys.XXXXXX") || return 1
+    if "$2" "$1" >"$ke_tmp" && cat "$ke_tmp" >"$1"; then
+        rm -f "$ke_tmp"
+        return 0
+    fi
+    rm -f "$ke_tmp"
+    echo "beside: couldn't write $1" >&2
+    return 1
+}
+
+keys_appended() { # CONFIG with a blank line and the block after it
+    if [ -s "$1" ]; then
+        cat "$1" || return 1
+        [ -z "$(tail -c 1 "$1")" ] || echo
+        echo
+    fi
+    keys_block
+}
+
+keys_removed() { # CONFIG without the block and the blank line before it
+    awk -v b="$keys_begin" -v e="$keys_end" '
+        { l = $0; sub(/\r$/, "", l) }
+        skip { if (l == e) skip = 0; next }
+        l == b { hold = 0; skip = 1; next }
+        { if (hold) print held; hold = 0 }
+        l == "" { hold = 1; held = $0; next }
+        { print }
+        END { if (hold) print held }' "$1"
+}
+
+keys_install() {
+    ki_cfg=$(keys_config)
+    ki_state=$(keys_state "$ki_cfg") || return 1
+    case $ki_state in
+        block) echo "the rex-beside keys are already in $ki_cfg"; return 0 ;;
+        broken)
+            echo "beside: $ki_cfg has a broken rex-beside keys block; mend its markers by hand" >&2
+            return 1
+            ;;
+    esac
+    # Lua refuses code after a return that ends the file.
+    if [ -s "$ki_cfg" ] && awk 'NF { last = $0 } END { exit !(last ~ /^[ \t]*return([^A-Za-z0-9_]|$)/) }' "$ki_cfg"; then
+        echo "beside: $ki_cfg ends with return; paste this before that line:" >&2
+        keys_block >&2
+        return 1
+    fi
+    mkdir -p "$(dirname -- "$ki_cfg")" && keys_edit "$ki_cfg" keys_appended || return 1
+    echo "added the rex-beside keys to $ki_cfg"
+    keys_reload
+}
+
+keys_uninstall() {
+    ku_cfg=$(keys_config)
+    ku_state=$(keys_state "$ku_cfg") || return 1
+    case $ku_state in
+        none) echo "no rex-beside keys in $ku_cfg"; return 0 ;;
+        broken)
+            echo "beside: $ku_cfg has a broken rex-beside keys block; mend its markers by hand" >&2
+            return 1
+            ;;
+    esac
+    keys_edit "$ku_cfg" keys_removed || return 1
+    echo "removed the rex-beside keys from $ku_cfg"
+    keys_reload
+}
+
 # Commands: COMMAND [ARGS...] becomes the flag form the loop below reads.
 # A first word that names a command is always that command, never a label
 # in the flag form LABEL [OPTIONS] -- CMD: run and watch need a label
 # before --, and the others run no command (beside run status -- CMD
 # labels a pane status).
-sub=''
+sub='' fix=''
 case ${1:-} in
-    run | watch | wait | show | view | edit | review | comments | status | close | cowork | suggest | next | agents | handoff | resume | features | doctor | version | help)
+    run | watch | wait | show | view | edit | review | comments | status | close | cowork | suggest | next | agents | handoff | resume | features | keys | doctor | version | help)
         sub=$1
         shift
         case ${1:-} in
@@ -395,6 +525,23 @@ case ${1:-} in
             help)
                 if [ $# -eq 0 ]; then usage; else help_for "$1"; fi
                 exit
+                ;;
+            keys)
+                # Needs no Rex pane: it prints or edits the config here.
+                case $#:${1:-} in
+                    0:)
+                        echo "Add this to $(keys_config), or run beside keys --install:"
+                        keys_block
+                        ;;
+                    1:--install) keys_install ;;
+                    1:--uninstall) keys_uninstall ;;
+                    *) help_for keys >&2; exit 2 ;;
+                esac
+                exit
+                ;;
+            doctor)
+                [ "${1:-}" != --fix ] || { fix=1; shift; }
+                set -- --doctor "$@"
                 ;;
             suggest)
                 # -- ends the options: the next word is the text.
@@ -778,26 +925,31 @@ case $mode in
         ;;
     doctor)
         problems=0
-        check() { # check ok|warn|FAIL TEXT
+        # check ok|WARN|FAIL|-- TEXT: one line. A WARN or FAIL ends with its
+        # fix; -- is a check that can't run here.
+        check() {
             printf '%-5s %s\n' "$1" "$2"
             [ "$1" != FAIL ] || problems=$((problems + 1))
         }
         check ok "rex-beside $version ($0)"
         if ! command -v rex >/dev/null 2>&1; then
-            check FAIL "rex is not on PATH"
+            check FAIL "rex is not on PATH; fix: install Rex, or put its folder on PATH"
             exit 1
         fi
         check ok "$(rex version 2>/dev/null | sed -n 1p) ($(command -v rex)); rex-beside needs 0.1.0-preview.25 or later"
+        pane_only="module, viewers, editor and state file: checked only in a Rex pane"
         if [ -z "${REX_BLOCK:-}" ]; then
-            check FAIL "not in a Rex pane (REX_BLOCK is empty); rex-beside runs commands here instead"
+            check FAIL "not in a Rex pane (REX_BLOCK is empty), so rex-beside runs commands here instead; fix: run beside doctor in a Rex pane"
+            check -- "$pane_only"
         elif ! rex block inspect "$REX_BLOCK" >/dev/null 2>&1; then
-            check FAIL "REX_BLOCK names a pane Rex doesn't know: $REX_BLOCK"
+            check FAIL "REX_BLOCK names a pane Rex doesn't know: $REX_BLOCK; fix: run beside doctor in a pane of this Rex server"
+            check -- "$pane_only"
         else
             check ok "in Rex pane $REX_BLOCK"
             set -- search_path="$PATH"
             [ -z "${VISUAL:-}" ] || set -- "$@" visual="$VISUAL"
             [ -z "${EDITOR:-}" ] || set -- "$@" editor="$EDITOR"
-            fields='version viewer editor review features_off ratio state warnings protocol atuin reader leaf'
+            fields='version viewer editor review features_off ratio state warnings protocol atuin reader leaf state_error'
             # shellcheck disable=SC2086 # a list of field names
             if info=$(rex_call beside_info $fields -- "$@" 2>/dev/null); then
                 field() { printf '%s\n' "$info" | sed -n "$1p"; }
@@ -805,9 +957,9 @@ case $mode in
                 if [ "$module" = "$version" ]; then
                     check ok "module $module loaded in Rex"
                 elif [ "$(field 9)" = "$protocol" ]; then
-                    check warn "module $module loaded in Rex, but this command is $version; run rex config reload"
+                    check WARN "module $module loaded in Rex, but this command is $version; fix: rex config reload"
                 else
-                    check FAIL "module $module loaded in Rex, but this command is $version"
+                    check FAIL "module $module loaded in Rex, but this command is $version; fix: rex config reload, or update the module"
                 fi
                 for what in 2 11 3 4; do
                     v=$(field "$what")
@@ -815,10 +967,10 @@ case $mode in
                     case $what in
                         2) name="Markdown viewer" ;;
                         # beside view is optional: a missing reader only warns.
-                        11) name="file viewer" bad=warn ;;
+                        11) name="file viewer" bad=WARN ;;
                         3) name=editor ;;
                         # Reviews are optional: a missing tool only warns.
-                        4) name="review tool" bad=warn ;;
+                        4) name="review tool" bad=WARN ;;
                     esac
                     case $v in
                         error:*) check "$bad" "$name: ${v#error: }" ;;
@@ -827,17 +979,22 @@ case $mode in
                 done
                 # LEVEL|TEXT: which leaf is installed (docs/leaf.md).
                 leaf_line=$(field 12)
-                [ -z "$leaf_line" ] || check "${leaf_line%%|*}" "${leaf_line#*|}"
+                leaf_level=${leaf_line%%|*}
+                [ "$leaf_level" != warn ] || leaf_level=WARN
+                [ -z "$leaf_line" ] || check "$leaf_level" "${leaf_line#*|}"
                 off=$(field 5)
                 check ok "agent features${off:+ off}: ${off:-all on}"
+                state_error=$(field 13)
+                [ -z "$state_error" ] ||
+                    check WARN "state file $(field 7) is unreadable ($state_error); fix: none needed, the next beside call moves it aside"
                 check ok "a new column or row takes $(field 6)%; state: $(field 7)"
                 warnings=$(field 8)
-                [ -z "$warnings" ] || check warn "setup{} options: $warnings"
+                [ -z "$warnings" ] || check WARN "setup{} options: $warnings"
                 atuin=$(field 10)
                 if [ -n "$atuin" ]; then
                     check ok "atuin: $atuin"
                 else
-                    check warn "atuin not found (optional; beside handoff and resume need it)"
+                    check WARN "atuin not found (optional; beside handoff and resume need it)"
                 fi
             else
                 # Again for its error: its last line on stderr.
@@ -857,8 +1014,49 @@ case $mode in
         if [ -n "$skills" ]; then
             check ok "agent skill in $skills"
         else
-            check warn "agent skill not found in $claude or ~/.agents/skills (optional; see the README)"
+            check WARN "agent skill not found in $claude or ~/.agents/skills (optional; see the README)"
         fi
+
+        # Keys: bound when Rex's keymap names beside's actions.
+        keys_cfg=$(keys_config)
+        keys_in=$(keys_state "$keys_cfg" 2>/dev/null) || keys_in=unreadable
+        keymap=$(rex keymap 2>/dev/null)
+        bound=$(printf '%s\n' "$keymap" | grep -cE '[[:space:]]beside_[a-z_]+([[:space:]]|$)')
+        if [ -z "$keymap" ]; then
+            check -- "keys: rex keymap printed nothing (is the Rex server running?)"
+        elif [ "$bound" != 0 ]; then
+            check ok "keys: $bound bound to beside's actions"
+        elif [ -n "$fix" ] && { [ "$keys_in" = none ] || [ "$keys_in" = block ]; }; then
+            kf_how=keys_install
+            [ "$keys_in" = none ] || kf_how=keys_reload
+            if kf_out=$($kf_how 2>&1); then
+                printf '%s\n' "$kf_out" | sed 's/^/fixed /'
+            else
+                check WARN "keys: $kf_out"
+            fi
+        else
+            case $keys_in in
+                none) check WARN "keys: none bound to beside's actions; fix: beside keys --install" ;;
+                block) check WARN "keys: in $keys_cfg but not loaded; fix: rex config reload" ;;
+                broken) check WARN "keys: broken rex-beside keys block in $keys_cfg; fix: mend its markers by hand" ;;
+                *) check WARN "keys: can't read $keys_cfg; fix: make it readable" ;;
+            esac
+        fi
+        if command -v jq >/dev/null 2>&1; then
+            check ok "jq: $(command -v jq)"
+        else
+            check WARN "jq not found (install.sh --skills needs it to add the session-start hook); fix: install jq"
+        fi
+        # The session-start hook, where install.sh linked the skill (a
+        # plugin brings its own).
+        for hf in "$claude/skills|$claude/settings.json" "$HOME/.agents/skills|$HOME/.codex/hooks.json"; do
+            [ -L "${hf%%|*}/rex-beside" ] || continue
+            if grep -qs 'hooks/session-start\.sh' "${hf#*|}"; then
+                check ok "session-start hook in ${hf#*|}"
+            else
+                check WARN "session-start hook missing from ${hf#*|}; fix: install.sh --skills"
+            fi
+        done
         [ $problems -eq 0 ]
         exit
         ;;

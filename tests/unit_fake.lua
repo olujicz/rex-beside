@@ -415,6 +415,7 @@ test("a state file left unreadable is moved aside and started afresh", function(
     f:close()
     local entries, why = I.read_state()
     eq({ entries, why ~= nil }, { {}, true }, "read as none, with why")
+    eq(I.state_error(), why, "doctor sees why")
     local id = open(ctx, "a")
     eq(#state_file(), 1, "one entry")
     eq(state_file()[1].block_id, id, "the new pane")
