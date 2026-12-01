@@ -75,7 +75,7 @@ beside watch tf [--every 5s] [--timeout 30m] [--until CHECK] [--fail CHECK] [-w]
   `beside run apply -- env AWS_PROFILE=prod terraform apply plan.out`.
 - Use one short label per purpose and reuse it. If beside says it can't
   replace a pane with that label (often your own pane), pick another label.
-  `markdown` and `editor` are taken by beside itself.
+  `markdown`, `editor`, `review` and `cowork` are taken by beside itself.
 - beside refuses to replace a pane whose command is still running. Wait for
   it, or add `--force` when stopping it is what you want, such as restarting
   a dev server. Never `--force` over slow work such as an apply.

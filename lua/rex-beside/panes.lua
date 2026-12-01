@@ -76,8 +76,10 @@ end
 
 -- The panes a new pane labelled label replaces: only ones rex-beside
 -- opened, never one the user labelled, the pane the caller runs in, or an
--- editor (it may hold unsaved changes). Raises when there is such a pane.
-function Panes.replace_ids(st, label)
+-- editor (it may hold unsaved changes), or a review unless review (only a
+-- new review replaces one: its comments are unsent). Raises when there is
+-- such a pane.
+function Panes.replace_ids(st, label, review)
     local replace = {}
     for _, block in pairs(st.blocks) do
         if block.window_id == st.window and block.label == label then
@@ -93,6 +95,14 @@ function Panes.replace_ids(st, label)
             if st.tab[block.block_id].editor then
                 error(
                     ("the %s pane is an editor, which rex-beside never replaces; use another label"):format(
+                        label
+                    ),
+                    0
+                )
+            end
+            if st.tab[block.block_id].review and not review then
+                error(
+                    ("the %s pane is a review, which only a new review replaces; use another label"):format(
                         label
                     ),
                     0
@@ -126,7 +136,7 @@ end
 -- new pane replaces it, as it would have had it come second, with the same
 -- checks; when one fails, this raises and nothing is saved. Returns the
 -- set of block IDs it closed, for save_state to leave out.
-function Panes.settle_label(ctx, window, label, block_id, force, entries, blocks)
+function Panes.settle_label(ctx, window, label, block_id, force, review, entries, blocks)
     local other = { blocks = {}, tab = {}, window = window, entries = {}, removed = {} }
     for _, e in ipairs(entries) do
         local block = blocks[e.block_id]
@@ -142,7 +152,7 @@ function Panes.settle_label(ctx, window, label, block_id, force, entries, blocks
             other.entries[#other.entries + 1] = e
         end
     end
-    local ids = Panes.replace_ids(other, label)
+    local ids = Panes.replace_ids(other, label, review)
     for _, id in ipairs(ids) do
         Panes.check_not_running(ctx, other, id, label, force)
     end
@@ -164,7 +174,8 @@ end
 function Panes.open_beside(ctx, opts)
     local config = M.config or {}
     local st = State.tab_state(ctx)
-    local replace = Panes.replace_ids(st, opts.label)
+    local review = opts.fields ~= nil and opts.fields.review ~= nil
+    local replace = Panes.replace_ids(st, opts.label, review)
     for _, id in ipairs(replace) do
         Panes.check_not_running(ctx, st, id, opts.label, opts.force)
     end
@@ -284,6 +295,7 @@ function Panes.open_beside(ctx, opts)
                 opts.label,
                 block_id,
                 opts.force,
+                review,
                 entries,
                 blocks
             )

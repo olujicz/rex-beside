@@ -1,6 +1,7 @@
 #!/bin/sh
 # Installs rex-beside from this checkout by symlinking its files. It never
-# edits your Rex init.lua; it prints the line to add. With --skills it adds
+# edits your Rex init.lua (only --uninstall takes out the block beside keys
+# --install added); it prints the line to add. With --skills it adds
 # the session-start hook to Claude Code's settings.json and Codex's
 # hooks.json (needs jq).
 #
@@ -40,7 +41,7 @@ done
 skill_dirs() {
     claude=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
     [ -d "$claude" ] && echo "$claude/skills"
-    { [ -d "$HOME/.codex" ] || [ -d "$HOME/.agents" ]; } && echo "$HOME/.agents/skills"
+    { [ -d "${CODEX_HOME:-$HOME/.codex}" ] || [ -d "$HOME/.agents" ]; } && echo "$HOME/.agents/skills"
     return 0
 }
 
@@ -148,6 +149,14 @@ if [ -n "$uninstall" ]; then
     done
     remove_hook "$claude_dir/settings.json"
     remove_hook "$codex_dir/hooks.json"
+    # Without the module, Rex can't load a config that still requires it.
+    if grep -qF -- '-- >>> rex-beside keys >>>' "$config_file" 2>/dev/null; then
+        REX_CONFIG=$config_file sh "$repo/bin/beside" keys --uninstall ||
+            echo "Note: remove the rex-beside keys block from $config_file by hand."
+    fi
+    if grep -qF 'require("rex-beside")' "$config_file" 2>/dev/null; then
+        echo "Remove require(\"rex-beside\").setup{} from $config_file, or Rex can't load it."
+    fi
     exit 0
 fi
 

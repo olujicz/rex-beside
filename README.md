@@ -115,7 +115,9 @@ the `rex-beside` module folder next to your `init.lua` and the `beside`
 command into `~/.local/bin`. It doesn't edit `init.lua`: add
 `require("rex-beside").setup{}` yourself, then run `rex config reload`.
 
-`install.sh --uninstall` removes the links. `--prefix DIR` and
+`install.sh --uninstall` removes the links and the `beside keys` block,
+and tells you to remove the `setup{}` line, which Rex can't load without
+the module. `--prefix DIR` and
 `--config-dir DIR` change where they go. `--skills` also links the agent
 skill and adds its hook (see below).
 

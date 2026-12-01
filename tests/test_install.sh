@@ -32,6 +32,18 @@ for f in config/rex-beside bin/beside; do
 done
 [ -f "$RP_TMP/config/init.lua" ] || rp_fail "uninstall removed init.lua"
 
+# Uninstall takes out the keys block and says to remove the setup line,
+# which would fail once the module is gone. The rest of init.lua stays.
+rp_shim
+inst >/dev/null
+printf 'require("rex-beside").setup{}\n' >>"$RP_TMP/config/init.lua"
+REX_CONFIG=$RP_TMP/config/init.lua "$RP_REPO/bin/beside" keys --install >/dev/null || rp_fail "keys install"
+out=$(inst --uninstall) || rp_fail "uninstall with keys failed: $out"
+grep -q 'rex-beside keys' "$RP_TMP/config/init.lua" && rp_fail "keys block left after uninstall"
+grep -qx 'rex.bind("ctrl+a", "x")' "$RP_TMP/config/init.lua" || rp_fail "uninstall changed the user's lines"
+printf '%s' "$out" | grep -qF 'Remove require("rex-beside").setup{}' || rp_fail "no setup hint: $out"
+printf 'rex.bind("ctrl+a", "x")\n' >"$RP_TMP/config/init.lua"
+
 # --bin-only links no Lua.
 inst --bin-only >/dev/null || rp_fail "bin-only failed"
 [ -e "$RP_TMP/config/rex-beside" ] && rp_fail "bin-only linked the Lua module"

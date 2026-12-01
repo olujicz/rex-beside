@@ -6,7 +6,7 @@ set -u
 trap 'rm -rf "$RP_TMP"' EXIT
 mkdir -p "$RP_TMP/home"
 rp_shim
-unset REX_BLOCK CLAUDE_CONFIG_DIR XDG_CONFIG_HOME
+unset REX_BLOCK CLAUDE_CONFIG_DIR XDG_CONFIG_HOME CODEX_HOME
 HOME=$RP_TMP/home REX_CONFIG=$RP_TMP/init.lua
 export HOME REX_CONFIG
 doctor() { "$RP_REPO/bin/beside" doctor "$@"; }
@@ -26,4 +26,11 @@ out=$(doctor --fix)
 printf '%s\n' "$out" | grep -q '^fixed' && rp_fail "second --fix changed something: $out"
 printf '%s\n' "$out" | grep -qx "ok    keys: 10 bound to beside's actions" || rp_fail "keys after --fix: $out"
 [ "$(cksum <"$REX_CONFIG")" = "$sum" ] || rp_fail "second --fix changed the config"
+
+# The Codex hook is looked for in $CODEX_HOME, where install.sh puts it.
+mkdir -p "$HOME/.agents/skills" "$RP_TMP/codex"
+ln -s "$RP_REPO/skills/rex-beside" "$HOME/.agents/skills/rex-beside"
+printf '{"hooks":{"SessionStart":[{"hooks":[{"command":"/x/hooks/session-start.sh"}]}]}}' >"$RP_TMP/codex/hooks.json"
+out=$(CODEX_HOME=$RP_TMP/codex doctor)
+printf '%s\n' "$out" | grep -qx "ok    session-start hook in $RP_TMP/codex/hooks.json" || rp_fail "CODEX_HOME hook: $out"
 exit 0

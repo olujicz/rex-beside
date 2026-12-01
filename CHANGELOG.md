@@ -5,6 +5,14 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside run review -- CMD` (or any pane labelled like an open review)
+  no longer replaces the review; only a new `beside review` does, since
+  the old one may hold comments not yet sent.
+- `install.sh --uninstall` also removes the `beside keys` block from the
+  Rex config and says to remove the `setup{}` line, so Rex doesn't fail
+  to load its config after the module is gone.
+- `beside doctor` and `install.sh` look for Codex in `$CODEX_HOME` when
+  it is set, so doctor no longer warns about a hook that is there.
 - `beside agents` numbers its rows and shows how long each agent has been
   in its state and, last, its status message, such as what a blocked one
   waits for. The report's new columns (since, message) come after the old

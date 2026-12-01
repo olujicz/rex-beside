@@ -1053,7 +1053,7 @@ case $mode in
         fi
         # The session-start hook, where install.sh linked the skill (a
         # plugin brings its own).
-        for hf in "$claude/skills|$claude/settings.json" "$HOME/.agents/skills|$HOME/.codex/hooks.json"; do
+        for hf in "$claude/skills|$claude/settings.json" "$HOME/.agents/skills|${CODEX_HOME:-$HOME/.codex}/hooks.json"; do
             [ -L "${hf%%|*}/rex-beside" ] || continue
             if grep -qs 'hooks/session-start\.sh' "${hf#*|}"; then
                 check ok "session-start hook in ${hf#*|}"
