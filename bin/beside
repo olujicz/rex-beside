@@ -24,6 +24,7 @@ Opens panes beside your Rex pane, without taking focus.
   watch LABEL -- STATUS-CMD     run STATUS-CMD again and again until it settles
   wait LABEL                    wait for LABEL's command; print what it showed
   show [FILE.md]                show Markdown: FILE (created if missing) or stdin
+  view FILE|URL                 show any file or web page in leaf
   edit FILE[:LINE[:COL]]...     open files in your editor
   review                        review your changes in your review tool
   comments                      print the comments of the last review
@@ -110,6 +111,18 @@ Usage: beside show [-p PLACE] [FILE.md]
 
 Shows FILE.md (created if missing), or Markdown piped on stdin, in the
 pane labelled markdown. There is one: showing another file replaces it.
+-p is as for beside run.
+EOF
+            ;;
+        view)
+            cat <<'EOF'
+Usage: beside view [-p PLACE] FILE|URL
+
+Shows FILE (PDF, EPUB, Word, PowerPoint, Excel, CSV, pictures, HTML,
+Markdown, code) or a web page in the pane labelled viewer, with the leaf
+reader from leaf.dipxsy.app (or setup's file_viewer). It reloads when the
+file changes. There is one: viewing another file replaces it. Without the
+reader, Markdown opens in the markdown pane as with beside show.
 -p is as for beside run.
 EOF
             ;;
@@ -305,7 +318,7 @@ no_pane() {
 # labels a pane status).
 sub=''
 case ${1:-} in
-    run | watch | wait | show | edit | review | comments | status | close | cowork | suggest | next | agents | handoff | resume | features | doctor | version | help)
+    run | watch | wait | show | view | edit | review | comments | status | close | cowork | suggest | next | agents | handoff | resume | features | doctor | version | help)
         sub=$1
         shift
         case ${1:-} in
@@ -408,7 +421,7 @@ while [ $# -gt 0 ]; do
         --all) all=1; shift ;;
         --json) json=1; shift ;;
         --no-focus) nofocus=1; shift ;;
-        --close | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --review | --review-comments)
+        --close | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --view | --review | --review-comments)
             [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
         --suggest)
             { [ -z "$mode" ] && [ $# -ge 2 ]; } || bad_usage
@@ -460,10 +473,10 @@ if [ -n "$mode" ]; then
     # --close and --status take an optional label; nothing takes options.
     { [ -z "$run$kflag$watch$every$until_cmd$fail_cmd" ] && [ "$pos" != - ]; } || bad_usage
     [ -z "$wait" ] || [ -n "$review" ] || bad_usage
-    [ -z "$place" ] || [ "$mode" = edit ] || [ "$mode" = review ] || bad_usage
+    [ -z "$place" ] || [ "$mode" = edit ] || [ "$mode" = review ] || [ "$mode" = view ] || bad_usage
     case $mode in
         close | status | edit) ;;
-        wait) [ -n "$pos" ] || bad_usage ;;
+        wait | view) [ -n "$pos" ] || bad_usage ;;
         *) [ -z "$pos" ] || bad_usage ;;
     esac
     label=$pos
@@ -717,6 +730,20 @@ case $mode in
         [ -n "$block" ] || no_pane "$label"
         wait_pane "$label" "$block"
         ;;
+    view)
+        case $label in
+            http://* | https://*) target=$label ;;
+            *)
+                [ -e "$label" ] || { echo "beside: no such file: $label" >&2; exit 1; }
+                target=$(CDPATH='' cd -- "$(dirname -- "$label")" && pwd)/$(basename -- "$label") || exit 1
+                ;;
+        esac
+        # Lua finds leaf on the caller's PATH, which the server may lack.
+        set -- target="$target" cwd="$PWD" search_path="$PATH"
+        [ -z "$place" ] || set -- "$@" place="$place"
+        rex_call beside_view block_id -- "$@"
+        exit
+        ;;
     edit)
         for t do set -- "$@" "targets[]=$t"; shift; done
         set -- "$@" cwd="$PWD" search_path="$PATH"
@@ -752,7 +779,7 @@ case $mode in
             set -- search_path="$PATH"
             [ -z "${VISUAL:-}" ] || set -- "$@" visual="$VISUAL"
             [ -z "${EDITOR:-}" ] || set -- "$@" editor="$EDITOR"
-            fields='version viewer editor review features_off ratio state warnings protocol atuin'
+            fields='version viewer editor review features_off ratio state warnings protocol atuin reader'
             # shellcheck disable=SC2086 # a list of field names
             if info=$(rex_call beside_info $fields -- "$@" 2>/dev/null); then
                 field() { printf '%s\n' "$info" | sed -n "$1p"; }
@@ -764,11 +791,13 @@ case $mode in
                 else
                     check FAIL "module $module loaded in Rex, but this command is $version"
                 fi
-                for what in 2 3 4; do
+                for what in 2 11 3 4; do
                     v=$(field "$what")
                     bad=FAIL
                     case $what in
                         2) name="Markdown viewer" ;;
+                        # beside view is optional: a missing reader only warns.
+                        11) name="file viewer" bad=warn ;;
                         3) name=editor ;;
                         # Reviews are optional: a missing tool only warns.
                         4) name="review tool" bad=warn ;;

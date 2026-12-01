@@ -61,7 +61,7 @@ had_editor=$("$rp" status editor >/dev/null 2>&1 && echo 1)
 editor_block=''
 cleanup() {
     [ -n "$keep" ] && return
-    for label in live deploy tests logs devserver markdown review; do "$rp" close "$label" 2>/dev/null; done
+    for label in live deploy tests logs devserver markdown viewer review; do "$rp" close "$label" 2>/dev/null; done
     # The editor pane only if the demo started it, not one you had. It shows
     # the demo's own copy of add.sh, removed below, so close it directly.
     [ -n "$had_editor" ] || [ -z "$editor_block" ] || rex block close "$editor_block" >/dev/null 2>&1
@@ -218,6 +218,18 @@ shown "beside edit --no-focus add.sh:4"
 editor_block=$("$rp" edit --no-focus add.sh:4) || exit 1
 say "Opened add.sh at line 4 ($("$rp" status | awk '$2 == "editing" { print $1; exit }'))"
 pause
+
+step "View any document"
+if "$rp" doctor 2>/dev/null | grep -q '^ok    file viewer:'; then
+    say "PDFs, EPUBs, Office files, pictures, web pages and code open in leaf beside you."
+    shown "beside view public/index.html"
+    "$rp" view public/index.html >/dev/null || exit 1
+    say "Opened public/index.html ($("$rp" status viewer | awk '{ print $1; exit }'))"
+    pause
+    "$rp" close viewer
+else
+    say "No file viewer found (beside doctor says why); install leaf from leaf.dipxsy.app to try it. Skipping."
+fi
 
 step "Review the fix"
 if "$rp" doctor 2>/dev/null | grep -q '^ok    review tool:'; then

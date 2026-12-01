@@ -38,8 +38,9 @@ the module that owns it.
 | `state`    | The state file and the caller's tab as rex-beside sees it.                                |
 | `layout`   | Where a new pane goes and how stacks are evened out.                                      |
 | `panes`    | Opening, listing and closing side panes.                                                  |
-| `viewer`   | Finding the Markdown viewer.                                                              |
+| `viewer`   | Finding the Markdown viewer and the file viewer, and telling the two leafs apart.         |
 | `markdown` | Showing Markdown and the Markdown file picker.                                            |
+| `reader`   | `view`: any file or web page in the file viewer.                                          |
 | `editor`   | `edit`: the shared Neovim, or one pane for any other editor.                              |
 | `agents`   | `agents`: other coding agents and whether they share your checkout.                       |
 | `palette`  | Asking for arguments when an action runs from the palette or a key, and the file pickers. |

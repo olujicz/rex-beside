@@ -1,0 +1,87 @@
+#!/bin/sh
+# Tests for beside view: any file or web page in the viewer pane. A viewer
+# that dumps its arguments stands in for leaf, and fake leafs on a search
+# path stand in for the two programs called leaf.
+set -u
+. "$(dirname "$0")/lib.sh"
+trap rp_session_stop EXIT
+rp_session_start
+
+# lp HARNESS ARGS...: beside, with rex-beside loaded by HARNESS.
+lp() { h=$1; shift; REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$h "$RP_REPO/bin/beside" "$@"; }
+# dumper NAME: a harness whose file viewer writes its arguments to $RP_TMP/NAME.json.
+dumper() { rp_harness_with "$1" "{ file_viewer = { 'sh', '$RP_REPO/tests/argv_dump.sh', '$RP_TMP/$1.json' } }"; }
+mkdir -p "$RP_TMP/sub"
+cd "$RP_TMP/sub" || rp_fail "cd"
+: >"$RP_TMP/sub/my paper.pdf"
+
+# A relative path with a space: passed absolute, in the viewer pane.
+lp "$(dumper v1)" view "my paper.pdf" >/dev/null || rp_fail "beside view FILE failed"
+rp_wait "[ -s '$RP_TMP/v1.json' ]" 10 || rp_fail "viewer never ran"
+[ "$(jq -r '.[0]' "$RP_TMP/v1.json")" = "$RP_TMP/sub/my paper.pdf" ] ||
+    rp_fail "viewer got $(jq -c . "$RP_TMP/v1.json")"
+
+# A web address is passed as it is.
+lp "$(dumper v2)" view https://example.org/post >/dev/null || rp_fail "beside view URL failed"
+rp_wait "[ -s '$RP_TMP/v2.json' ]" 10 || rp_fail "viewer never ran for the URL"
+[ "$(jq -c . "$RP_TMP/v2.json")" = '["https://example.org/post"]' ] ||
+    rp_fail "viewer got $(jq -c . "$RP_TMP/v2.json")"
+
+# A missing file is an error, not a new file; view needs a target and
+# takes no -k or -w.
+err=$(lp "$RP_HARNESS" view nope.pdf 2>&1) && rp_fail "missing file succeeded"
+[ "$err" = "beside: no such file: nope.pdf" ] || rp_fail "missing file message: $err"
+[ -e nope.pdf ] && rp_fail "missing file was created"
+lp "$RP_HARNESS" view >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "view without a target was accepted"
+lp "$RP_HARNESS" view -k a.pdf >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "-k with view was accepted"
+lp "$RP_HARNESS" view -w a.pdf >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "-w with view was accepted"
+
+# A second file replaces the viewer pane.
+long=$(rp_harness_with long "{ file_viewer = { 'sh', '-c', 'sleep 30', 'viewer' } }")
+lp "$long" view "my paper.pdf" >/dev/null || rp_fail "first long viewer failed"
+lp "$long" view -p below https://example.org >/dev/null || rp_fail "second long viewer failed"
+[ "$(rp_count_label viewer)" = 1 ] || rp_fail "expected one viewer pane, got $(rp_count_label viewer)"
+
+# Two fake leafs: the old Markdown viewer and the reader. Each prints its
+# usage for --help and otherwise writes its arguments to leaf.out.
+fake_leaf() { # fake_leaf DIR USAGE
+    mkdir -p "$1"
+    cat >"$1/leaf" <<EOF
+#!/bin/sh
+if [ "\${1:-}" = --help ]; then echo '$2'; exit 0; fi
+printf '%s\n' "\$@" >"$RP_TMP/leaf.out.tmp" && mv "$RP_TMP/leaf.out.tmp" "$RP_TMP/leaf.out"
+EOF
+    chmod +x "$1/leaf"
+}
+fake_leaf "$RP_TMP/old" 'Usage:  leaf [OPTIONS] [file.md|directory|keyword]'
+fake_leaf "$RP_TMP/reader" 'Usage: leaf [open] [file.pdf | file.epub | file.md]'
+plain=$(rp_harness_with plain "{}")
+# act SEARCH_PATH TARGET: the beside_view action, finding leaf on SEARCH_PATH.
+act() {
+    REX_BLOCK=$RP_BLOCK rex do "$plain" --action beside_view target="$2" search_path="$1:/usr/bin:/bin"
+}
+
+# The reader opens any file with leaf open, and is the Markdown viewer too.
+rm -f "$RP_TMP/leaf.out"
+act "$RP_TMP/reader" "$RP_TMP/sub/my paper.pdf" >/dev/null || rp_fail "view with the reader failed"
+rp_wait "[ -s '$RP_TMP/leaf.out' ]" 10 || rp_fail "the reader never ran"
+[ "$(cat "$RP_TMP/leaf.out")" = "$(printf 'open\n%s' "$RP_TMP/sub/my paper.pdf")" ] ||
+    rp_fail "the reader got: $(cat "$RP_TMP/leaf.out")"
+rm -f "$RP_TMP/leaf.out"
+REX_BLOCK=$RP_BLOCK rex do "$plain" --action beside_markdown path="$RP_TMP/sub/a.md" \
+    search_path="$RP_TMP/reader:/usr/bin:/bin" >/dev/null || rp_fail "show with the reader failed"
+rp_wait "[ -s '$RP_TMP/leaf.out' ]" 10 || rp_fail "the reader never ran for Markdown"
+[ "$(cat "$RP_TMP/leaf.out")" = "$(printf 'open\n%s' "$RP_TMP/sub/a.md")" ] ||
+    rp_fail "the reader got for Markdown: $(cat "$RP_TMP/leaf.out")"
+
+# The old leaf can't view a PDF, and says which leaf is needed.
+err=$(act "$RP_TMP/old" "$RP_TMP/sub/my paper.pdf" 2>&1) && rp_fail "view with the old leaf succeeded"
+printf '%s' "$err" | grep -q "needs the leaf from leaf.dipxsy.app" || rp_fail "old leaf message: $err"
+
+# Markdown still opens, in the markdown pane with the old leaf's -w.
+rm -f "$RP_TMP/leaf.out"
+act "$RP_TMP/old" "$RP_TMP/sub/a.md" >/dev/null 2>&1 || rp_fail "Markdown with the old leaf failed"
+rp_wait "[ -s '$RP_TMP/leaf.out' ]" 10 || rp_fail "the old leaf never ran"
+[ "$(cat "$RP_TMP/leaf.out")" = "$(printf -- '-w\n%s' "$RP_TMP/sub/a.md")" ] ||
+    rp_fail "the old leaf got: $(cat "$RP_TMP/leaf.out")"
+exit 0

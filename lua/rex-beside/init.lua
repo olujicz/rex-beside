@@ -9,6 +9,7 @@ local Editor = core.module("editor")
 local Markdown = core.module("markdown")
 local Palette = core.module("palette")
 local Panes = core.module("panes")
+local Reader = core.module("reader")
 local Review = core.module("review")
 local Threads = core.module("threads")
 local truthy = core.truthy
@@ -18,6 +19,7 @@ for _, part in ipairs({
     "panes",
     "viewer",
     "markdown",
+    "reader",
     "palette",
     "config",
     "editor",
@@ -92,6 +94,25 @@ local actions = {
                 error("path is required", 0)
             end
             return Markdown.show_markdown(actx, args)
+        end,
+    },
+    {
+        name = "beside_view",
+        title = "View File Beside…",
+        description = "Shows a file or web page (PDF, EPUB, Office files, pictures, Markdown, code) in leaf beside the calling pane; from the palette, opens leaf's own picker in your folder.",
+        keywords = "view viewer reader leaf pdf epub document web",
+        args = {
+            target = "string?",
+            cwd = "string?",
+            search_path = "string?",
+            place = "string?",
+        },
+        run = function(actx, args)
+            if not args.target then
+                if Palette.interactive(actx) then return Reader.view_pick(actx, args) end
+                error("target is required", 0)
+            end
+            return Reader.view(actx, args)
         end,
     },
     {
@@ -281,7 +302,7 @@ local actions = {
     {
         name = "beside_info",
         title = "rex-beside Info",
-        description = "Reports rex-beside's version, Markdown viewer and editor.",
+        description = "Reports rex-beside's version, Markdown viewer, file viewer and editor.",
         args = { search_path = "string?", visual = "string?", editor = "string?" },
         run = function(_, args) return Config.info(args) end,
     },
