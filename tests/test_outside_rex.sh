@@ -43,6 +43,13 @@ out --timeout 5 x -- true >/dev/null 2>&1
 out --force notes.md >/dev/null 2>&1
 [ $? -eq 2 ] || rp_fail "--force with Markdown was accepted"
 out --version | grep -q '^rex-beside ' || rp_fail "--version outside Rex"
+# agents --peek takes exactly one target.
+for bad in '--peek' '--peek 1 2' 'x' '--peek 1 x'; do
+    # shellcheck disable=SC2086 # options and their values
+    out agents $bad >/dev/null 2>&1
+    [ $? -eq 2 ] || rp_fail "agents $bad was accepted"
+done
+needs_rex agents --peek 1
 
 # A command name before -- is that command, not a label: only run and watch
 # run a command, and they need a label before --.

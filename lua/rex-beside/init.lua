@@ -204,12 +204,17 @@ local actions = {
     {
         name = "beside_agents",
         title = "Other Agents…",
-        description = "Lists the other coding agents in Rex, where they work, and whether they share your git checkout; from the palette, focuses the one you pick.",
-        keywords = "agents parallel worktree",
-        args = { cwd = "string?", search_path = "string?" },
+        description = "Lists the other coding agents in Rex, where they work, whether they share your git checkout and why one is blocked; from the palette, focuses the one you pick. With peek (a row number or block ID), prints the end of that agent's screen without touching its pane.",
+        keywords = "agents parallel worktree blocked peek",
+        args = { cwd = "string?", search_path = "string?", peek = "string?" },
         run = function(actx, args)
             if Palette.interactive(actx) then
                 return Palette.agents_menu(actx, args.cwd or core.caller_cwd(actx))
+            end
+            if args.peek then
+                local cwd = args.cwd or core.caller_cwd(actx)
+                local text, err = Agents.agents_peek(actx, cwd, args.search_path, args.peek)
+                return { peek = text, usage = err }
             end
             return {
                 report = Agents.agents(actx, args.cwd or core.caller_cwd(actx), args.search_path),

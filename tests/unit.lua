@@ -1348,4 +1348,24 @@ eq(
 eq(I.thread_title({ title = string.rep("é", 70) }), string.rep("é", 70), "70 characters fit")
 eq(I.thread_title({}), "(no messages)", "no title")
 
+-- epoch: an RFC 3339 time (Rex's updated_at) as seconds since 1970.
+eq(I.epoch("2026-12-01T14:31:20.805825+01:00"), 1796131880, "epoch with offset")
+eq(I.epoch("2026-12-01T13:31:20Z"), 1796131880, "epoch UTC")
+eq(I.epoch("yesterday"), nil, "not a time")
+
+-- one_line: whitespace (tabs, newlines) as single spaces, cut by characters.
+eq(I.one_line("a\tb\n c", 60), "a b c", "one line")
+eq(I.one_line(string.rep("é", 61), 60), string.rep("é", 59) .. "…", "cut between characters")
+eq(I.one_line(string.rep("x", 60), 60), string.rep("x", 60), "60 fit")
+
+-- since: how long ago a status was reported, in its largest whole unit.
+local t0 = 1796131880
+local at = "2026-12-01T13:31:20Z"
+eq(I.since(at, t0 + 5), "5s", "seconds")
+eq(I.since(at, t0 + 125), "2m", "minutes")
+eq(I.since(at, t0 + 7300), "2h", "hours")
+eq(I.since(at, t0 + 3 * 86400 + 5), "3d", "days")
+eq(I.since(at, t0 - 3), "0s", "a server clock ahead")
+eq(I.since(nil, t0), "", "no time")
+
 return "ok"

@@ -139,7 +139,7 @@ shown "beside status"
 pause
 
 step "Other agents"
-say "Agents running in parallel check who else works where before they edit."
+say "Agents running in parallel check who else works where, and what a blocked one waits for, before they edit."
 shown "beside agents"
 "$rp" agents | indent
 pause

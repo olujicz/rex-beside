@@ -387,18 +387,23 @@ Close the shared shell with `beside close cowork`, or type `exit` in it.
 
 ```sh
 beside agents
+beside agents --peek 3   # the last 20 lines of agent 3's screen
 ```
 
 ```
-claude    working  morning-dune    ~/Projects/app      feature/x  SAME CHECKOUT
-codex     idle     restless-ridge  ~/Projects/api      main
-claude    blocked  morning-marsh   ~/Projects/app-fix  fix/y      same repo, own worktree
+1  claude    working  12s  morning-dune    ~/Projects/app      feature/x  SAME CHECKOUT
+2  codex     idle     4m   restless-ridge  ~/Projects/api      main
+3  claude    blocked  2m   morning-marsh   ~/Projects/app-fix  fix/y      same repo, own worktree  Allow git checkout?
 ```
 
 This lists the other coding agents in Rex (`claude`, `codex`, `opencode`,
-`pi`, `gemini`, `aider`) with their state, session, the folder they started
-in and branch. `SAME CHECKOUT` marks one working in your git checkout, where
-switching branches or committing would get in its way. It only reads.
+`pi`, `gemini`, `aider`) with their state, how long they have been in it,
+session, the folder they started in and branch. `SAME CHECKOUT` marks one
+working in your git checkout, where switching branches or committing would
+get in its way. An agent's status message, such as what a blocked one
+waits for, comes last. `--peek N` (a row number) or `--peek BLOCK` (a
+pane's block ID) prints the end of that agent's screen. It only reads:
+nothing is typed into another agent's pane and focus stays where it is.
 
 ### Hand off or resume a conversation
 

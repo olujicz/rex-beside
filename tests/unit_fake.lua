@@ -14,6 +14,8 @@ local fake = Fake.new()
 local M = require("rex-beside")
 local I = M._internal
 fake:cleanup()
+-- The actions, as setup registered them (only the first time it runs).
+local actions
 
 local function eq(actual, expected, what)
     local a, e = json.encode(actual), json.encode(expected)
@@ -721,6 +723,92 @@ test("agents sees a checkout in a repository without commits", function()
     eq(I.git_info(fake.tmp), nil, "not a checkout")
 end)
 
+-- Two agent panes beside ctx's: claude in folder a, blocked with a
+-- message; codex in folder b, which reported nothing.
+local function two_agents(ctx)
+    os.execute("mkdir -p " .. fake.tmp .. "/a " .. fake.tmp .. "/b")
+    local a = fake:split(ctx.block_id, { label = "a" })
+    a.process.foreground = { pid = 901, name = "claude", argv0 = "claude", cwd = fake.tmp .. "/a" }
+    local b = fake:split(ctx.block_id, { label = "b" })
+    b.process.foreground = { pid = 902, name = "codex", argv0 = "codex", cwd = fake.tmp .. "/b" }
+    return a, b
+end
+
+test("agents shows why an agent is blocked and since when", function()
+    local ctx = fake:session()
+    local a, b = two_agents(ctx)
+    a.records = {
+        {
+            state = "blocked",
+            kind = "permission",
+            msg = "waiting for approval\tto run git checkout",
+            updated_at = "2026-12-01T14:31:20.805825+01:00",
+        },
+        {
+            id = "task",
+            state = "working",
+            msg = "not this one",
+            updated_at = "2026-12-01T13:00:00Z",
+        },
+    }
+    local time = os.time
+    rawset(os, "time", function(t)
+        if t then return time(t) end
+        return 1796131880 + 125
+    end)
+    local ok, err = pcall(function()
+        local lines = {}
+        for line in (I.agents(ctx, fake.tmp) .. "\n"):gmatch("([^\n]*)\n") do
+            local cols = {}
+            for col in (line .. "\t"):gmatch("([^\t]*)\t") do
+                cols[#cols + 1] = col
+            end
+            lines[#lines + 1] = cols
+        end
+        eq(#lines, 2, "two agents")
+        eq(#lines[1], 8, "eight columns")
+        eq({ lines[1][1], lines[1][2] }, { "claude", "blocked" }, "first columns stay")
+        eq(lines[1][7], "2m", "since")
+        eq(lines[1][8], "waiting for approval to run git checkout", "detail on one line")
+        eq(
+            { lines[2][1], lines[2][2], lines[2][7], lines[2][8] },
+            { "codex", "running", "", "" },
+            "none reported"
+        )
+        a.records[1].msg = string.rep("x", 100)
+        local first = I.agents(ctx, fake.tmp):match("^[^\n]*")
+        eq(first:match("[^\t]*$"), string.rep("x", 59) .. "…", "long message cut")
+    end)
+    rawset(os, "time", time)
+    assert(ok, err)
+    eq(b.records, {}, "untouched")
+end)
+
+test("agents --peek prints the end of an agent's screen, read-only", function()
+    local ctx = fake:session()
+    local _, b = two_agents(ctx)
+    for i = 1, 30 do
+        b.lines[i] = "line " .. i
+    end
+    b.lines[31], b.lines[32] = "", ""
+    local tail = {}
+    for i = 11, 30 do
+        tail[#tail + 1] = "line " .. i
+    end
+    local want = table.concat(tail, "\n")
+    eq(I.agents_peek(ctx, fake.tmp, nil, "2"), want, "by row")
+    eq(I.agents_peek(ctx, fake.tmp, nil, b.id), want, "by block ID")
+    local run = actions.beside_agents.run
+    eq(run(ctx, { cwd = fake.tmp, peek = "2" }).peek, want, "action")
+    for _, target in ipairs({ "3", "0", "nope", ctx.block_id }) do
+        local r = run(ctx, { cwd = fake.tmp, peek = target })
+        assert(r.usage and r.usage:find("no agent", 1, true), target .. ": " .. tostring(r.usage))
+        eq(r.peek, nil, target .. " shows nothing")
+    end
+    eq(b.writes, {}, "nothing typed")
+    eq(fake:calls_of("session.focus_block"), {}, "focus stays")
+end)
+
 test("project files under a hidden folder, from / or a trailing slash", function()
     local dir = fake.tmp .. "/.config/nvim"
     os.execute(
@@ -817,6 +905,7 @@ local failures = {}
 for _, name in ipairs(names) do
     fake = Fake.new()
     M.setup({}, { data_dir = fake.tmp .. "/state" })
+    actions = actions or fake.actions
     local ok, err = pcall(tests[name])
     if not ok then failures[#failures + 1] = name .. ": " .. tostring(err) end
     fake:cleanup()

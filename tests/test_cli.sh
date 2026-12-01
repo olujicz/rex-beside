@@ -195,11 +195,11 @@ for args in "--review --commits" "--review --commits X --staged" "--review-comme
     [ $? -eq 2 ] || rp_fail "beside $args was accepted"
 done
 
-# --agents takes nothing, and lists other agents or says there are none.
+# --agents takes nothing, and lists other agents, numbered, or says there are none.
 cli --agents x 2>/dev/null; [ $? -eq 2 ] || rp_fail "--agents took a label"
 cli --agents -k 2>/dev/null; [ $? -eq 2 ] || rp_fail "--agents took -k"
 out=$(cli --agents) || rp_fail "--agents failed: $out"
-printf '%s\n' "$out" | grep -qvE '^(no other agents|(claude|codex|opencode|pi|gemini|aider) )' &&
+printf '%s\n' "$out" | grep -qvE '^(no other agents|[0-9]+ +(claude|codex|opencode|pi|gemini|aider) )' &&
     rp_fail "--agents output: $out"
 # Commands: each maps to the flag form, with its own help.
 out=$(cli run sub -w -- echo from-run) || rp_fail "beside run: $out"
