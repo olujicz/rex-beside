@@ -168,6 +168,39 @@ test("the shape is measured in pixels, not cells", function()
     eq(fake:geometry(open(ctx, "a")), "55 0 45 100", "square cells")
 end)
 
+test("a pane's own ratio sizes a new stack, not a stack it joins", function()
+    local ctx = fake:session()
+    local review = I.open_beside(ctx, { label = "review", argv = { "sleep", "60" }, ratio = 70 })
+    eq(fake:geometry(review), "30 0 70 100", "review starts the column at 70%")
+    local other = open(ctx, "b")
+    eq(fake:geometry(other), "30 50 70 50", "a later pane shares the column")
+end)
+
+test("a review opens at review_ratio", function()
+    local seen
+    local open_beside, resolve, config = I.open_beside, I.resolve_review_tool, M.config
+    I.open_beside = function(_, opts)
+        seen = opts
+        return "block:review"
+    end
+    I.resolve_review_tool = function()
+        return { name = "fake", path = "/bin/true", open = { "true" }, scopes = { worktree = {} } }
+    end
+    local dir = fake.tmp .. "/review-repo"
+    os.execute("mkdir -p '" .. dir .. "' && git -C '" .. dir .. "' init -q")
+    local ok, err = pcall(function()
+        local ctx = fake:session()
+        M.config = { ratio = 45, review_ratio = 70 }
+        I.open_review(ctx, { cwd = dir })
+        eq(seen.ratio, 70, "with review_ratio")
+        M.config = { ratio = 45 }
+        I.open_review(ctx, { cwd = dir })
+        eq(seen.ratio, nil, "without it, setup's ratio")
+    end)
+    I.open_beside, I.resolve_review_tool, M.config = open_beside, resolve, config
+    assert(ok, err)
+end)
+
 test("later panes join the stack and share it evenly", function()
     local ctx = fake:session()
     local a, b, c = open(ctx, "a"), open(ctx, "b"), open(ctx, "c")

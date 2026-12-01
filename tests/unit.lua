@@ -138,6 +138,14 @@ c, w = config_of({ ratio = 150 })
 eq({ c.ratio, #w }, { 45, 1 }, "bad ratio falls back")
 c, w = config_of({ ratio = 0.3 })
 eq({ c.ratio, #w }, { 45, 1 }, "a ratio that rounds to no pane falls back")
+c, w = config_of({ review_ratio = 70 })
+eq({ c, w }, { { ratio = 45, review_ratio = 70 }, {} }, "review ratio")
+c, w = config_of({ review_ratio = 100 })
+eq(
+    { c.review_ratio, w },
+    { nil, { "review_ratio must be a number from 1 to 99; using ratio" } },
+    "bad review ratio falls back to ratio"
+)
 c, w = config_of({ markdown_viewer = "glow" })
 eq({ c.markdown_viewer == nil, #w }, { true, 1 }, "viewer must be a list")
 c, w = config_of({ file_viewer = { "zathura" } })

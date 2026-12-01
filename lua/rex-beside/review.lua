@@ -502,6 +502,7 @@ function Review.open_review(ctx, args)
         cwd = repo,
         focus = args.focus ~= "0",
         place = args.place,
+        ratio = (core.M.config or {}).review_ratio,
         wrap = true,
         detail = ("Reviewing %s changes with %s"):format(scope, tool.name),
         fields = { review = record },

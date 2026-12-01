@@ -207,6 +207,7 @@ characters would put panes in different places on different displays,
 fonts and scales.
 
 The first pane in a stack takes `ratio`% of the caller (45 by default).
+A review takes `review_ratio`% instead when it is set.
 Later panes split the stack evenly, and the caller keeps its size. A new
 pane needs at least 30 columns and 6 rows. When it would get less, it goes
 in the other stack if that one has room, and the action returns a note that

@@ -158,7 +158,8 @@ end
 -- wrap? (report status), message? (what it reports while it runs), path?
 -- (the caller's PATH, with wrap), force? (replace a pane whose command
 -- still runs), cwd?, focus? (move focus to it), detail?, fields?
--- (merged into its state entry). Returns the block ID and, when the pane
+-- (merged into its state entry), ratio? (percent of the caller a new
+-- stack takes, instead of setup's ratio). Returns the block ID and, when the pane
 -- went elsewhere for lack of room, a note saying so.
 function Panes.open_beside(ctx, opts)
     local config = M.config or {}
@@ -188,7 +189,7 @@ function Panes.open_beside(ctx, opts)
         or Layout.tab_place(st)
         or Layout.side_place(cols, rows, cw, ch)
     if not Layout.valid_place(wanted) then error("place must be right or below", 0) end
-    local pct = config.ratio or Config.default_ratio
+    local pct = opts.ratio or config.ratio or Config.default_ratio
     local in_place = replaced_place == wanted
     local shell, shell_rect = Layout.cowork_beside(st, rects, ctx.block_id)
     -- A new pane goes in the other place when there is no room for a
