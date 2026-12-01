@@ -44,6 +44,7 @@ Add `require("rex-beside").setup{}` to your `init.lua` and run
 
 ```sh
 beside doctor                     # check the setup
+beside keys --install             # put the actions on ctrl+cmd+b, then a letter
 beside run tests -w -- npm test   # run the tests beside you and wait for the result
 beside show PLAN.md               # show a Markdown file beside you
 ```
@@ -388,18 +389,23 @@ Close the shared shell with `beside close cowork`, or type `exit` in it.
 
 ```sh
 beside agents
+beside agents --peek 3   # the last 20 lines of agent 3's screen
 ```
 
 ```
-claude    working  morning-dune    ~/Projects/app      feature/x  SAME CHECKOUT
-codex     idle     restless-ridge  ~/Projects/api      main
-claude    blocked  morning-marsh   ~/Projects/app-fix  fix/y      same repo, own worktree
+1  claude    working  12s  morning-dune    ~/Projects/app      feature/x  SAME CHECKOUT
+2  codex     idle     4m   restless-ridge  ~/Projects/api      main
+3  claude    blocked  2m   morning-marsh   ~/Projects/app-fix  fix/y      same repo, own worktree  Allow git checkout?
 ```
 
 This lists the other coding agents in Rex (`claude`, `codex`, `opencode`,
-`pi`, `gemini`, `aider`) with their state, session, the folder they started
-in and branch. `SAME CHECKOUT` marks one working in your git checkout, where
-switching branches or committing would get in its way. It only reads.
+`pi`, `gemini`, `aider`) with their state, how long they have been in it,
+session, the folder they started in and branch. `SAME CHECKOUT` marks one
+working in your git checkout, where switching branches or committing would
+get in its way. An agent's status message, such as what a blocked one
+waits for, comes last. `--peek N` (a row number) or `--peek BLOCK` (a
+pane's block ID) prints the end of that agent's screen. It only reads:
+nothing is typed into another agent's pane and focus stays where it is.
 
 ### Hand off or resume a conversation
 
@@ -426,8 +432,9 @@ conversation is never replaced.
 ### Setup and version
 
 ```sh
-beside doctor     # check the setup and show what it would use
-beside features   # what agents use beside for on their own
+beside doctor         # check the setup and show what it would use
+beside doctor --fix   # and add the keys if they're missing
+beside features       # what agents use beside for on their own
 beside version
 ```
 
@@ -435,12 +442,27 @@ beside version
 compatible with the command. It shows the Markdown viewer, editor and
 review tool it would use, which of the two leafs is installed and whether
 its config loads ([docs/leaf.md](docs/leaf.md)), which agent features are
-off, and whether it finds the agent skill.
+off, whether it finds the agent skill and its session-start hook, the keys,
+`jq` and whether the state file reads. Each line starts with `ok`, `WARN`,
+`FAIL` or `--` (not checked here); `WARN` and `FAIL` lines end with the
+fix, and a `FAIL` makes it exit 1.
 
 ### Palette and keys
 
-rex-beside's actions are in the command palette under "Beside", and you can
-put them on keys with `rex.bind`. See
+rex-beside's actions are in the command palette under "Beside". To put
+them on keys, ctrl+cmd+b, then `r` review, `m` markdown, `v` view, `e`
+edit, `s` status, `c` close, `a` agents, `w` cowork, `h` handoff or `u`
+resume:
+
+```sh
+beside keys               # print the block of rex.bind lines
+beside keys --install     # add it to your Rex config and reload it
+beside keys --uninstall   # take it out again
+```
+
+`--install` appends the block, marked `-- >>> rex-beside keys >>>`, to
+`$REX_CONFIG` or `~/.config/rex/init.lua` unless it's there, and changes
+no other line. Change a key by editing its line in the block. See also
 [Actions](docs/configuration.md#actions).
 
 ### Upgrading from the flag forms

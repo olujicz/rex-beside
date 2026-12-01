@@ -1,0 +1,29 @@
+#!/bin/sh
+# beside doctor outside a Rex pane, with rex faked by tests/rex_shim.sh: the
+# line format, and doctor --fix adding the keys once. Needs no Rex.
+set -u
+. "$(dirname "$0")/lib.sh"
+trap 'rm -rf "$RP_TMP"' EXIT
+mkdir -p "$RP_TMP/home"
+rp_shim
+unset REX_BLOCK CLAUDE_CONFIG_DIR XDG_CONFIG_HOME
+HOME=$RP_TMP/home REX_CONFIG=$RP_TMP/init.lua
+export HOME REX_CONFIG
+doctor() { "$RP_REPO/bin/beside" doctor "$@"; }
+
+out=$(doctor) && rp_fail "doctor outside Rex passed"
+bad=$(printf '%s\n' "$out" | grep -vE '^(ok   |FAIL |WARN |--   ) ')
+[ -z "$bad" ] || rp_fail "lines in no known format: $bad"
+printf '%s\n' "$out" | grep -q '^FAIL  not in a Rex pane.*; fix: ' || rp_fail "FAIL without a fix: $out"
+printf '%s\n' "$out" | grep -q "^WARN  keys: none bound.*; fix: beside keys --install" || rp_fail "keys: $out"
+
+out=$(doctor --fix)
+printf '%s\n' "$out" | grep -qx "fixed added the rex-beside keys to $REX_CONFIG" || rp_fail "--fix: $out"
+# As Rex would after the reload, the keymap now lists the bindings.
+sed -n 's/^rex.bind("\([^"]*\)", "\([^"]*\)")$/\1 \2 - init.lua/p' "$REX_CONFIG" >>"$RP_KEYMAP"
+sum=$(cksum <"$REX_CONFIG")
+out=$(doctor --fix)
+printf '%s\n' "$out" | grep -q '^fixed' && rp_fail "second --fix changed something: $out"
+printf '%s\n' "$out" | grep -qx "ok    keys: 10 bound to beside's actions" || rp_fail "keys after --fix: $out"
+[ "$(cksum <"$REX_CONFIG")" = "$sum" ] || rp_fail "second --fix changed the config"
+exit 0

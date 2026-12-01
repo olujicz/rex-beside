@@ -146,15 +146,23 @@ mkdir -p "$RP_TMP/rbin" && printf '#!/bin/sh\n' >"$RP_TMP/rbin/tuicr" && chmod +
 printf '#!/bin/sh\necho "Usage:  leaf [OPTIONS] [file.md]"\n' >"$RP_TMP/rbin/leaf" && chmod +x "$RP_TMP/rbin/leaf"
 out=$(PATH="$RP_TMP/rbin:$PATH" cli --doctor)
 printf '%s' "$out" | grep -q "^ok    review tool: tuicr ($RP_TMP/rbin/tuicr)" || rp_fail "--doctor review line: $out"
-printf '%s' "$out" | grep -qF "warn  $RP_TMP/rbin/leaf is leaf-markdown-viewer" || rp_fail "--doctor leaf line: $out"
+printf '%s' "$out" | grep -qF "WARN  $RP_TMP/rbin/leaf is leaf-markdown-viewer" || rp_fail "--doctor leaf line: $out"
 out=$(PATH=/usr/bin:/bin:$(dirname "$(command -v rex)") cli --doctor)
-printf '%s' "$out" | grep -q "^warn  review tool: no review tool found" || rp_fail "--doctor without a review tool: $out"
+printf '%s' "$out" | grep -q "^WARN  review tool: no review tool found" || rp_fail "--doctor without a review tool: $out"
 out=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_REPO/tests/fixtures/init_typo.lua "$RP_REPO/bin/beside" --doctor 2>&1)
-warn=$(printf '%s' "$out" | grep "^warn  setup{} options: ")
+warn=$(printf '%s' "$out" | grep "^WARN  setup{} options: ")
 printf '%s' "$warn" | grep -q "unknown option markdown_veiwer" || rp_fail "--doctor lacks the typo warning: $out"
 printf '%s' "$warn" | grep -q "ratio must be" || rp_fail "--doctor lacks the ratio warning: $out"
 out=$(env -u REX_BLOCK "$RP_REPO/bin/beside" --doctor) && rp_fail "--doctor outside Rex passed"
 printf '%s' "$out" | grep -q "^FAIL  not in a Rex pane" || rp_fail "--doctor outside Rex: $out"
+
+# doctor warns of an unreadable state file, in its line format.
+mkdir -p "$XDG_STATE_HOME/rex-beside" && printf '{not json' >"$XDG_STATE_HOME/rex-beside/panes.json"
+out=$(cli doctor)
+printf '%s\n' "$out" | grep -q "^WARN  state file .* is unreadable" || rp_fail "doctor state line: $out"
+bad=$(printf '%s\n' "$out" | grep -vE '^(ok   |FAIL |WARN |--   ) ')
+[ -z "$bad" ] || rp_fail "doctor lines in no known format: $bad"
+rm "$XDG_STATE_HOME/rex-beside/panes.json"
 
 # --features lists what agents use on their own; setup's agent turns some
 # off, --doctor names those, and the session-start hook passes the list on.
@@ -195,11 +203,11 @@ for args in "--review --commits" "--review --commits X --staged" "--review-comme
     [ $? -eq 2 ] || rp_fail "beside $args was accepted"
 done
 
-# --agents takes nothing, and lists other agents or says there are none.
+# --agents takes nothing, and lists other agents, numbered, or says there are none.
 cli --agents x 2>/dev/null; [ $? -eq 2 ] || rp_fail "--agents took a label"
 cli --agents -k 2>/dev/null; [ $? -eq 2 ] || rp_fail "--agents took -k"
 out=$(cli --agents) || rp_fail "--agents failed: $out"
-printf '%s\n' "$out" | grep -qvE '^(no other agents|(claude|codex|opencode|pi|gemini|aider) )' &&
+printf '%s\n' "$out" | grep -qvE '^(no other agents|[0-9]+ +(claude|codex|opencode|pi|gemini|aider) )' &&
     rp_fail "--agents output: $out"
 # Commands: each maps to the flag form, with its own help.
 out=$(cli run sub -w -- echo from-run) || rp_fail "beside run: $out"
@@ -212,7 +220,7 @@ cli close sub >/dev/null || rp_fail "beside close sub"
 out=$(cli watch subw -w --every 1 --timeout 10 -- true) || rp_fail "beside watch: $out"
 printf '%s\n' "$out" | grep -q 'converged' || rp_fail "beside watch output: $out"
 cli help | grep -q '^Usage: beside COMMAND' || rp_fail "beside help"
-for c in run watch wait show edit review comments status close cowork suggest next agents features doctor version help; do
+for c in run watch wait show edit review comments status close cowork suggest next agents features keys doctor version help; do
     cli help "$c" | grep -q "^Usage: beside $c" || rp_fail "beside help $c"
     cli "$c" --help | grep -q "^Usage: beside $c" || rp_fail "beside $c --help"
 done

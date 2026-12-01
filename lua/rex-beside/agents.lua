@@ -3,6 +3,7 @@
 local core = require("rex-beside.core")
 local Agents = core.module("agents")
 local Viewer = core.module("viewer")
+local Cowork = core.module("cowork")
 local exec_ok, terminal = core.exec_ok, core.terminal
 
 local agent_programs =
@@ -85,13 +86,30 @@ function Agents.git_info(dir, search_path)
     return { top = top, common = common, branch = branch }
 end
 
+-- How long ago the RFC 3339 time at was, by the clock now, in its largest
+-- whole unit ("5s", "2m", "3h", "1d"); "" without a time.
+function Agents.since(at, now)
+    local t = core.epoch(at)
+    if not t then return "" end
+    local secs = math.max(0, now - t)
+    for _, unit in ipairs({ { 86400, "d" }, { 3600, "h" }, { 60, "m" } }) do
+        if secs >= unit[1] then return math.floor(secs / unit[1]) .. unit[2] end
+    end
+    return secs .. "s"
+end
+
+-- A pane's state ("running" when its program reported none), how long it
+-- has been in it, and its message on one line, cut to 60 characters.
 local function pane_state(session_id, block_id)
-    return (core.program_state(session_id, block_id)) or "running"
+    local state, msg, at = core.program_state(session_id, block_id)
+    if not state then return "running", "", "" end
+    return state, Agents.since(at, os.time()), core.one_line(msg, 60)
 end
 
 -- The other agent panes in every session, the ones sharing the caller's
 -- checkout (cwd) first, with git from search_path, as { program, state,
--- session, folder, branch, relation, session_id, block_id } tables.
+-- session, folder, branch, relation, since, detail, session_id, block_id }
+-- tables.
 function Agents.agent_list(ctx, cwd, search_path)
     local cache = {}
     local function info(dir)
@@ -113,9 +131,12 @@ function Agents.agent_list(ctx, cwd, search_path)
                 if name then
                     local dir = (process and process.foreground and process.foreground.cwd) or ""
                     local theirs = dir ~= "" and info(dir) or nil
+                    local state, since, detail = pane_state(session.session_id, block.block_id)
                     rows[#rows + 1] = {
                         program = name,
-                        state = pane_state(session.session_id, block.block_id),
+                        state = state,
+                        since = since,
+                        detail = detail,
                         session = session.label or session.session_id,
                         folder = core.home_short(dir),
                         branch = theirs and theirs.branch or "",
@@ -131,20 +152,60 @@ function Agents.agent_list(ctx, cwd, search_path)
         local sa, sb = a.relation == "SAME CHECKOUT", b.relation == "SAME CHECKOUT"
         if sa ~= sb then return sa end
         if a.session ~= b.session then return a.session < b.session end
-        return a.folder < b.folder
+        if a.folder ~= b.folder then return a.folder < b.folder end
+        return a.block_id < b.block_id
     end)
     return rows
 end
 
--- The same as report lines
--- "program TAB state TAB session TAB folder TAB branch TAB relation".
+-- The same as report lines "program TAB state TAB session TAB folder TAB
+-- branch TAB relation TAB since TAB detail". New columns go last, so
+-- scripts reading the first ones keep working.
 function Agents.agents(ctx, cwd, search_path)
     local lines = {}
     for i, a in ipairs(Agents.agent_list(ctx, cwd, search_path)) do
-        lines[i] =
-            table.concat({ a.program, a.state, a.session, a.folder, a.branch, a.relation }, "\t")
+        lines[i] = table.concat({
+            a.program,
+            a.state,
+            a.session,
+            a.folder,
+            a.branch,
+            a.relation,
+            a.since,
+            a.detail,
+        }, "\t")
     end
     return table.concat(lines, "\n")
+end
+
+local peek_lines = 20
+
+-- The last lines (peek_lines) of another agent's screen, without its
+-- blank end. target is a row number of the agents report (with the same
+-- cwd) or an agent pane's block ID. Only reads: never writes to the pane
+-- or focuses it. Returns the text, or nil and a message when target names
+-- no agent.
+function Agents.agents_peek(ctx, cwd, search_path, target)
+    local rows = Agents.agent_list(ctx, cwd, search_path)
+    local row = tostring(target):match("^%d+$") and rows[tonumber(target)]
+    if not row then
+        for _, r in ipairs(rows) do
+            if r.block_id == target then row = r end
+        end
+    end
+    if not row then
+        return nil, ("no agent %s in beside agents (%d listed)"):format(tostring(target), #rows)
+    end
+    local text = Cowork.screen_text({ session_id = row.session_id }, row.block_id) or ""
+    local lines = {}
+    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+        lines[#lines + 1] = line
+    end
+    while #lines > 0 and lines[#lines]:match("^%s*$") do
+        lines[#lines] = nil
+    end
+    local first = math.max(1, #lines - peek_lines + 1)
+    return table.concat(lines, "\n", first)
 end
 
 return Agents

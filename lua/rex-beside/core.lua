@@ -164,12 +164,60 @@ function C.caller_size(ctx)
     if size then return size.columns, size.rows, size.cell_width_px, size.cell_height_px end
 end
 
--- The state and message a pane's program last reported, or nil.
+-- The state and message a pane's program last reported, and when (the
+-- record's updated_at), or nil.
 function C.program_state(session_id, block_id)
     local status = C.terminal_call("program_status", session_id, block_id)
     for _, record in ipairs(status and status.records or {}) do
-        if record.id == nil and record.state then return record.state, record.msg or "" end
+        if record.id == nil and record.state then
+            return record.state, record.msg or "", record.updated_at
+        end
     end
+end
+
+-- Days from 1970-01-01 to a date (Howard Hinnant's days_from_civil).
+local function days_from_civil(y, m, d)
+    y = m <= 2 and y - 1 or y
+    local era = math.floor(y / 400)
+    local yoe = y - era * 400
+    local mp = (m + 9) % 12
+    local doy = math.floor((153 * mp + 2) / 5) + d - 1
+    local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+    return era * 146097 + doe - 719468
+end
+
+-- An ISO 8601 time (T or a space between date and time, optional
+-- fractions, and Z or an offset; none means UTC) as seconds since 1970;
+-- nil when it isn't one.
+function C.epoch(s)
+    if type(s) ~= "string" then return nil end
+    local y, mo, d, h, mi, sec, rest =
+        s:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)[T ](%d%d):(%d%d):(%d%d)[%.%d]*(.*)$")
+    if not y then return nil end
+    local t = days_from_civil(tonumber(y), tonumber(mo), tonumber(d)) * 86400
+        + tonumber(h) * 3600
+        + tonumber(mi) * 60
+        + tonumber(sec)
+    local sign, oh, om = rest:match("^%s*([+-])(%d%d):?(%d%d)$")
+    if sign then
+        local offset = tonumber(oh) * 3600 + tonumber(om) * 60
+        t = sign == "+" and t - offset or t + offset
+    elseif rest ~= "" and rest ~= "Z" then
+        return nil
+    end
+    return t
+end
+
+-- text on one line (each run of whitespace one space), at most max
+-- characters (not bytes, so a character is never cut in two).
+function C.one_line(text, max)
+    text = text:gsub("%s+", " ")
+    local chars = {}
+    for ch in text:gmatch("[%z\1-\127\192-\253][\128-\191]*") do
+        chars[#chars + 1] = ch
+        if #chars > max then return table.concat(chars, "", 1, max - 1) .. "…" end
+    end
+    return text
 end
 
 function C.focus_block(ctx, block_id)

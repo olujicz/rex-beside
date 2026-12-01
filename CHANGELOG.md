@@ -5,6 +5,18 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside agents` numbers its rows and shows how long each agent has been
+  in its state and, last, its status message, such as what a blocked one
+  waits for. The report's new columns (since, message) come after the old
+  ones. `beside agents --peek N` (or a block ID) prints the last 20 lines
+  of that agent's screen without typing into or focusing its pane; a row
+  or block that is no agent exits 2.
+- `beside keys` prints a block of `rex.bind` lines that puts beside's
+  actions on ctrl+cmd+b, then a letter; `--install` appends it to the Rex
+  config once and reloads it, and `--uninstall` removes just that block.
+- `beside doctor` prints `ok`, `WARN`, `FAIL` or `--` lines, each `WARN`
+  and `FAIL` with its fix, and also checks the keys, the session-start
+  hook, `jq` and the state file; `doctor --fix` adds missing keys.
 - `review_ratio` in `setup{}` sizes the review pane on its own, so a
   review can take, say, 70% of your pane while other panes keep `ratio`.
   `beside doctor` shows it when it differs from `ratio`.

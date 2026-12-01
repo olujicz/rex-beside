@@ -139,7 +139,7 @@ shown "beside status"
 pause
 
 step "Other agents"
-say "Agents running in parallel check who else works where before they edit."
+say "Agents running in parallel check who else works where, and what a blocked one waits for, before they edit."
 shown "beside agents"
 "$rp" agents | indent
 pause
@@ -264,6 +264,13 @@ shown "git log --format='- %s' | beside"
     echo
     echo "Tests: all passing."
 } | "$rp" >/dev/null || exit 1
+pause
+
+step "Keys for the palette actions"
+say "beside keys prints a block for your Rex config that puts the actions on"
+say "ctrl+cmd+b, then a letter; beside keys --install adds it. The demo only prints it."
+shown "beside keys"
+"$rp" keys | grep '^rex.bind' | indent
 pause
 
 step "Close panes by label"

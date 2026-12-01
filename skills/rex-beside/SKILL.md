@@ -20,7 +20,9 @@ long output. Open it, then say in one line what is open where.
    normally and skip this skill.
 2. If `beside` isn't on PATH, or a call fails with a message about `setup{}`
    or the module's version, tell the user rex-beside isn't set up
-   (`beside doctor` shows why) and run the command normally.
+   (`beside doctor` shows why; its `FAIL` and `WARN` lines end with the
+   fix) and run the command normally. Leave `beside doctor --fix` and
+   `beside keys --install`, which change the user's config, to the user.
 3. `beside help COMMAND` shows a command's options. The flag forms of
    earlier versions (`beside LABEL -- CMD`, `beside --review`) still work,
    except for a LABEL that names a command: use `beside run LABEL -- CMD`.
@@ -218,8 +220,12 @@ review). Don't also paste the diff into chat.
 ## Working beside other agents (`agents`)
 
 ```sh
-beside agents   # other agents: program, state, session, folder, branch, relation
+beside agents             # other agents, numbered: program, state, since, session, folder, branch, relation, message
+beside agents --peek N    # the last 20 lines of agent N's screen (or --peek BLOCK)
 ```
+
+- A blocked agent's message says what it waits for. To see more, peek at
+  its screen: it only reads, never types into or focuses that pane.
 
 - Run it before your first edit in a repository and before switching
   branches. The folder is where each agent was started, not where its shell

@@ -52,6 +52,12 @@ function State.read_state()
     return entries
 end
 
+-- Why the state file can't be read, or nil when it can (or is missing).
+function State.state_error()
+    local _, why = State.read_state()
+    return why
+end
+
 -- How long another session's entries are kept after its last save, when
 -- this Rex server doesn't know the session (it ended, or belongs to another
 -- server that shares the file and hasn't saved since).

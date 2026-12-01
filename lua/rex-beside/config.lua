@@ -142,6 +142,7 @@ function Config.info(args)
         review = ok_review and (review.name .. " (" .. review.path .. ")")
             or ("error: " .. tostring(review)),
         state = State.state_path(),
+        state_error = State.state_error() or "",
         features = Config.features_report(config),
         features_off = table.concat(Config.features_off(config), ", "),
         warnings = table.concat(M.warnings or {}, "; "),
