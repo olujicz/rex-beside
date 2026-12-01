@@ -16,7 +16,7 @@ require("rex-beside").setup{
   ratio = 45,              -- size of a new column or row, in percent (1-99)
   markdown_viewer = nil,   -- see Markdown viewers; nil picks one for you
   file_viewer = nil,       -- for beside view; nil uses leaf from leaf.dipxsy.app
-  review_tool = nil,       -- "tuicr" or a table; see Review tools
+  review_tool = nil,       -- "leaf", "tuicr" or a table; see Review tools
   agent = {},              -- features agents use on their own; see below
 }
 ```
@@ -124,9 +124,17 @@ file_viewer = { "zathura", "{file}" }
 
 ## Review tools
 
-`beside review` uses [tuicr](https://tuicr.dev/) (`brew install tuicr`). Set
-`review_tool = "tuicr"` to name it, or describe another tool with two
-commands:
+`beside review` uses the first of these it finds:
+
+1. [leaf](https://leaf.dipxsy.app) (`brew install deepanshumishraa/tap/leaf`),
+   as `leaf diff`. It reviews uncommitted, staged (`--staged`) and
+   committed (`--commits`) changes. `leaf-markdown-viewer`, also called
+   `leaf`, is skipped.
+2. [tuicr](https://tuicr.dev/) (`brew install tuicr`), which has no staged
+   scope.
+
+Set `review_tool = "leaf"` or `"tuicr"` to pick one, or describe another
+tool with two commands:
 
 ```lua
 review_tool = {
@@ -177,6 +185,11 @@ If `comments` exits non-zero or prints anything but this object, the
 comments couldn't be read: `beside` says so with the tool's stderr and
 exits 1. `beside review --json` and `beside comments --json` print the same
 shape.
+
+With leaf, beside reads the comments leaf saved on the diff it opened,
+written after the review opened; `--all` adds the earlier ones on the same
+diff. leaf counts no reviewed files, so its result has no
+`Reviewed N of M files` line.
 
 With tuicr, beside reads the comments of the review it opened. tuicr keeps
 one session per change, so `--all` adds the comments from earlier reviews

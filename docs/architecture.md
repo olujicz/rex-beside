@@ -162,7 +162,9 @@ that opens it with a `{scope}` element, the args each scope (`worktree`,
 `staged`, `commits`) puts there, and a `result` function that turns the
 tool's comments into the common result (`status`, `reviewed_files`, `files`,
 `comments`), which `format_review` prints as text and `review_json` as
-JSON. tuicr is built in. A `review_tool` table from `setup{}` becomes an
+JSON. leaf and tuicr are built in, tried in that order; a tool's optional
+`usable` skips a program of the same name that can't review (the leaf
+that only shows Markdown). A `review_tool` table from `setup{}` becomes an
 adapter whose `result` runs its `comments` command and checks the JSON it
 prints.
 
@@ -173,6 +175,11 @@ newest one updated since then for that scope (tuicr reuses a session per
 change and deletes an empty one on exit, so none means nothing was
 reviewed). Since the session is reused, comments created before the review
 opened (tuicr's `created_at`) are left out unless `all` is asked for.
+
+leaf saves comments under a key per diff (`diff:git:ROOT:working`,
+`:staged` or `:range:REVSET`, ROOT resolved), with ids that only grow.
+Its optional `before_open` adds the newest id to the record as the review
+opens; its comments are those on the review's key with a larger id.
 
 With `-w`, `bin/beside` runs `rex wait` on the pane (with `--for` when
 `--timeout` is given), then asks `beside_review_comments` with

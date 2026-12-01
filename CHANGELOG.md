@@ -5,6 +5,11 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside review` uses leaf's diff view (leaf.dipxsy.app) when it is
+  installed, and tuicr otherwise. leaf also reviews staged changes
+  (`--staged`). The comments you write in leaf come back through
+  `beside review -w` and `beside comments` as tuicr's do. Set
+  `review_tool = "tuicr"` to keep tuicr.
 - `beside status` shows a side pane's exit status (`exit 3`, or the signal
   that killed it) instead of `exit table: 0x…` once its viewer, editor or
   other program without the run wrapper has ended.

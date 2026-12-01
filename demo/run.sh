@@ -241,7 +241,7 @@ if "$rp" doctor 2>/dev/null | grep -q '^ok    review tool:'; then
     pause
     "$rp" close review
 else
-    say "No review tool found (beside doctor says why); install tuicr to try it. Skipping."
+    say "No review tool found (beside doctor says why); install leaf or tuicr to try it. Skipping."
 fi
 pause
 

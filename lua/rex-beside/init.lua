@@ -148,8 +148,8 @@ local actions = {
     {
         name = "beside_review",
         title = "Review Changes Beside…",
-        description = "Opens your review tool (tuicr) on this repository's uncommitted changes beside the calling pane; from the palette, asks which changes: uncommitted, staged (when the tool can) or this branch against main.",
-        keywords = "review diff tuicr comments",
+        description = "Opens your review tool (leaf or tuicr) on this repository's uncommitted changes beside the calling pane; from the palette, asks which changes: uncommitted, staged (when the tool can) or this branch against main.",
+        keywords = "review diff leaf tuicr comments",
         args = {
             scope = "string?",
             revset = "string?",

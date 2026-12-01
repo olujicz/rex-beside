@@ -822,9 +822,27 @@ eq(
 
 -- resolve_review_tool: the setting, else the first built-in installed.
 eq(I.resolve_review_tool(nil, finder({ "tuicr" })).name, "tuicr", "auto tuicr")
+eq(
+    I.resolve_review_tool(nil, finder({ "leaf", "tuicr" }), reader_leaf).name,
+    "leaf",
+    "auto leaf first"
+)
+eq(
+    I.resolve_review_tool(nil, finder({ "leaf", "tuicr" }), old_leaf).name,
+    "tuicr",
+    "old leaf skipped"
+)
 fails(
     I.resolve_review_tool,
-    "no review tool found; install tuicr (brew install tuicr) or set review_tool",
+    "leaf at /bin/leaf isn't the one that reviews",
+    "named old leaf",
+    "leaf",
+    finder({ "leaf" }),
+    old_leaf
+)
+fails(
+    I.resolve_review_tool,
+    "no review tool found; install leaf (brew install deepanshumishraa/tap/leaf) or tuicr",
     "no review tool",
     nil,
     finder({})
@@ -843,6 +861,107 @@ eq(
 )
 fails(I.review_open_argv, "tuicr can't review staged changes", "staged", tuicr, "staged")
 fails(I.review_open_argv, "--commits needs a revset", "commits without revset", tuicr, "commits")
+local leaf = I.resolve_review_tool("leaf", finder({ "leaf" }), reader_leaf)
+eq(I.review_open_argv(leaf, "worktree"), { "/bin/leaf", "diff" }, "leaf worktree")
+eq(I.review_open_argv(leaf, "staged"), { "/bin/leaf", "diff", "--staged" }, "leaf staged")
+eq(
+    I.review_open_argv(leaf, "commits", "main..HEAD"),
+    { "/bin/leaf", "diff", "--range", "main..HEAD" },
+    "leaf commits"
+)
+
+-- leaf's comments: this review's diff, written since it opened.
+local leaf_comments = {
+    {
+        key = "diff:git:/r:working",
+        id = 3,
+        file = "a.lua",
+        side = "new",
+        start_line = 4,
+        end_line = 4,
+        state = "draft",
+        body = "old",
+    },
+    {
+        key = "diff:git:/real/r:working",
+        id = 7,
+        file = "b.lua",
+        side = "old",
+        start_line = 2,
+        end_line = 5,
+        state = "agent",
+        body = "Why?",
+    },
+    {
+        key = "diff:git:/real/r:staged",
+        id = 8,
+        file = "c.lua",
+        side = "new",
+        start_line = 1,
+        end_line = 1,
+        state = "draft",
+        body = "staged",
+    },
+    {
+        key = "diff:git:/other:working",
+        id = 9,
+        file = "d.lua",
+        side = "new",
+        start_line = 1,
+        end_line = 1,
+        state = "draft",
+        body = "other repo",
+    },
+    {
+        key = "diff:git:/r:range:main..HEAD",
+        id = 10,
+        file = "e.lua",
+        side = "new",
+        start_line = 6,
+        end_line = 6,
+        state = "draft",
+        body = "range",
+    },
+}
+eq(
+    { I.leaf_last_id(leaf_comments), I.leaf_last_id({}), I.leaf_last_id(nil) },
+    { 10, 0, 0 },
+    "leaf last id"
+)
+local roots = { "/r", "/real/r" }
+local lres = I.leaf_result(leaf_comments, roots, { scope = "worktree", leaf_last_id = 5 }, false)
+eq(lres.status, "ok", "leaf status")
+eq(
+    lres.comments,
+    { { path = "b.lua", start_line = 2, end_line = 5, side = "old", body = "Why?" } },
+    "leaf new comments"
+)
+eq(
+    #I.leaf_result(leaf_comments, roots, { scope = "worktree", leaf_last_id = 5 }, true).comments,
+    2,
+    "leaf all"
+)
+eq(
+    I.leaf_result(leaf_comments, roots, { scope = "staged" }, false).comments[1].body,
+    "staged",
+    "leaf staged"
+)
+eq(
+    I.leaf_result(
+        leaf_comments,
+        roots,
+        { scope = "commits", revset = "main..HEAD", leaf_last_id = 9 },
+        false
+    ).comments[1].body,
+    "range",
+    "leaf commits"
+)
+eq(#I.leaf_result({}, roots, { scope = "worktree" }, false).comments, 0, "leaf no comments")
+eq(
+    { I.leaf_result({ "x" }, roots, { scope = "worktree" }, false) },
+    { nil, "leaf printed a comment that isn't a JSON object" },
+    "leaf bad comment"
+)
 
 -- custom_review_tool: argv lists from setup.
 local custom = assert(I.custom_review_tool({
@@ -954,7 +1073,8 @@ eq(
     { nil, "tuicr printed a comment that isn't a JSON object" },
     "comment that isn't an object"
 )
-local tuicr_tool = I.review_tools[1]
+local tuicr_tool = I.review_tools[2]
+eq({ I.review_tools[1].name, tuicr_tool.name }, { "leaf", "tuicr" }, "leaf, then tuicr")
 local function fake_run(list, comments)
     return function(argv)
         if argv[3] == "list" then return true, list, "" end
@@ -974,6 +1094,34 @@ eq(
     { tuicr_tool:result("/r", record, fake_run(rows_json, '"nope"'), false) },
     { nil, "tuicr review comments printed no JSON" },
     "result with comments that aren't a list"
+)
+
+-- leaf's result: its comments for the repo by either path, after the
+-- newest id when the review opened; before_open records that id.
+local leaf_tool = I.resolve_review_tool("leaf", finder({ "leaf" }), reader_leaf)
+local function leaf_run(comments)
+    return function(argv)
+        if argv[1] == "/bin/pwd" then return true, "/real/r\n", "" end
+        return true, comments, ""
+    end
+end
+local leaf_json = '[{"key":"diff:git:/real/r:working","id":4,"file":"a","side":"new",'
+    .. '"start_line":1,"end_line":1,"state":"draft","body":"old"},'
+    .. '{"key":"diff:git:/real/r:working","id":6,"file":"a","side":"new",'
+    .. '"start_line":2,"end_line":2,"state":"draft","body":"new"}]'
+eq(leaf_tool:before_open("/r", leaf_run(leaf_json)), { leaf_last_id = 6 }, "leaf before_open")
+eq(
+    leaf_tool:before_open("/r", function() return false, "", "no store" end),
+    { leaf_last_id = 0 },
+    "leaf before_open fails"
+)
+local lgot =
+    leaf_tool:result("/r", { scope = "worktree", leaf_last_id = 4 }, leaf_run(leaf_json), false)
+eq({ lgot.status, #lgot.comments, lgot.comments[1].body }, { "ok", 1, "new" }, "leaf result")
+eq(
+    { leaf_tool:result("/r", { scope = "worktree" }, leaf_run('"nope"'), false) },
+    { nil, "leaf comments printed no JSON" },
+    "leaf result without a list"
 )
 
 -- check_config: review_tool by name or table; anything else warns.

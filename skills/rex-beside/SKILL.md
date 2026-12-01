@@ -203,11 +203,14 @@ review). Don't also paste the diff into chat.
 - `Nothing reviewed: ...` means they closed it without commenting. If they
   only asked to see the changes, that's the end of it; if they asked for a
   review, ask what they want. `Reviewed N of M files, no comments.` with N
-  equal to M is an approval.
+  equal to M is an approval. leaf counts no files: its `No comments.` only
+  says the user closed the review without commenting, so ask whether that
+  is an approval.
 - Never add review comments of your own, and don't open it unless the user
   asked to see or review your changes.
 - Exit 1 means the comments couldn't be read; show the user the message.
-  If `beside doctor` reports no review tool, say tuicr isn't installed.
+  If `beside doctor` reports no review tool, say neither leaf nor tuicr is
+  installed.
 
 ## Working beside other agents (`agents`)
 
