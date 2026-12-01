@@ -146,8 +146,8 @@ pause
 
 step "What agents use on their own"
 say "Agents use beside without being asked. setup's agent option turns a feature off."
-shown "beside features"
-"$rp" features | indent
+shown "beside doctor --features"
+"$rp" doctor --features | indent
 pause
 
 step "A shared shell"

@@ -172,19 +172,27 @@ bad=$(printf '%s\n' "$out" | grep -vE '^(ok   |FAIL |WARN |--   ) ')
 [ -z "$bad" ] || rp_fail "doctor lines in no known format: $bad"
 rm "$XDG_STATE_HOME/rex-beside/panes.json"
 
-# --features lists what agents use on their own; setup's agent turns some
-# off, --doctor names those, and the session-start hook passes the list on.
-out=$(cli features) || rp_fail "--features failed: $out"
-[ "$(printf '%s\n' "$out" | grep -c ' on ')" = 8 ] || rp_fail "--features by default: $out"
-cli doctor | grep -q "^ok    agent features: all on" || rp_fail "--doctor features line"
+# doctor --features lists what agents use on their own; setup's agent turns
+# some off, doctor shows each, and the session-start hook passes the list on.
+out=$(cli doctor --features) || rp_fail "doctor --features failed: $out"
+[ "$(printf '%s\n' "$out" | grep -c ' on ')" = 8 ] || rp_fail "doctor --features by default: $out"
+[ "$(cli doctor | grep -c '^ok    feature [a-z_]* *on ')" = 8 ] || rp_fail "doctor features lines: $(cli doctor)"
 off=$(rp_harness_with features "{ agent = { slow_work = false, agents = false } }")
 fcli() { REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$off "$RP_REPO/bin/beside" "$@"; }
-out=$(fcli features) || rp_fail "--features with some off failed: $out"
-printf '%s\n' "$out" | grep -q '^slow_work  off  ' || rp_fail "--features slow_work: $out"
-printf '%s\n' "$out" | grep -q '^changes    on   ' || rp_fail "--features changes: $out"
-fcli doctor | grep -q "^ok    agent features off: slow_work, agents" || rp_fail "--doctor features off"
-fcli features x 2>/dev/null; [ $? -eq 2 ] || rp_fail "--features took an argument"
-env -u REX_BLOCK "$RP_REPO/bin/beside" features 2>/dev/null && rp_fail "--features outside Rex passed"
+out=$(fcli doctor --features) || rp_fail "doctor --features with some off failed: $out"
+printf '%s\n' "$out" | grep -q '^slow_work  off  ' || rp_fail "doctor --features slow_work: $out"
+printf '%s\n' "$out" | grep -q '^changes    on   ' || rp_fail "doctor --features changes: $out"
+fcli doctor | grep -q "^ok    feature slow_work  off  " || rp_fail "doctor slow_work off: $(fcli doctor)"
+[ "$(fcli --features)" = "$(fcli doctor --features)" ] || rp_fail "0.1.0's --features differs"
+for args in "doctor --features x" "doctor --fix --features" "doctor --features --fix"; do
+    # shellcheck disable=SC2086 # the words are the arguments
+    fcli $args >/dev/null 2>&1
+    [ $? -eq 2 ] || rp_fail "beside $args was accepted"
+done
+env -u REX_BLOCK "$RP_REPO/bin/beside" doctor --features 2>/dev/null && rp_fail "doctor --features outside Rex passed"
+err=$(cli features 2>&1)
+[ $? -eq 2 ] || rp_fail "beside features: not exit 2"
+printf '%s' "$err" | grep -q "beside features became beside doctor --features" || rp_fail "beside features: $err"
 out=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$off PATH="$RP_REPO/bin:$PATH" "$RP_REPO/hooks/session-start.sh")
 printf '%s\n' "$out" | grep -q '^slow_work  off  ' || rp_fail "hook lacks the features: $out"
 
@@ -231,7 +239,7 @@ cli close sub >/dev/null || rp_fail "beside close sub"
 out=$(cli watch subw -w --every 1 --timeout 10 -- true) || rp_fail "beside watch: $out"
 printf '%s\n' "$out" | grep -q 'converged' || rp_fail "beside watch output: $out"
 cli help | grep -q '^Usage: beside COMMAND' || rp_fail "beside help"
-for c in run watch wait show edit review status close cowork suggest next agents features keys doctor version help; do
+for c in run watch wait show edit review status close cowork suggest next agents keys doctor version help; do
     cli help "$c" | grep -q "^Usage: beside $c" || rp_fail "beside help $c"
     cli "$c" --help | grep -q "^Usage: beside $c" || rp_fail "beside $c --help"
 done

@@ -433,14 +433,14 @@ conversation is never replaced.
 ```sh
 beside doctor         # check the setup and show what it would use
 beside doctor --fix   # and add the keys if they're missing
-beside features       # what agents use beside for on their own
+beside doctor --features  # just what agents use beside for on their own
 beside version
 ```
 
 `doctor` checks that you're in a Rex pane and that the module is loaded and
 compatible with the command. It shows the Markdown viewer, editor and
-review tool it would use, which agent features are
-off, whether it finds the agent skill and its session-start hook, the keys,
+review tool it would use, each agent feature and
+whether it's on, whether it finds the agent skill and its session-start hook, the keys,
 `jq` and whether the state file reads. Each line starts with `ok`, `WARN`,
 `FAIL` or `--` (not checked here); `WARN` and `FAIL` lines end with the
 fix, and a `FAIL` makes it exit 1.
@@ -529,8 +529,8 @@ require("rex-beside").setup{
 
 All are on unless you set one to `false`. With a feature off, an agent does
 what it would without rex-beside and uses that feature only when you ask
-for a pane. Your own `beside` commands keep every feature. `beside features`
-lists them; the session-start hook hands that list to agents.
+for a pane. Your own `beside` commands keep every feature. `beside doctor`
+lists them (`beside doctor --features` lists only them); the session-start hook hands that list to agents.
 
 The other options (`ratio`, `review_ratio`, `markdown_viewer`, `file_viewer`,
 `review_tool`) are in

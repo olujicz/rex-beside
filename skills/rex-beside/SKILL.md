@@ -19,7 +19,7 @@ line what is open where. Focus stays with the user, except for
    says why) and work without it. Leave `beside doctor --fix` and
    `beside keys --install`, which change the user's config, to the user.
 3. A session-start note lists which features are on. Without one, run
-   `beside features`. When a feature is `off`, the user turned it off: work
+   `beside doctor --features`. When a feature is `off`, the user turned it off: work
    without beside for it unless they ask for a pane.
 4. Always start with the command (`beside run LABEL -- CMD`);
    `beside help COMMAND` shows its options.
