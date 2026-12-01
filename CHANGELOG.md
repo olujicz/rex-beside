@@ -5,6 +5,14 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside view FILE|URL` shows any file or web page (PDF, EPUB, Word,
+  PowerPoint, Excel, CSV, pictures, HTML, code) in a pane labelled
+  `viewer`, with the leaf reader from leaf.dipxsy.app or setup's new
+  `file_viewer`. The palette's View File Beside… opens leaf's picker.
+- With the leaf reader installed, `beside show` runs it as `leaf open`;
+  `leaf-markdown-viewer` still gets `leaf -w`. rex-beside tells the two
+  apart by their `--help`. `beside doctor` names the file viewer.
+
 - A command name before `--` is that command, never a label:
   `beside suggest -- echo X` no longer runs `echo X`, and
   `beside watch -w -- CMD` without a label is a usage error instead of a

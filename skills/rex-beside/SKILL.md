@@ -155,6 +155,19 @@ changes; with any other, run `beside show -p right PLAN.md` again after editing
 the file. Tell the user the plan is open beside them instead of pasting it
 into chat.
 
+## View a document for the user (`files`)
+
+```sh
+beside view -p right docs/paper.pdf
+beside view -p right https://example.com/post
+```
+
+For files the user wants to read rather than edit: PDF, EPUB, Word,
+PowerPoint, Excel, CSV, pictures, HTML, a web page. It needs leaf from
+leaf.dipxsy.app (`beside doctor` shows the file viewer); without it, tell
+the user and don't install it yourself. One `viewer` pane: a second file
+replaces it. Focus stays with you.
+
 ## Open a file for the user (`files`)
 
 ```sh

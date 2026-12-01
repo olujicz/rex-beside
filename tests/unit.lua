@@ -54,7 +54,17 @@ local all = finder({ "leaf", "glow", "bat", "less", "mdcat" })
 eq(I.resolve_viewer({ "mdcat", "{file}" }, all), { "/bin/mdcat", "{file}" }, "config viewer")
 eq(I.resolve_viewer({ "/opt/x/mdv" }, finder({})), { "/opt/x/mdv" }, "absolute path kept")
 fails(I.resolve_viewer, "markdown viewer not found: mdfoo", "missing viewer", { "mdfoo" }, all)
-eq(I.resolve_viewer(nil, all), { "/bin/leaf", "-w" }, "auto picks leaf first")
+-- probe: what leaf --help prints, for each kind of leaf.
+local function old_leaf() return "Usage:  leaf [OPTIONS] [file.md|directory|keyword]\n" end
+local function reader_leaf() return "Usage: leaf [open] [file.pdf | file.epub | file.md]\n" end
+local function no_help() return nil end
+eq(I.resolve_viewer(nil, all, old_leaf), { "/bin/leaf", "-w" }, "auto picks leaf first")
+eq(
+    I.resolve_viewer(nil, all, no_help),
+    { "/bin/leaf", "-w" },
+    "a leaf that prints no help is the old one"
+)
+eq(I.resolve_viewer(nil, all, reader_leaf), { "/bin/leaf", "open" }, "the leaf reader opens files")
 eq(I.resolve_viewer(nil, finder({ "glow" })), { "/bin/glow", "-t" }, "auto glow")
 eq(
     I.resolve_viewer(nil, finder({ "bat" })),
@@ -62,6 +72,36 @@ eq(
     "auto bat"
 )
 eq(I.resolve_viewer(nil, finder({})), { "/usr/bin/less" }, "auto less fallback")
+
+-- resolve_reader: setup's file_viewer, else only the leaf reader.
+eq(I.resolve_reader({ "zathura" }, finder({ "zathura" })), { "/bin/zathura" }, "config file viewer")
+fails(I.resolve_reader, "file viewer not found: zathura", "missing file viewer", { "zathura" }, all)
+eq(I.resolve_reader(nil, all, reader_leaf), { "/bin/leaf", "open" }, "reader is the leaf reader")
+fails(
+    I.resolve_reader,
+    "needs the leaf from leaf.dipxsy.app",
+    "old leaf is no reader",
+    nil,
+    all,
+    old_leaf
+)
+fails(
+    I.resolve_reader,
+    "needs the leaf from leaf.dipxsy.app",
+    "no leaf",
+    nil,
+    finder({ "glow" }),
+    reader_leaf
+)
+
+-- reader_detail: what --status says a viewer pane shows.
+eq(I.reader_detail("https://x.org/a", "/h"), "Showing https://x.org/a", "url detail")
+eq(I.reader_detail("/h/p.pdf", "/h"), "Showing ~/p.pdf", "file detail")
+eq(
+    { I.is_url("http://a"), I.is_url("https://a"), I.is_url("/a"), I.is_url("ftp://a") },
+    { true, true, false, false },
+    "is_url"
+)
 
 -- check_config: bad or unknown options warn and keep their defaults.
 local function config_of(opts)
@@ -81,6 +121,14 @@ c, w = config_of({ ratio = 0.3 })
 eq({ c.ratio, #w }, { 45, 1 }, "a ratio that rounds to no pane falls back")
 c, w = config_of({ markdown_viewer = "glow" })
 eq({ c.markdown_viewer == nil, #w }, { true, 1 }, "viewer must be a list")
+c, w = config_of({ file_viewer = { "zathura" } })
+eq({ c.file_viewer, w }, { { "zathura" }, {} }, "file viewer")
+c, w = config_of({ file_viewer = "zathura" })
+eq(
+    { c.file_viewer == nil, w },
+    { true, { "file_viewer must be a list of strings; ignoring it" } },
+    "file viewer must be a list"
+)
 c, w = config_of("x")
 eq(w, { "setup takes a table of options" }, "not a table")
 
@@ -108,7 +156,7 @@ eq(
         "output\ton\tdev servers, tests and logs in a pane to watch",
         "slow_work\toff\ta pane for work that takes a while (-w --timeout, beside watch)",
         "cowork\ton\twork with the user in a shared shell for deploys and production changes",
-        "files\ton\topen files for the user with beside edit",
+        "files\ton\topen files for the user with beside edit or view",
         "agents\ton\tcheck for other agents before editing; clean up worktrees",
         "threads\ton\thand a conversation to another agent, or pick up an earlier one (needs atuin)",
     }, "\n"),

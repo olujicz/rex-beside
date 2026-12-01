@@ -76,6 +76,8 @@ Required:
 Optional:
 
 - [tuicr](https://tuicr.dev/) for `beside review`.
+- [leaf](https://leaf.dipxsy.app) for `beside view` (PDFs, EPUBs, Office
+  files, pictures, web pages). It also becomes the Markdown viewer.
 - `jq` for `install.sh --skills` to add the agent hook.
 - [Atuin](https://atuin.sh) 18.25 or later for `beside handoff` and
   `beside resume`.
@@ -248,6 +250,20 @@ labelled `editor`, and moves focus there (`--no-focus` keeps it here).
 Neovim is shared: later files open in the same Neovim, unsaved changes
 kept. Any other editor can't be reached once it runs, so `edit` refuses
 while its pane is open.
+
+### View any document
+
+```sh
+beside view paper.pdf                  # PDF, EPUB, Word, PowerPoint, Excel, CSV, pictures, code
+beside view https://example.com/post   # a web page
+```
+
+`view` needs [leaf](https://leaf.dipxsy.app) (`brew install
+deepanshumishraa/tap/leaf`), or a viewer you set as
+[`file_viewer`](docs/configuration.md#file-viewer). There's one viewer pane
+per tab, labelled `viewer`; viewing another file replaces it, and the file
+reloads when it changes. Without leaf, a Markdown file still opens in the
+Markdown pane. From the palette, View File Beside… opens leaf's own picker.
 
 ### Review changes
 
@@ -455,7 +471,7 @@ require("rex-beside").setup{
     output = true,     -- dev servers, tests and logs in a pane to watch
     slow_work = true,  -- a pane for work that takes a while (-w --timeout, beside watch)
     cowork = true,     -- work with you in a shared shell for deploys and production changes
-    files = true,      -- open files for you with beside edit
+    files = true,      -- open files for you with beside edit or view
     agents = true,     -- check for other agents before editing; clean up worktrees
     threads = true,    -- hand a conversation to another agent, or pick up an earlier one (needs atuin)
   },
@@ -467,7 +483,7 @@ what it would without rex-beside and uses that feature only when you ask
 for a pane. Your own `beside` commands keep every feature. `beside features`
 lists them; the session-start hook hands that list to agents.
 
-The other options (`ratio`, `markdown_viewer`, `review_tool`) are in
+The other options (`ratio`, `markdown_viewer`, `file_viewer`, `review_tool`) are in
 [docs/configuration.md](docs/configuration.md).
 
 ## Development

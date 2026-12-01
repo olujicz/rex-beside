@@ -1,11 +1,12 @@
 # Configuring rex-beside
 
 Everything you can set for rex-beside: the `setup{}` options, the Markdown
-viewer, the review tool and the palette actions. For the commands
+viewer, the file viewer, the review tool and the palette actions. For the commands
 themselves, see the [README](../README.md#usage) and `beside help COMMAND`.
 
 **Contents:** [Options](#options) · [A full example](#a-full-example) ·
-[Markdown viewers](#markdown-viewers) · [Review tools](#review-tools) ·
+[Markdown viewers](#markdown-viewers) · [File viewer](#file-viewer) ·
+[Review tools](#review-tools) ·
 [Actions](#actions) · [Your themes and settings](#your-themes-and-settings)
 
 ## Options
@@ -14,6 +15,7 @@ themselves, see the [README](../README.md#usage) and `beside help COMMAND`.
 require("rex-beside").setup{
   ratio = 45,              -- size of a new column or row, in percent (1-99)
   markdown_viewer = nil,   -- see Markdown viewers; nil picks one for you
+  file_viewer = nil,       -- for beside view; nil uses leaf from leaf.dipxsy.app
   review_tool = nil,       -- "tuicr" or a table; see Review tools
   agent = {},              -- features agents use on their own; see below
 }
@@ -82,13 +84,17 @@ amber.setup({
 Without `markdown_viewer`, `beside show` uses the first of these it finds on
 your `PATH`:
 
-1. `leaf -w` (live reload)
+1. `leaf` (live reload): `leaf open` for the reader from
+   [leaf.dipxsy.app](https://leaf.dipxsy.app), `leaf -w` for
+   `leaf-markdown-viewer`
 2. `glow -t` (live reload since glow 2.1)
 3. `bat --paging=always -l md`
 4. `less`
 
-On Homebrew, `leaf` is the `leaf-markdown-viewer` package.
-`brew install leaf` installs an unrelated tool.
+Two programs are called `leaf`, and rex-beside tells them apart by their
+`--help`: the reader (`brew install deepanshumishraa/tap/leaf`), which also
+serves `beside view`, and `leaf-markdown-viewer`. Both install `leaf`, so
+keep one. `brew install leaf` installs a third, unrelated tool.
 
 To use another viewer, give its command. `{file}` marks where the path goes;
 without it the path goes last.
@@ -100,6 +106,21 @@ markdown_viewer = { "mdcat", "--paginate", "{file}" }
 Other terminal viewers that work: `mdfried`, `mdt` (md-tui), `frogmouth`,
 `mdless`. To pick a theme by light or dark mode, run the viewer through
 `sh -c` and choose the theme there.
+
+## File viewer
+
+`beside view` shows any file or web page. Without `file_viewer` it uses the
+reader from [leaf.dipxsy.app](https://leaf.dipxsy.app) as `leaf open`; it
+reads PDF, EPUB, Word, PowerPoint, Excel, CSV, pictures, HTML, Markdown and
+code, and reloads a file when it changes. `leaf-markdown-viewer` can't, so
+with it `beside view` only opens Markdown, in the Markdown pane.
+
+To use another viewer, give its command, with `{file}` as for
+`markdown_viewer`:
+
+```lua
+file_viewer = { "zathura", "{file}" }
+```
 
 ## Review tools
 
@@ -173,6 +194,7 @@ files first, with how long ago each changed.
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `beside_run`      | Run Command Beside…: asks for a command and runs it beside you.                                                        |
 | `beside_markdown` | Show Markdown Beside…: picks a Markdown file in this repository.                                                       |
+| `beside_view`     | View File Beside…: opens leaf's own document picker in your folder.                                                    |
 | `beside_edit`     | Edit File Beside…: picks a file in this repository and opens it in your editor.                                        |
 | `beside_review`   | Review Changes Beside…: asks what to review (uncommitted, staged if your tool can, this branch against main).          |
 | `beside_status`   | Side Panes…: lists the side panes with their state; focuses, zooms or closes one.                                      |
@@ -181,7 +203,7 @@ files first, with how long ago each changed.
 | `beside_agents`   | Other Agents…: lists the other agents, where they work and whether they share your checkout; focuses the one you pick. |
 | `beside_handoff`  | Hand Off Conversation…: asks which agent should continue this pane's conversation, and opens it beside you.            |
 | `beside_resume`   | Resume Conversation…: picks an earlier agent conversation, this folder's first, and opens it beside you.               |
-| `beside_info`     | Reports the version, Markdown viewer and editor.                                                                       |
+| `beside_info`     | Reports the version, Markdown viewer, file viewer and editor.                                                          |
 
 Three more actions back `beside comments`, `beside suggest` and
 `beside next`: `beside_review_comments` (Review Comments),

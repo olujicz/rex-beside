@@ -1,5 +1,5 @@
 -- rex-beside: finding programs on the caller's PATH, and which Markdown
--- viewer to use.
+-- viewer and file viewer to use.
 local core = require("rex-beside.core")
 local Viewer = core.module("viewer")
 local exec_ok = core.exec_ok
@@ -23,9 +23,26 @@ function Viewer.git(search_path)
     return git_paths[key] or "/usr/bin/git"
 end
 
--- Tried in order when setup sets no markdown_viewer.
+-- Two programs are called leaf: leaf-markdown-viewer, which shows Markdown
+-- and reloads with -w, and the reader from leaf.dipxsy.app, which shows
+-- PDFs, EPUBs, Office files, pictures, web pages, Markdown and code and
+-- reloads on its own. The reader's usage starts "leaf [open]".
+function Viewer.probe_help(path)
+    local ok, result = exec_ok({ path, "--help" })
+    if ok then return result.stdout end
+end
+
+-- Whether the leaf at path is the reader. probe(path) returns its --help
+-- text, or nil.
+function Viewer.is_leaf_reader(path, probe)
+    local text = (probe or Viewer.probe_help)(path)
+    return type(text) == "string" and text:find("leaf [open]", 1, true) ~= nil
+end
+
+-- Tried in order when setup sets no markdown_viewer. leaf's arguments
+-- depend on which leaf it is.
 local auto_viewers = {
-    { "leaf", "-w" },
+    { "leaf" },
     { "glow", "-t" },
     { "bat", "--paging=always", "-l", "md" },
     { "less" },
@@ -40,19 +57,40 @@ function Viewer.with_path(argv, path)
     return out
 end
 
+-- setup's viewer (a list of strings) with its program found. what names
+-- it in the error.
+local function configured_argv(configured, find, what)
+    local path = configured[1]:find("/", 1, true) and configured[1] or find(configured[1])
+    if not path then error(what .. " not found: " .. configured[1], 0) end
+    return Viewer.with_path(configured, path)
+end
+
 -- The viewer's argv: setup's markdown_viewer (a list of strings), else the
--- first installed of auto_viewers. find(name) returns a path or nil.
-function Viewer.resolve_viewer(configured, find)
-    if configured then
-        local path = configured[1]:find("/", 1, true) and configured[1] or find(configured[1])
-        if not path then error("markdown viewer not found: " .. configured[1], 0) end
-        return Viewer.with_path(configured, path)
-    end
+-- first installed of auto_viewers. find(name) returns a path or nil;
+-- probe is as for is_leaf_reader.
+function Viewer.resolve_viewer(configured, find, probe)
+    if configured then return configured_argv(configured, find, "markdown viewer") end
     for _, argv in ipairs(auto_viewers) do
         local path = find(argv[1])
+        if path and argv[1] == "leaf" then
+            return { path, Viewer.is_leaf_reader(path, probe) and "open" or "-w" }
+        end
         if path then return Viewer.with_path(argv, path) end
     end
     return { "/usr/bin/less" }
+end
+
+Viewer.reader_missing = "beside view needs the leaf from leaf.dipxsy.app"
+    .. " (brew install deepanshumishraa/tap/leaf) or setup's file_viewer"
+
+-- The argv that shows any file or web page (beside view): setup's
+-- file_viewer, else the leaf reader. find and probe are as for
+-- resolve_viewer.
+function Viewer.resolve_reader(configured, find, probe)
+    if configured then return configured_argv(configured, find, "file viewer") end
+    local path = find("leaf")
+    if path and Viewer.is_leaf_reader(path, probe) then return { path, "open" } end
+    error(Viewer.reader_missing, 0)
 end
 
 return Viewer

@@ -20,7 +20,7 @@ local agent_features = {
     { "output", "dev servers, tests and logs in a pane to watch" },
     { "slow_work", "a pane for work that takes a while (-w --timeout, beside watch)" },
     { "cowork", "work with the user in a shared shell for deploys and production changes" },
-    { "files", "open files for the user with beside edit" },
+    { "files", "open files for the user with beside edit or view" },
     { "agents", "check for other agents before editing; clean up worktrees" },
     { "threads", "hand a conversation to another agent, or pick up an earlier one (needs atuin)" },
 }
@@ -88,6 +88,12 @@ function Config.check_config(opts, warn)
             else
                 warn("markdown_viewer must be a list of strings; ignoring it")
             end
+        elseif k == "file_viewer" then
+            if core.is_string_list(v) then
+                config.file_viewer = v
+            else
+                warn("file_viewer must be a list of strings; ignoring it")
+            end
         elseif k == "review_tool" then
             if type(v) == "string" or (type(v) == "table" and Review.custom_review_tool(v)) then
                 config.review_tool = v
@@ -112,6 +118,7 @@ function Config.info(args)
     local config = M.config or {}
     local function find(name) return Viewer.find_executable(name, args.search_path) end
     local ok, viewer = pcall(Viewer.resolve_viewer, config.markdown_viewer, find)
+    local ok_reader, reader = pcall(Viewer.resolve_reader, config.file_viewer, find)
     local ok_editor, editor = pcall(Editor.resolve_editor, args, find)
     local ok_review, review = pcall(Review.resolve_review_tool, config.review_tool, find)
     local editor_text
@@ -132,6 +139,7 @@ function Config.info(args)
         features_off = table.concat(Config.features_off(config), ", "),
         warnings = table.concat(M.warnings or {}, "; "),
         atuin = find("atuin") or "",
+        reader = ok_reader and table.concat(reader, " ") or ("error: " .. tostring(reader)),
     }
 end
 
