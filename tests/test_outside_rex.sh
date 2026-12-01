@@ -25,11 +25,11 @@ needs_rex watch w --every 1 -- true
 needs_rex show notes.md
 needs_rex edit a.txt:3
 needs_rex review
-needs_rex comments
+needs_rex review --comments
 needs_rex status
 needs_rex close x
 needs_rex agents
-needs_rex features
+needs_rex doctor --features
 [ ! -e notes.md ] || rp_fail "Markdown outside Rex created the file"
 
 # Usage errors still come first.

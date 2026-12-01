@@ -141,9 +141,24 @@ cli close one || rp_fail "--close one failed"
 [ "$(rp_count_label one)" = 0 ] && [ "$(rp_count_label two)" = 1 ] || rp_fail "--close one hit the wrong pane"
 err=$(cli close one 2>&1) && rp_fail "--close of a closed pane succeeded"
 printf '%s' "$err" | grep -q "no pane labelled one" || rp_fail "--close message: $err"
-cli close --force || rp_fail "--close all failed"
-[ "$(rp_count_label two)" = 0 ] || rp_fail "--close left two"
-cli close -k 2>/dev/null; [ $? -eq 2 ] || rp_fail "--close took pane options"
+# A bare close refuses; --finished leaves running panes, --all doesn't.
+err=$(cli close 2>&1)
+[ $? -eq 2 ] || rp_fail "a bare close: not exit 2"
+printf '%s' "$err" | grep -q "name a pane to close, or use --finished or --all" || rp_fail "bare close: $err"
+[ "$(rp_count_label two)" = 1 ] || rp_fail "a bare close closed two"
+cli run done -k -- true >/dev/null || rp_fail "open done for --finished"
+rp_wait "[ \"\$(cli status done | awk '{ print \$2 }')\" != running ]" 10 || rp_fail "done never finished"
+cli close --finished || rp_fail "close --finished failed"
+[ "$(rp_count_label done)" = 0 ] || rp_fail "close --finished left done"
+[ "$(rp_count_label two)" = 1 ] || rp_fail "close --finished closed a running pane"
+for args in "close --force" "close --finished two" "close --all two" "close --finished --all" \
+    "close --finished --force" "close --all --force" "close -k" "run x --finished -- true" "status --all"; do
+    # shellcheck disable=SC2086 # the words are the arguments
+    cli $args >/dev/null 2>&1
+    [ $? -eq 2 ] || rp_fail "beside $args was accepted"
+done
+cli close --all || rp_fail "close --all failed"
+[ "$(rp_count_label two)" = 0 ] || rp_fail "close --all left two"
 
 # --doctor reports the module and the viewer, and fails outside Rex.
 out=$(cli doctor) || rp_fail "--doctor failed: $out"

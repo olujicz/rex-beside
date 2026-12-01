@@ -29,7 +29,7 @@ Opens panes beside your Rex pane, without taking focus.
   review [--comments]           review your changes in your review tool, or
                                 print the last review's comments
   status [LABEL]                list this tab's side panes
-  close [LABEL]                 close a pane, or the finished ones
+  close LABEL|--finished|--all  close a pane, the finished ones, or all
   cowork                        open a shared shell on the right
   suggest TEXT                  type TEXT at the shared shell's prompt
   next                          wait for what happens next in the shared shell
@@ -166,11 +166,13 @@ EOF
             ;;
         close)
             cat <<'EOF'
-Usage: beside close [--force] [LABEL]
+Usage: beside close [--force] LABEL
+       beside close --finished | --all
 
-Closes the pane labelled LABEL, or every pane rex-beside opened in this
-tab except the editor, the shared shell and, without --force, commands
-still running. Closing the editor refuses while Neovim has unsaved
+Closes the pane labelled LABEL (--force: even while its command runs).
+--finished closes every pane rex-beside opened in this tab except the
+editor, the shared shell and commands still running; --all closes the
+running ones too. Closing the editor refuses while Neovim has unsaved
 changes, and always for other editors.
 EOF
             ;;
@@ -558,7 +560,7 @@ case ${1:-} in
 esac
 
 mode='' keep='' kflag='' wait='' pos='' run='' focus=1 place='' tmo=''
-suggestion='' comments='' watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus='' force=''
+suggestion='' comments='' finished='' watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus='' force=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
 while [ $# -gt 0 ]; do
@@ -589,6 +591,7 @@ while [ $# -gt 0 ]; do
         --staged) [ -z "$scope" ] || bad_usage; scope=staged; shift ;;
         --all) all=1; shift ;;
         --comments) [ "$sub" = review ] || bad_usage; comments=1; shift ;;
+        --finished) [ "$sub" = close ] || bad_usage; finished=1; shift ;;
         --json) json=1; shift ;;
         --no-focus) nofocus=1; shift ;;
         --close | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --view | --review | --review-comments)
@@ -639,7 +642,8 @@ done
 review=''
 case $mode in review | review-comments) review=1 ;; esac
 [ -z "$scope$nofocus" ] || [ "$mode" = review ] || bad_usage
-[ -z "$all$json" ] || [ -n "$review" ] || bad_usage
+[ -z "$json" ] || [ -n "$review" ] || bad_usage
+[ -z "$all" ] || [ -n "$review" ] || [ "$mode" = close ] || bad_usage
 # --force belongs to a command and to --close.
 [ -z "$force" ] || [ -n "$run" ] || [ "$mode" = close ] || bad_usage
 
@@ -1175,6 +1179,17 @@ case $mode in
         exit 0
         ;;
     close)
+        # A label, --finished or --all: never a bare close, which used to
+        # close every finished pane.
+        case ${label:+l}${finished:+f}${all:+a}${force:+F} in
+            l | lF | f) ;;
+            a) force=1 ;;
+            '')
+                echo "beside: name a pane to close, or use --finished or --all" >&2
+                exit 2
+                ;;
+            *) bad_usage ;;
+        esac
         set --
         [ -z "$label" ] || set -- label="$label"
         [ -z "$force" ] || set -- "$@" force=1

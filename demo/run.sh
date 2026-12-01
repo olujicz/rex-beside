@@ -283,7 +283,7 @@ pause
 
 echo
 if [ -n "$keep" ]; then
-    say "Left open. Close them with: beside close"
+    say "Left open. Close them with: beside close --finished"
     say "Project copy: $work"
 else
     say "Done. Closing the demo's panes."

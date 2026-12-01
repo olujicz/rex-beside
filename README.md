@@ -316,7 +316,8 @@ comments from earlier reviews of the same changes.
 beside status                            # label, state, block ID, detail
 rex capture -b BLOCK-ID --trim --unwrap  # a pane's text
 beside close tests                       # close one pane, even while it runs
-beside close                             # close the finished ones
+beside close --finished                  # close the finished ones
+beside close --all                       # close them all, running ones too
 ```
 
 Command panes report working, done ("Finished in 12s"), error ("Exit 2
@@ -477,6 +478,17 @@ no other line. Change a key by editing its line in the block. See also
 
 A flag form exits 2 and names the commands. `beside --features`
 (the 0.1.0 session-start hook) and `beside --version` still work.
+
+Three commands changed too:
+
+| 0.1.0                     | now                        |
+| ------------------------- | -------------------------- |
+| `beside comments`         | `beside review --comments` |
+| `beside features`         | `beside doctor --features` |
+| `beside close` (no label) | `beside close --finished`  |
+| `beside close --force`    | `beside close --all`       |
+
+The old forms exit 2 and name the new one.
 
 ## What the agent skill does
 

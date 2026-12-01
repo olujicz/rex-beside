@@ -142,7 +142,7 @@ beside close LABEL
   `running`; the editor `editing`. Read a pane by block ID: labels repeat
   across tabs.
 - Close by label what you no longer need; that stops a command still
-  running. Never run a bare `beside close`: it closes every finished pane
-  in the tab, including ones the user is reading.
+  running. Never use `beside close --finished` or `--all`: they close
+  panes the user may be reading.
 - Leave panes the user is likely watching, such as a dev server, and
   mention them in your summary.

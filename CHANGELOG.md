@@ -13,6 +13,13 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
   A flag form exits 2 and names them. `beside --features` and
   `beside --version` still work. The README's "Upgrading from 0.1.0"
   maps each one.
+- **Breaking:** `beside comments` became `beside review --comments`, and
+  `beside features` became `beside doctor --features`; `beside doctor`
+  now shows each feature on its own line. The old commands exit 2 and
+  name the new form. The session-start hook uses `beside doctor --features`.
+- **Breaking:** a bare `beside close` refuses (exit 2) instead of closing
+  every finished pane. `beside close --finished` does that now, and
+  `beside close --all` replaces a bare `beside close --force`.
 - `beside run review -- CMD` (or any pane labelled like an open review)
   no longer replaces the review; only a new `beside review` does, since
   the old one may hold comments not yet sent.
