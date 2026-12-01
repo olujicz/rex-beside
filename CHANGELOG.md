@@ -5,6 +5,9 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside status` shows a side pane's exit status (`exit 3`, or the signal
+  that killed it) instead of `exit table: 0x…` once its viewer, editor or
+  other program without the run wrapper has ended.
 - `beside view FILE|URL` shows any file or web page (PDF, EPUB, Word,
   PowerPoint, Excel, CSV, pictures, HTML, code) in a pane labelled
   `viewer`, with the leaf reader from leaf.dipxsy.app or setup's new

@@ -338,13 +338,15 @@ test("status lists the tab's panes in reading order", function()
     local b = open(ctx, "b")
     fake:block(a).records = { { state = "working", msg = "building" } }
     fake:block(b).records = {}
-    fake:block(b).process = { last_exit = { code = 2 } }
+    fake:block(b).process = { last_exit = { error = "exit status 2", exit_code = 2 } }
     fake:split(ctx.block_id, { label = "user" })
     eq(
         I.status(ctx),
         table.concat({ "a\tworking\tbuilding\t" .. a, "b\texited\texit 2\t" .. b }, "\n"),
         "status"
     )
+    fake:block(b).process = { last_exit = { error = "signal: killed" } }
+    eq(I.pane_list(ctx, "b")[1].detail, "signal: killed", "killed by a signal")
     fake:block(a).records = {}
     eq(I.pane_list(ctx, "a")[1].state, "running", "running from its process")
     eq(I.pane_list(ctx, "a")[1].detail, "Running a", "detail")
