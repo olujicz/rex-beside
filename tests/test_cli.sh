@@ -146,6 +146,7 @@ mkdir -p "$RP_TMP/rbin" && printf '#!/bin/sh\n' >"$RP_TMP/rbin/tuicr" && chmod +
 printf '#!/bin/sh\necho "Usage:  leaf [OPTIONS] [file.md]"\n' >"$RP_TMP/rbin/leaf" && chmod +x "$RP_TMP/rbin/leaf"
 out=$(PATH="$RP_TMP/rbin:$PATH" cli --doctor)
 printf '%s' "$out" | grep -q "^ok    review tool: tuicr ($RP_TMP/rbin/tuicr)" || rp_fail "--doctor review line: $out"
+printf '%s' "$out" | grep -qF "warn  $RP_TMP/rbin/leaf is leaf-markdown-viewer" || rp_fail "--doctor leaf line: $out"
 out=$(PATH=/usr/bin:/bin:$(dirname "$(command -v rex)") cli --doctor)
 printf '%s' "$out" | grep -q "^warn  review tool: no review tool found" || rp_fail "--doctor without a review tool: $out"
 out=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_REPO/tests/fixtures/init_typo.lua "$RP_REPO/bin/beside" --doctor 2>&1)

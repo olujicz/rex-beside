@@ -91,10 +91,10 @@ your `PATH`:
 3. `bat --paging=always -l md`
 4. `less`
 
-Two programs are called `leaf`, and rex-beside tells them apart by their
-`--help`: the reader (`brew install deepanshumishraa/tap/leaf`), which also
-serves `beside view`, and `leaf-markdown-viewer`. Both install `leaf`, so
-keep one. `brew install leaf` installs a third, unrelated tool.
+Two programs are called `leaf`: the reader, which also serves
+`beside view` and `beside review`, and `leaf-markdown-viewer`. Keep one.
+[leaf.md](leaf.md) compares them, says how rex-beside tells them apart and
+how to switch.
 
 To use another viewer, give its command. `{file}` marks where the path goes;
 without it the path goes last.

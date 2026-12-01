@@ -184,32 +184,11 @@ viewer:
 brew install deepanshumishraa/tap/leaf
 ```
 
-`leaf-markdown-viewer` installs a `leaf` command too, so remove it first
-(`brew uninstall leaf-markdown-viewer`). Its config at
-`~/.config/leaf/config.toml` doesn't load in the reader; move it away.
-`install.sh` notes which of these steps you still need.
-
-Optional extras:
-
-- `leaf rex install` adds leaf's own actions to Rex's palette (Open
-  Document, Review Diff, Pull Requests & Issues, Open Browser). It adds a
-  marked block to `init.lua`; `leaf rex uninstall` removes it.
-- `leaf ui dither` turns on the dithered look; `leaf ui classic` turns it
-  off.
-
-leaf has no theme of its own: it takes Rex's colors and follows Rex
-between light and dark. A few settings in `~/.config/leaf/config.toml`
-make Markdown easier to read (`leaf config check` validates the file):
-
-```toml
-[reader]
-max_width = 80             # reading column, default 76
-colorful_markdown = true   # headings and links in the theme's colors
-hide_link_urls = true      # links stay clickable without the printed URL
-
-[outline]
-width = 24                 # table of contents, default 32
-```
+Another program, `leaf-markdown-viewer`, also installs a `leaf` command and
+only shows Markdown. `beside doctor` says which one you have, and
+`install.sh` notes what's left to do. [docs/leaf.md](docs/leaf.md) compares
+the two and covers switching, `leaf rex install` for leaf's palette
+actions, and suggested reader settings.
 
 ## Usage
 
@@ -453,8 +432,9 @@ beside version
 
 `doctor` checks that you're in a Rex pane and that the module is loaded and
 compatible with the command. It shows the Markdown viewer, editor and
-review tool it would use, which agent features are off, and whether it
-finds the agent skill.
+review tool it would use, which of the two leafs is installed and whether
+its config loads ([docs/leaf.md](docs/leaf.md)), which agent features are
+off, and whether it finds the agent skill.
 
 ### Palette and keys
 
