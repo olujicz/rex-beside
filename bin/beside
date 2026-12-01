@@ -779,7 +779,7 @@ case $mode in
             set -- search_path="$PATH"
             [ -z "${VISUAL:-}" ] || set -- "$@" visual="$VISUAL"
             [ -z "${EDITOR:-}" ] || set -- "$@" editor="$EDITOR"
-            fields='version viewer editor review features_off ratio state warnings protocol atuin reader'
+            fields='version viewer editor review features_off ratio state warnings protocol atuin reader leaf'
             # shellcheck disable=SC2086 # a list of field names
             if info=$(rex_call beside_info $fields -- "$@" 2>/dev/null); then
                 field() { printf '%s\n' "$info" | sed -n "$1p"; }
@@ -807,6 +807,9 @@ case $mode in
                         *) check ok "$name: $v" ;;
                     esac
                 done
+                # LEVEL|TEXT: which leaf is installed (docs/leaf.md).
+                leaf_line=$(field 12)
+                [ -z "$leaf_line" ] || check "${leaf_line%%|*}" "${leaf_line#*|}"
                 off=$(field 5)
                 check ok "agent features${off:+ off}: ${off:-all on}"
                 check ok "a new column or row takes $(field 6)%; state: $(field 7)"

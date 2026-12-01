@@ -5,6 +5,11 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside doctor` has a leaf line: the leaf reader, leaf-markdown-viewer
+  (with what it can't do), a reader that can't load its config (such as
+  leaf-markdown-viewer's leftover `config.toml`), or no leaf.
+  `docs/leaf.md` compares the two programs called leaf and says how to
+  switch; the README, the configuration guide and the skill point to it.
 - `install.sh` notes what's missing for leaf: the reader itself, swapping
   out `leaf-markdown-viewer`, or `leaf rex install` for leaf's palette
   actions. The README has a new leaf section with these steps and

@@ -130,7 +130,7 @@ leaf_notes() {
     case $("$leaf" --help 2>&1) in
         *"leaf [open]"*) ;;
         *)
-            echo "Note: $leaf is leaf-markdown-viewer, which shows only Markdown. For beside view and review in leaf, swap it for the reader: brew uninstall leaf-markdown-viewer && brew install $leaf_reader_brew"
+            echo "Note: $leaf is leaf-markdown-viewer, which shows only Markdown. For beside view and review in leaf, swap it for the reader: brew uninstall leaf-markdown-viewer && brew install $leaf_reader_brew (see docs/leaf.md)"
             return 0
             ;;
     esac
