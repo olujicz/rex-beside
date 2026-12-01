@@ -5,6 +5,22 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- The agent skill is half as long: SKILL.md keeps the common path, and
+  reviews, other agents and conversation handoff moved to `review.md`,
+  `agents.md` and `threads.md`, read only when needed.
+- **Breaking:** 0.1.0's flag forms (`beside LABEL -- CMD`,
+  `beside FILE.md`, `beside --review`, ...) are gone; use the commands.
+  A flag form exits 2 and names them. `beside --features` and
+  `beside --version` still work. The README's "Upgrading from 0.1.0"
+  maps each one.
+- `beside run review -- CMD` (or any pane labelled like an open review)
+  no longer replaces the review; only a new `beside review` does, since
+  the old one may hold comments not yet sent.
+- `install.sh --uninstall` also removes the `beside keys` block from the
+  Rex config and says to remove the `setup{}` line, so Rex doesn't fail
+  to load its config after the module is gone.
+- `beside doctor` and `install.sh` look for Codex in `$CODEX_HOME` when
+  it is set, so doctor no longer warns about a hook that is there.
 - `beside agents` numbers its rows and shows how long each agent has been
   in its state and, last, its status message, such as what a blocked one
   waits for. The report's new columns (since, message) come after the old
@@ -20,15 +36,6 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 - `review_ratio` in `setup{}` sizes the review pane on its own, so a
   review can take, say, 70% of your pane while other panes keep `ratio`.
   `beside doctor` shows it when it differs from `ratio`.
-- `beside doctor` has a leaf line: the leaf reader, leaf-markdown-viewer
-  (with what it can't do), a reader that can't load its config (such as
-  leaf-markdown-viewer's leftover `config.toml`), or no leaf.
-  `docs/leaf.md` compares the two programs called leaf and says how to
-  switch; the README, the configuration guide and the skill point to it.
-- `install.sh` notes what's missing for leaf: the reader itself, swapping
-  out `leaf-markdown-viewer`, or `leaf rex install` for leaf's palette
-  actions. The README has a new leaf section with these steps and
-  suggested reader settings.
 - `beside review` uses leaf's diff view (leaf.dipxsy.app) when it is
   installed, and tuicr otherwise. leaf also reviews staged changes
   (`--staged`). The comments you write in leaf come back through
@@ -123,8 +130,7 @@ resume`. Close it by its label.
   `beside comments`, `beside status`, `beside close`, `beside cowork`,
   `beside suggest`, `beside next`, `beside agents`, `beside features`,
   `beside doctor` and `beside version`. `beside help COMMAND` (or
-  `beside COMMAND --help`) shows one command's options. The flag forms
-  (`beside LABEL -- CMD`, `beside --review`, ...) still work.
+  `beside COMMAND --help`) shows one command's options.
 - A bare word that is neither a command nor a Markdown file is an error,
   instead of creating a file with that name.
 - The README is shorter; configuration, viewers, review tools and the

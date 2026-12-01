@@ -93,9 +93,8 @@ your `PATH`:
 4. `less`
 
 Two programs are called `leaf`: the reader, which also serves
-`beside view` and `beside review`, and `leaf-markdown-viewer`. Keep one.
-[leaf.md](leaf.md) compares them, says how rex-beside tells them apart and
-how to switch.
+`beside view` and `beside review`, and `leaf-markdown-viewer`, which only
+shows Markdown. rex-beside tells them apart by their `--help`.
 
 To use another viewer, give its command. `{file}` marks where the path goes;
 without it the path goes last.

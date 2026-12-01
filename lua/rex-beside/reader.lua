@@ -9,7 +9,7 @@ local Viewer = core.module("viewer")
 
 function Reader.is_url(target) return target:match("^https?://") ~= nil end
 
--- What a viewer pane shows, for --status: the web address, or the file
+-- What a viewer pane shows, for beside status: the web address, or the file
 -- with ~ for the home folder.
 function Reader.reader_detail(target, home)
     if Reader.is_url(target) then return "Showing " .. target end

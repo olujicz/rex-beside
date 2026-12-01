@@ -10,76 +10,76 @@ rp_session_start
 cli() { REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_HARNESS "$RP_REPO/bin/beside" "$@"; }
 
 # Done in time: its output and status.
-out=$(cli -w --timeout 10 q -- sh -c 'echo a; echo b; exit 3' 2>/dev/null)
+out=$(cli run -w --timeout 10 q -- sh -c 'echo a; echo b; exit 3' 2>/dev/null)
 [ $? -eq 3 ] || rp_fail "in time: exit status"
 [ "$out" = "$(printf 'a\nb')" ] || rp_fail "in time: output is $out"
 
 # Still running: 75, a message naming the pane, the pane stays open.
 start=$(date +%s)
-out=$(cli -w --timeout 1 s -- sh -c 'echo start; sleep 3; echo end; exit 4' 2>"$RP_TMP/s.err")
+out=$(cli run -w --timeout 1 s -- sh -c 'echo start; sleep 3; echo end; exit 4' 2>"$RP_TMP/s.err")
 [ $? -eq 75 ] || rp_fail "slow: exit status"
 [ $(($(date +%s) - start)) -le 3 ] || rp_fail "slow: waited too long"
 [ -z "$out" ] || rp_fail "slow: printed $out"
 grep -q 's is still running in pane block:' "$RP_TMP/s.err" || rp_fail "slow: stderr is $(cat "$RP_TMP/s.err")"
-cli --status s | grep -q '^s  *working' || rp_fail "slow: status is $(cli --status s)"
+cli status s | grep -q '^s  *working' || rp_fail "slow: status is $(cli status s)"
 
 # --wait --timeout gives up with 75 too, then --wait collects it, as often
 # as asked.
-cli --wait s --timeout 0 >/dev/null 2>&1
+cli wait s --timeout 0 >/dev/null 2>&1
 [ $? -eq 75 ] || rp_fail "--wait --timeout 0: exit status"
-out=$(cli --wait s)
+out=$(cli wait s)
 [ $? -eq 4 ] || rp_fail "--wait: exit status"
 [ "$out" = "$(printf 'start\nend')" ] || rp_fail "--wait: output is $out"
-out=$(cli --wait s)
+out=$(cli wait s)
 [ $? -eq 4 ] || rp_fail "second --wait: exit status"
 
 # A pane closed before its command ends is an error.
-cli -k c -- sleep 30 >/dev/null || rp_fail "c: start"
-(sleep 1 && cli --close c) &
-err=$(cli --wait c 2>&1)
+cli run -k c -- sleep 30 >/dev/null || rp_fail "c: start"
+(sleep 1 && cli close c) &
+err=$(cli wait c 2>&1)
 [ $? -eq 1 ] || rp_fail "closed pane: exit status"
 case $err in *"pane was closed before the command finished"*) ;; *) rp_fail "closed pane: $err" ;; esac
 wait
 
 # No such pane.
-err=$(cli --wait nope 2>&1) && rp_fail "--wait nope succeeded"
+err=$(cli wait nope 2>&1) && rp_fail "--wait nope succeeded"
 case $err in *"no pane labelled nope"*) ;; *) rp_fail "--wait nope: $err" ;; esac
 
 # A pane that closed itself after its command succeeded: exit 0, not
 # "closed before the command finished".
-cli ok -- sleep 2 >/dev/null || rp_fail "ok: start"
-cli --wait ok >/dev/null 2>"$RP_TMP/ok.err" || rp_fail "--wait after success: $(cat "$RP_TMP/ok.err")"
+cli run ok -- sleep 2 >/dev/null || rp_fail "ok: start"
+cli wait ok >/dev/null 2>"$RP_TMP/ok.err" || rp_fail "--wait after success: $(cat "$RP_TMP/ok.err")"
 
 # --timeout 0 at once, before the pane has reported anything, is still
 # running, not an unlimited wait.
 start=$(date +%s)
-cli -w --timeout 0 z -- sleep 5 >/dev/null 2>&1
+cli run -w --timeout 0 z -- sleep 5 >/dev/null 2>&1
 [ $? -eq 75 ] || rp_fail "-w --timeout 0: exit status"
 [ $(($(date +%s) - start)) -le 3 ] || rp_fail "-w --timeout 0 waited"
-cli --close z
+cli close z
 # Leading zeros are decimal.
-cli -w --timeout 08 l0 -- true >/dev/null || rp_fail "-w --timeout 08"
+cli run -w --timeout 08 l0 -- true >/dev/null || rp_fail "-w --timeout 08"
 
 # A command still running isn't replaced or closed without --force.
-cli -k run -- sleep 30 >/dev/null || rp_fail "run: start"
-rp_wait "cli --status run | grep -q '^run  *working'" 10 || rp_fail "run never reported working"
+cli run -k run -- sleep 30 >/dev/null || rp_fail "run: start"
+rp_wait "cli status run | grep -q '^run  *working'" 10 || rp_fail "run never reported working"
 err=$(cli run run -- true 2>&1) && rp_fail "replaced a running command"
 case $err in *"the run pane's command is still running"*"--force"*) ;; *) rp_fail "replace message: $err" ;; esac
-cli --close || rp_fail "bare --close failed"
-cli --status run | grep -q '^run  *working' || rp_fail "bare --close closed a running command"
-cli --force run -- true >/dev/null || rp_fail "--force did not replace it"
+cli close || rp_fail "bare --close failed"
+cli status run | grep -q '^run  *working' || rp_fail "bare --close closed a running command"
+cli run --force run -- true >/dev/null || rp_fail "--force did not replace it"
 # Naming the label closes it.
-cli -k named -- sleep 30 >/dev/null || rp_fail "named: start"
-rp_wait "cli --status named | grep -q '^named  *working'" 10 || rp_fail "named never reported working"
-cli --close named || rp_fail "--close LABEL of a running command"
-cli -k run2 -- sleep 30 >/dev/null || rp_fail "run2: start"
-rp_wait "cli --status run2 | grep -q '^run2  *working'" 10 || rp_fail "run2 never reported working"
-cli --close --force || rp_fail "--close --force"
+cli run -k named -- sleep 30 >/dev/null || rp_fail "named: start"
+rp_wait "cli status named | grep -q '^named  *working'" 10 || rp_fail "named never reported working"
+cli close named || rp_fail "--close LABEL of a running command"
+cli run -k run2 -- sleep 30 >/dev/null || rp_fail "run2: start"
+rp_wait "cli status run2 | grep -q '^run2  *working'" 10 || rp_fail "run2 never reported working"
+cli close --force || rp_fail "--close --force"
 [ "$(rp_count_label run2)" = 0 ] || rp_fail "--close --force left the pane"
-cli --force --status >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--force with --status"
+cli status --force >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--force with --status"
 
 # Usage errors.
-cli --timeout 5 l -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--timeout without -w"
-cli --wait >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--wait without a label"
-cli --after 5 l -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--after is gone"
+cli run --timeout 5 l -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--timeout without -w"
+cli wait >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--wait without a label"
+cli run --after 5 l -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--after is gone"
 exit 0

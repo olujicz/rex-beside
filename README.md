@@ -115,7 +115,9 @@ the `rex-beside` module folder next to your `init.lua` and the `beside`
 command into `~/.local/bin`. It doesn't edit `init.lua`: add
 `require("rex-beside").setup{}` yourself, then run `rex config reload`.
 
-`install.sh --uninstall` removes the links. `--prefix DIR` and
+`install.sh --uninstall` removes the links and the `beside keys` block,
+and tells you to remove the `setup{}` line, which Rex can't load without
+the module. `--prefix DIR` and
 `--config-dir DIR` change where they go. `--skills` also links the agent
 skill and adds its hook (see below).
 
@@ -185,11 +187,8 @@ viewer:
 brew install deepanshumishraa/tap/leaf
 ```
 
-Another program, `leaf-markdown-viewer`, also installs a `leaf` command and
-only shows Markdown. `beside doctor` says which one you have, and
-`install.sh` notes what's left to do. [docs/leaf.md](docs/leaf.md) compares
-the two and covers switching, `leaf rex install` for leaf's palette
-actions, and suggested reader settings.
+Another program, `leaf-markdown-viewer`, also installs a `leaf` command but
+only shows Markdown; `beside view` and `beside review` need the reader.
 
 ## Usage
 
@@ -440,8 +439,7 @@ beside version
 
 `doctor` checks that you're in a Rex pane and that the module is loaded and
 compatible with the command. It shows the Markdown viewer, editor and
-review tool it would use, which of the two leafs is installed and whether
-its config loads ([docs/leaf.md](docs/leaf.md)), which agent features are
+review tool it would use, which agent features are
 off, whether it finds the agent skill and its session-start hook, the keys,
 `jq` and whether the state file reads. Each line starts with `ok`, `WARN`,
 `FAIL` or `--` (not checked here); `WARN` and `FAIL` lines end with the
@@ -465,16 +463,20 @@ beside keys --uninstall   # take it out again
 no other line. Change a key by editing its line in the block. See also
 [Actions](docs/configuration.md#actions).
 
-### Upgrading from the flag forms
+### Upgrading from 0.1.0
 
-Earlier versions used flags (`beside LABEL -- CMD`, `beside FILE.md`,
-`beside --review`, `--status`, ...). Those still work, with two changes:
+0.1.0's flag forms are gone; each is now a command:
 
-- A bare word that is neither a command nor a `.md` file is an error
-  instead of creating that file.
-- A command name is that command, never a label: `beside status -- CMD`
-  is an error. Give such a pane its label with
-  `beside run status -- CMD`.
+| 0.1.0                          | now                                     |
+| ------------------------------ | --------------------------------------- |
+| `beside LABEL -- CMD`          | `beside run LABEL -- CMD`               |
+| `beside --watch LABEL -- CMD`  | `beside watch LABEL -- CMD`             |
+| `beside FILE.md`, `\| beside`  | `beside show FILE.md`, `\| beside show` |
+| `beside --review`, `--edit`, … | `beside review`, `beside edit`, …       |
+| `beside --review-comments`     | `beside comments`                       |
+
+A flag form exits 2 and names the commands. `beside --features`
+(the 0.1.0 session-start hook) and `beside --version` still work.
 
 ## What the agent skill does
 
@@ -496,9 +498,14 @@ The `rex-beside` skill tells an agent to:
 - hand its conversation to another agent when you ask ("give this to
   codex"), and reopen an earlier conversation when you refer back to it
 
-[skills/rex-beside/SKILL.md](skills/rex-beside/SKILL.md) is the skill;
-[skills/rex-beside/slow-work.md](skills/rex-beside/slow-work.md) has recipes
-for Terraform, Kubernetes, CI, long test suites and dev servers.
+[skills/rex-beside/SKILL.md](skills/rex-beside/SKILL.md) is the skill. It
+sends the agent to a sub-file only when it needs one:
+[slow-work.md](skills/rex-beside/slow-work.md) (recipes for Terraform,
+Kubernetes, CI, long test suites and dev servers),
+[cowork.md](skills/rex-beside/cowork.md),
+[review.md](skills/rex-beside/review.md),
+[agents.md](skills/rex-beside/agents.md) and
+[threads.md](skills/rex-beside/threads.md).
 
 ## Agent features
 

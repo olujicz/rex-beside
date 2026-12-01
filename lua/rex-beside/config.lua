@@ -148,7 +148,6 @@ function Config.info(args)
         warnings = table.concat(M.warnings or {}, "; "),
         atuin = find("atuin") or "",
         reader = ok_reader and table.concat(reader, " ") or ("error: " .. tostring(reader)),
-        leaf = table.concat({ Viewer.leaf_report(find) }, "|"),
     }
 end
 

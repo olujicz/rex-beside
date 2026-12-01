@@ -82,7 +82,7 @@ rp_do beside_close force=1 >/dev/null
 # No room for a readable column: -p right goes below, and beside says so.
 win="60 40"
 fit
-err=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_HARNESS "$RP_REPO/bin/beside" -p right a -- sleep 60 2>&1 >/dev/null) ||
+err=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_HARNESS "$RP_REPO/bin/beside" run -p right a -- sleep 60 2>&1 >/dev/null) ||
     rp_fail "-p right in a narrow window: $err"
 expect a "0 55 100 45" "no room on the right"
 [ "$err" = "beside: not enough room on the right; opened a below" ] || rp_fail "room note: $err"

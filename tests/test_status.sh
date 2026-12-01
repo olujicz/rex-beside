@@ -13,10 +13,10 @@ record() { # record LABEL: the pane's root status record as {state,app,title,msg
         jq -c '[.records[] | select(.id == null) | {state, app, title, msg}][0]'
 }
 
-cli server -- sh -c 'echo listening; sleep 60' >/dev/null || rp_fail "open server"
-cli failing -- sh -c 'echo "trace line"; exit 3' >/dev/null || rp_fail "open failing"
-cli stopped -k -- sh -c 'kill -INT $$' >/dev/null || rp_fail "open stopped"
-cli kept -k -- sh -c 'echo fine' >/dev/null || rp_fail "open kept"
+cli run server -- sh -c 'echo listening; sleep 60' >/dev/null || rp_fail "open server"
+cli run failing -- sh -c 'echo "trace line"; exit 3' >/dev/null || rp_fail "open failing"
+cli run stopped -k -- sh -c 'kill -INT $$' >/dev/null || rp_fail "open stopped"
+cli run kept -k -- sh -c 'echo fine' >/dev/null || rp_fail "open kept"
 rp_wait "[ \"\$(record kept | jq -r .state)\" = done ]" 10 || rp_fail "kept never reported done: $(record kept)"
 
 # Each state, with the app, the label as title and a useful message.
@@ -29,16 +29,16 @@ record failing | jq -e '.state == "error" and (.msg | test("^Exit 3 after [01]s$
 record kept | jq -e '.msg | startswith("Finished in ")' >/dev/null || rp_fail "kept record: $(record kept)"
 
 # --status lists the panes in reading order with their state.
-out=$(cli --status) || rp_fail "--status failed: $out"
+out=$(cli status) || rp_fail "--status failed: $out"
 printf '%s\n' "$out" | grep -q '^server  *working  *block:[0-9a-f-]* Running sh -c echo listening; sleep 60$' || rp_fail "--status server: $out"
 printf '%s\n' "$out" | grep -q '^failing  *error  *block:[0-9a-f-]* Exit 3 after [01]s$' || rp_fail "--status failing: $out"
-[ "$(cli --status failing | wc -l | tr -d ' ')" = 1 ] || rp_fail "--status LABEL: $(cli --status failing)"
-cli --status nope >/dev/null 2>&1 && rp_fail "--status of a missing label succeeded"
+[ "$(cli status failing | wc -l | tr -d ' ')" = 1 ] || rp_fail "--status LABEL: $(cli status failing)"
+cli status nope >/dev/null 2>&1 && rp_fail "--status of a missing label succeeded"
 
 # A Markdown pane says which file it shows.
 printf '# notes\n' >"$RP_TMP/notes.md"
 REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$(rp_harness_with long "{ markdown_viewer = { 'sh', '-c', 'sleep 60', 'viewer' } }") \
-    "$RP_REPO/bin/beside" "$RP_TMP/notes.md" >/dev/null || rp_fail "open markdown"
-cli --status markdown | grep -q "^markdown  *running  *block:[0-9a-f-]* Showing .*notes.md$" || rp_fail "markdown status: $(cli --status markdown)"
+    "$RP_REPO/bin/beside" show "$RP_TMP/notes.md" >/dev/null || rp_fail "open markdown"
+cli status markdown | grep -q "^markdown  *running  *block:[0-9a-f-]* Showing .*notes.md$" || rp_fail "markdown status: $(cli status markdown)"
 
 exit 0
