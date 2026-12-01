@@ -283,7 +283,7 @@ Its entry has `cowork = true`, and it is not a stack member: one pane,
 never evened out, skipped by `tab_place` and `stack_members`. A right
 stack started while the shell is right of the caller splits the shell in
 half instead of the caller, so the order is always caller, shell, stack. Like an editor, a command never replaces
-it and a bare `beside close` leaves it.
+it and `beside close --finished` or `--all` leaves it.
 
 Nothing runs inside the shell for rex-beside. Everything comes from Rex's
 view of the pane:

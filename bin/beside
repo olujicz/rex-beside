@@ -26,10 +26,10 @@ Opens panes beside your Rex pane, without taking focus.
   show [FILE.md]                show Markdown: FILE (created if missing) or stdin
   view FILE|URL                 show any file or web page in leaf
   edit FILE[:LINE[:COL]]...     open files in your editor
-  review                        review your changes in your review tool
-  comments                      print the comments of the last review
+  review [--comments]           review your changes in your review tool, or
+                                print the last review's comments
   status [LABEL]                list this tab's side panes
-  close [LABEL]                 close a pane, or the finished ones
+  close LABEL|--finished|--all  close a pane, the finished ones, or all
   cowork                        open a shared shell on the right
   suggest TEXT                  type TEXT at the shared shell's prompt
   next                          wait for what happens next in the shared shell
@@ -37,9 +37,9 @@ Opens panes beside your Rex pane, without taking focus.
                                 print the end of one's screen
   handoff AGENT                 continue your conversation in another agent
   resume THREAD                 reopen an earlier agent conversation
-  features                      list what agents use beside for on their own
   keys [--install|--uninstall]  print, add or remove keys for beside's actions
-  doctor [--fix]                check that rex-beside is set up; --fix repairs
+  doctor [--fix|--features]     check that rex-beside is set up; --fix repairs;
+                                --features lists what agents use beside for
   version                       print the version
 
 Run beside help COMMAND (or beside COMMAND --help) for its options.
@@ -139,6 +139,7 @@ EOF
             cat <<'EOF'
 Usage: beside review [-p PLACE] [-w [--timeout DUR]] [--no-focus]
                      [--commits REVSET | --staged] [--all] [--json]
+       beside review --comments [-w [--timeout DUR]] [--all] [--json]
 
 Opens your review tool (leaf, else tuicr, or setup's review_tool) on this
 repository's uncommitted changes beside you, with focus there (--no-focus
@@ -149,15 +150,10 @@ the review is closed, then prints its comments: a summary line, then each
 comment under its file and line. With --timeout DUR, gives up after DUR
 while the review is still open and exits 75. --json prints the comments as
 JSON; --all includes ones from earlier reviews in the same session.
-EOF
-            ;;
-        comments)
-            cat <<'EOF'
-Usage: beside comments [-w [--timeout DUR]] [--all] [--json]
 
-Prints the comments of the review beside last opened for this repository,
-so far; with -w, first waits for it to be closed (exit 75 after
---timeout DUR). --all and --json are as for beside review.
+--comments prints the comments of the review beside last opened for this
+repository, so far, without opening one; with -w, it first waits for that
+review to be closed (exit 75 after --timeout DUR).
 EOF
             ;;
         status)
@@ -170,11 +166,13 @@ EOF
             ;;
         close)
             cat <<'EOF'
-Usage: beside close [--force] [LABEL]
+Usage: beside close [--force] LABEL
+       beside close --finished | --all
 
-Closes the pane labelled LABEL, or every pane rex-beside opened in this
-tab except the editor, the shared shell and, without --force, commands
-still running. Closing the editor refuses while Neovim has unsaved
+Closes the pane labelled LABEL (--force: even while its command runs).
+--finished closes every pane rex-beside opened in this tab except the
+editor, the shared shell and commands still running; --all closes the
+running ones too. Closing the editor refuses while Neovim has unsaved
 changes, and always for other editors.
 EOF
             ;;
@@ -244,15 +242,6 @@ that best matches WORDS. --in AGENT continues it in another agent.
 Prints the new pane's block ID, the agent and the conversation's title.
 EOF
             ;;
-        features)
-            cat <<'EOF'
-Usage: beside features
-
-Lists what agents use beside for on their own, and whether setup's agent
-option turned it off: an agent uses a feature that is off only when you
-ask for a pane.
-EOF
-            ;;
         keys)
             cat <<'EOF'
 Usage: beside keys [--install | --uninstall]
@@ -266,13 +255,15 @@ EOF
             ;;
         doctor)
             cat <<'EOF'
-Usage: beside doctor [--fix]
+Usage: beside doctor [--fix | --features]
 
 Checks that rex-beside is set up and shows what it would use, one line per
 check: ok, WARN, FAIL (each with its fix) or -- (not checked here). Exits 1
 when a check fails. --fix adds the keys (beside keys --install), or
 reloads Rex's config when they are there but not loaded, and prints what
-it changed as "fixed" lines.
+it changed as "fixed" lines. Its feature lines show what agents use beside
+for on their own: one that setup's agent option turned off is used only
+when you ask for a pane. --features prints just those, as a table.
 EOF
             ;;
         version) echo "Usage: beside version" ;;
@@ -450,7 +441,7 @@ keys_uninstall() {
 # are gone; only --features stays, for session-start hooks of 0.1.0.
 sub='' fix=''
 case ${1:-} in
-    run | watch | wait | show | view | edit | review | comments | status | close | cowork | suggest | next | agents | handoff | resume | features | keys | doctor | version | help)
+    run | watch | wait | show | view | edit | review | status | close | cowork | suggest | next | agents | handoff | resume | keys | doctor | version | help)
         sub=$1
         shift
         case ${1:-} in
@@ -462,7 +453,6 @@ case ${1:-} in
         case $sub in
             run | show) ;;
             watch) set -- --watch "$@" ;;
-            comments) set -- --review-comments "$@" ;;
             agents)
                 # --peek is read here; the parser below sees --agents only.
                 peek=''
@@ -536,8 +526,14 @@ case ${1:-} in
                 exit
                 ;;
             doctor)
-                [ "${1:-}" != --fix ] || { fix=1; shift; }
-                set -- --doctor "$@"
+                case $#:${1:-} in
+                    # The parser below sees --features alone, as from 0.1.0.
+                    1:--features) ;;
+                    *)
+                        [ "${1:-}" != --fix ] || { fix=1; shift; }
+                        set -- --doctor "$@"
+                        ;;
+                esac
                 ;;
             suggest)
                 # -- ends the options: the next word is the text.
@@ -548,6 +544,13 @@ case ${1:-} in
         esac
         ;;
     --features | --version) sub=${1#--} ;;
+    comments | features)
+        case $1 in
+            comments) echo "beside: beside comments became beside review --comments" >&2 ;;
+            features) echo "beside: beside features became beside doctor --features" >&2 ;;
+        esac
+        exit 2
+        ;;
     -h | --help) usage; exit 0 ;;
     '') bad_usage ;;
     *)
@@ -557,7 +560,7 @@ case ${1:-} in
 esac
 
 mode='' keep='' kflag='' wait='' pos='' run='' focus=1 place='' tmo=''
-suggestion='' watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus='' force=''
+suggestion='' comments='' finished='' watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus='' force=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
 while [ $# -gt 0 ]; do
@@ -587,6 +590,8 @@ while [ $# -gt 0 ]; do
             ;;
         --staged) [ -z "$scope" ] || bad_usage; scope=staged; shift ;;
         --all) all=1; shift ;;
+        --comments) [ "$sub" = review ] || bad_usage; comments=1; shift ;;
+        --finished) [ "$sub" = close ] || bad_usage; finished=1; shift ;;
         --json) json=1; shift ;;
         --no-focus) nofocus=1; shift ;;
         --close | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --view | --review | --review-comments)
@@ -628,6 +633,7 @@ while [ $# -gt 0 ]; do
 done
 
 [ -z "${th_mode:-}" ] || mode=$th_mode
+[ -z "$comments" ] || mode="review-comments"
 # show takes a file, not a command.
 [ -z "$run" ] || [ "$sub" != show ] || bad_usage
 
@@ -636,7 +642,8 @@ done
 review=''
 case $mode in review | review-comments) review=1 ;; esac
 [ -z "$scope$nofocus" ] || [ "$mode" = review ] || bad_usage
-[ -z "$all$json" ] || [ -n "$review" ] || bad_usage
+[ -z "$json" ] || [ -n "$review" ] || bad_usage
+[ -z "$all" ] || [ -n "$review" ] || [ "$mode" = close ] || bad_usage
 # --force belongs to a command and to --close.
 [ -z "$force" ] || [ -n "$run" ] || [ "$mode" = close ] || bad_usage
 
@@ -866,7 +873,7 @@ review_wait() {
         rw_open=$(review_open block="$1") || exit 1
         [ -n "$rw_open" ] || print_review block="$1"
         if [ -n "$tmo" ]; then
-            echo "beside: the review is still open; run beside comments -w to keep waiting" >&2
+            echo "beside: the review is still open; run beside review --comments -w to keep waiting" >&2
             exit 75
         fi
         # rex wait returned while the tool still runs: don't spin.
@@ -982,8 +989,14 @@ case $mode in
                         *) check ok "$name: $v" ;;
                     esac
                 done
-                off=$(field 5)
-                check ok "agent features${off:+ off}: ${off:-all on}"
+                # One line per feature: name, on or off, what it covers.
+                feats=$(rex_call beside_info features -- search_path="$PATH" 2>/dev/null) || feats=''
+                if [ -n "$feats" ]; then
+                    printf '%s\n' "$feats" | awk -F '\t' '{ printf "ok    feature %-10s %-4s %s\n", $1, $2, $3 }'
+                else
+                    off=$(field 5)
+                    check ok "agent features${off:+ off}: ${off:-all on}"
+                fi
                 state_error=$(field 12)
                 [ -z "$state_error" ] ||
                     check WARN "state file $(field 7) is unreadable ($state_error); fix: none needed, the next beside call moves it aside"
@@ -1166,6 +1179,17 @@ case $mode in
         exit 0
         ;;
     close)
+        # A label, --finished or --all: never a bare close, which used to
+        # close every finished pane.
+        case ${label:+l}${finished:+f}${all:+a}${force:+F} in
+            l | lF | f) ;;
+            a) force=1 ;;
+            '')
+                echo "beside: name a pane to close, or use --finished or --all" >&2
+                exit 2
+                ;;
+            *) bad_usage ;;
+        esac
         set --
         [ -z "$label" ] || set -- label="$label"
         [ -z "$force" ] || set -- "$@" force=1

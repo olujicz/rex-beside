@@ -287,7 +287,7 @@ Markdown pane. From the palette, View File Beside… opens leaf's own picker.
 ```sh
 beside review -w                        # review uncommitted changes, then print the comments
 beside review -w --commits main..HEAD   # review commits instead
-beside comments                         # the comments so far, without waiting
+beside review --comments                # the comments so far, without waiting
 ```
 
 `review` opens your review tool ([leaf](https://leaf.dipxsy.app)'s diff
@@ -316,7 +316,8 @@ comments from earlier reviews of the same changes.
 beside status                            # label, state, block ID, detail
 rex capture -b BLOCK-ID --trim --unwrap  # a pane's text
 beside close tests                       # close one pane, even while it runs
-beside close                             # close the finished ones
+beside close --finished                  # close the finished ones
+beside close --all                       # close them all, running ones too
 ```
 
 Command panes report working, done ("Finished in 12s"), error ("Exit 2
@@ -433,14 +434,14 @@ conversation is never replaced.
 ```sh
 beside doctor         # check the setup and show what it would use
 beside doctor --fix   # and add the keys if they're missing
-beside features       # what agents use beside for on their own
+beside doctor --features  # just what agents use beside for on their own
 beside version
 ```
 
 `doctor` checks that you're in a Rex pane and that the module is loaded and
 compatible with the command. It shows the Markdown viewer, editor and
-review tool it would use, which agent features are
-off, whether it finds the agent skill and its session-start hook, the keys,
+review tool it would use, each agent feature and
+whether it's on, whether it finds the agent skill and its session-start hook, the keys,
 `jq` and whether the state file reads. Each line starts with `ok`, `WARN`,
 `FAIL` or `--` (not checked here); `WARN` and `FAIL` lines end with the
 fix, and a `FAIL` makes it exit 1.
@@ -473,10 +474,21 @@ no other line. Change a key by editing its line in the block. See also
 | `beside --watch LABEL -- CMD`  | `beside watch LABEL -- CMD`             |
 | `beside FILE.md`, `\| beside`  | `beside show FILE.md`, `\| beside show` |
 | `beside --review`, `--edit`, … | `beside review`, `beside edit`, …       |
-| `beside --review-comments`     | `beside comments`                       |
+| `beside --review-comments`     | `beside review --comments`              |
 
 A flag form exits 2 and names the commands. `beside --features`
 (the 0.1.0 session-start hook) and `beside --version` still work.
+
+Three commands changed too:
+
+| 0.1.0                     | now                        |
+| ------------------------- | -------------------------- |
+| `beside comments`         | `beside review --comments` |
+| `beside features`         | `beside doctor --features` |
+| `beside close` (no label) | `beside close --finished`  |
+| `beside close --force`    | `beside close --all`       |
+
+The old forms exit 2 and name the new one.
 
 ## What the agent skill does
 
@@ -529,8 +541,8 @@ require("rex-beside").setup{
 
 All are on unless you set one to `false`. With a feature off, an agent does
 what it would without rex-beside and uses that feature only when you ask
-for a pane. Your own `beside` commands keep every feature. `beside features`
-lists them; the session-start hook hands that list to agents.
+for a pane. Your own `beside` commands keep every feature. `beside doctor`
+lists them (`beside doctor --features` lists only them); the session-start hook hands that list to agents.
 
 The other options (`ratio`, `review_ratio`, `markdown_viewer`, `file_viewer`,
 `review_tool`) are in

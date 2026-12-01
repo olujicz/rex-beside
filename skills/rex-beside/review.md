@@ -16,7 +16,7 @@ review). Don't also paste the diff into chat.
 
 - Keep `--timeout` below your tool's command timeout. Exit 75 means the
   review is still open: tell the user you're waiting, then run
-  `beside comments -w --timeout 9m` until it exits 0.
+  `beside review --comments -w --timeout 9m` until it exits 0.
 - Treat every comment as the user's instruction about that code: fix it,
   or answer it in chat if it's a question, then say what you did for each.
 - `Nothing reviewed: ...` means they closed it without commenting. If they

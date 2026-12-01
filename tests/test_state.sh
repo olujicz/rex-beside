@@ -20,10 +20,10 @@ opened=$(rp_blocks | jq --arg w "$RP_WINDOW" '[.blocks[] | select(.window_id == 
 [ "$opened" = "$n" ] || rp_fail "opened $opened of $n panes: $(cat "$RP_TMP"/err*)"
 listed=$(cli status | wc -l | tr -d ' ')
 [ "$listed" = "$n" ] || rp_fail "--status lists $listed of $n panes"
-cli close --force >/dev/null || rp_fail "--close --force failed"
+cli close --all >/dev/null || rp_fail "close --all failed"
 count() { rp_blocks | jq --arg w "$RP_WINDOW" '[.blocks[] | select(.window_id == $w)] | length'; }
 left=$(count)
-[ "$left" = 1 ] || rp_fail "$((left - 1)) panes left after --close --force"
+[ "$left" = 1 ] || rp_fail "$((left - 1)) panes left after close --all"
 
 # When the state can't be saved, beside fails and closes the pane it
 # opened instead of leaving one it would never touch again.

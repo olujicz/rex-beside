@@ -65,8 +65,8 @@ cli run -k run -- sleep 30 >/dev/null || rp_fail "run: start"
 rp_wait "cli status run | grep -q '^run  *working'" 10 || rp_fail "run never reported working"
 err=$(cli run run -- true 2>&1) && rp_fail "replaced a running command"
 case $err in *"the run pane's command is still running"*"--force"*) ;; *) rp_fail "replace message: $err" ;; esac
-cli close || rp_fail "bare --close failed"
-cli status run | grep -q '^run  *working' || rp_fail "bare --close closed a running command"
+cli close --finished || rp_fail "close --finished failed"
+cli status run | grep -q '^run  *working' || rp_fail "close --finished closed a running command"
 cli run --force run -- true >/dev/null || rp_fail "--force did not replace it"
 # Naming the label closes it.
 cli run -k named -- sleep 30 >/dev/null || rp_fail "named: start"
@@ -74,8 +74,8 @@ rp_wait "cli status named | grep -q '^named  *working'" 10 || rp_fail "named nev
 cli close named || rp_fail "--close LABEL of a running command"
 cli run -k run2 -- sleep 30 >/dev/null || rp_fail "run2: start"
 rp_wait "cli status run2 | grep -q '^run2  *working'" 10 || rp_fail "run2 never reported working"
-cli close --force || rp_fail "--close --force"
-[ "$(rp_count_label run2)" = 0 ] || rp_fail "--close --force left the pane"
+cli close --all || rp_fail "close --all"
+[ "$(rp_count_label run2)" = 0 ] || rp_fail "close --all left the pane"
 cli status --force >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--force with --status"
 
 # Usage errors.

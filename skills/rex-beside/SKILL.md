@@ -19,7 +19,7 @@ line what is open where. Focus stays with the user, except for
    says why) and work without it. Leave `beside doctor --fix` and
    `beside keys --install`, which change the user's config, to the user.
 3. A session-start note lists which features are on. Without one, run
-   `beside features`. When a feature is `off`, the user turned it off: work
+   `beside doctor --features`. When a feature is `off`, the user turned it off: work
    without beside for it unless they ask for a pane.
 4. Always start with the command (`beside run LABEL -- CMD`);
    `beside help COMMAND` shows its options.
@@ -142,7 +142,7 @@ beside close LABEL
   `running`; the editor `editing`. Read a pane by block ID: labels repeat
   across tabs.
 - Close by label what you no longer need; that stops a command still
-  running. Never run a bare `beside close`: it closes every finished pane
-  in the tab, including ones the user is reading.
+  running. Never use `beside close --finished` or `--all`: they close
+  panes the user may be reading.
 - Leave panes the user is likely watching, such as a dev server, and
   mention them in your summary.
