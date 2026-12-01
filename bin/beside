@@ -950,7 +950,7 @@ case $mode in
             set -- search_path="$PATH"
             [ -z "${VISUAL:-}" ] || set -- "$@" visual="$VISUAL"
             [ -z "${EDITOR:-}" ] || set -- "$@" editor="$EDITOR"
-            fields='version viewer editor review features_off ratio state warnings protocol atuin reader leaf state_error review_ratio'
+            fields='version viewer editor review features_off ratio state warnings protocol atuin reader state_error review_ratio'
             # shellcheck disable=SC2086 # a list of field names
             if info=$(rex_call beside_info $fields -- "$@" 2>/dev/null); then
                 field() { printf '%s\n' "$info" | sed -n "$1p"; }
@@ -978,17 +978,12 @@ case $mode in
                         *) check ok "$name: $v" ;;
                     esac
                 done
-                # LEVEL|TEXT: which leaf is installed (docs/leaf.md).
-                leaf_line=$(field 12)
-                leaf_level=${leaf_line%%|*}
-                [ "$leaf_level" != warn ] || leaf_level=WARN
-                [ -z "$leaf_line" ] || check "$leaf_level" "${leaf_line#*|}"
                 off=$(field 5)
                 check ok "agent features${off:+ off}: ${off:-all on}"
-                state_error=$(field 13)
+                state_error=$(field 12)
                 [ -z "$state_error" ] ||
                     check WARN "state file $(field 7) is unreadable ($state_error); fix: none needed, the next beside call moves it aside"
-                ratio="$(field 6)%" review_ratio=$(field 14)
+                ratio="$(field 6)%" review_ratio=$(field 13)
                 # An older module has no review_ratio field.
                 [ -z "$review_ratio" ] || [ "$review_ratio%" = "$ratio" ] || ratio="$ratio (a review $review_ratio%)"
                 check ok "a new column or row takes $ratio; state: $(field 7)"

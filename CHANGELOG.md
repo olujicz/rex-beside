@@ -28,15 +28,6 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 - `review_ratio` in `setup{}` sizes the review pane on its own, so a
   review can take, say, 70% of your pane while other panes keep `ratio`.
   `beside doctor` shows it when it differs from `ratio`.
-- `beside doctor` has a leaf line: the leaf reader, leaf-markdown-viewer
-  (with what it can't do), a reader that can't load its config (such as
-  leaf-markdown-viewer's leftover `config.toml`), or no leaf.
-  `docs/leaf.md` compares the two programs called leaf and says how to
-  switch; the README, the configuration guide and the skill point to it.
-- `install.sh` notes what's missing for leaf: the reader itself, swapping
-  out `leaf-markdown-viewer`, or `leaf rex install` for leaf's palette
-  actions. The README has a new leaf section with these steps and
-  suggested reader settings.
 - `beside review` uses leaf's diff view (leaf.dipxsy.app) when it is
   installed, and tuicr otherwise. leaf also reviews staged changes
   (`--staged`). The comments you write in leaf come back through

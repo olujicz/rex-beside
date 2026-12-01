@@ -167,10 +167,7 @@ beside view -p right https://example.com/post
 For files the user wants to read rather than edit: PDF, EPUB, Word,
 PowerPoint, Excel, CSV, pictures, HTML, a web page. It needs leaf from
 leaf.dipxsy.app (`beside doctor` shows the file viewer); without it, tell
-the user and don't install it yourself. "leaf" can mean two programs:
-`beside doctor`'s leaf line says which is installed. If it is
-leaf-markdown-viewer or the reader can't load its config, quote that line
-and point to rex-beside's `docs/leaf.md`; don't swap them yourself. One
+the user and don't install it yourself. One
 `viewer` pane: a second file replaces it. Focus stays with you.
 
 ## Open a file for the user (`files`)

@@ -187,11 +187,8 @@ viewer:
 brew install deepanshumishraa/tap/leaf
 ```
 
-Another program, `leaf-markdown-viewer`, also installs a `leaf` command and
-only shows Markdown. `beside doctor` says which one you have, and
-`install.sh` notes what's left to do. [docs/leaf.md](docs/leaf.md) compares
-the two and covers switching, `leaf rex install` for leaf's palette
-actions, and suggested reader settings.
+Another program, `leaf-markdown-viewer`, also installs a `leaf` command but
+only shows Markdown; `beside view` and `beside review` need the reader.
 
 ## Usage
 
@@ -442,8 +439,7 @@ beside version
 
 `doctor` checks that you're in a Rex pane and that the module is loaded and
 compatible with the command. It shows the Markdown viewer, editor and
-review tool it would use, which of the two leafs is installed and whether
-its config loads ([docs/leaf.md](docs/leaf.md)), which agent features are
+review tool it would use, which agent features are
 off, whether it finds the agent skill and its session-start hook, the keys,
 `jq` and whether the state file reads. Each line starts with `ok`, `WARN`,
 `FAIL` or `--` (not checked here); `WARN` and `FAIL` lines end with the
