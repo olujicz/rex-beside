@@ -127,7 +127,9 @@ end
 -- A tool is a table: name, program, open (argv with a {scope} element),
 -- scopes (scope -> args that replace {scope}; {revset} in them is filled
 -- in), and result(repo, record, run, all) -> a checked result, or nil and
--- why.
+-- why. Optional: usable(path, probe) -> whether the program found is the
+-- right one, and before_open(repo, run) -> fields to add to the review's
+-- record before the pane opens.
 -- run(argv) runs a program in the repo: ok, stdout, stderr.
 
 local scope_names = { worktree = true, staged = true, commits = true }
@@ -248,7 +250,90 @@ function tuicr.result(self, repo, record, run, all)
     return Review.tuicr_result(row, comments, record, all)
 end
 
-Review.review_tools = { tuicr }
+-- leaf (leaf.dipxsy.app) keeps diff comments in its own store, each under
+-- its diff's key: "diff:git:ROOT:" then "working", "staged" or
+-- "range:REVSET", ROOT being the repository's resolved path. Comment ids
+-- only grow, so a review's own comments are those after the newest id when
+-- it opened.
+
+-- The end of the key leaf saves a review's comments under.
+function Review.leaf_key_tail(record)
+    if record.scope == "staged" then return "staged" end
+    if record.scope == "commits" then return "range:" .. tostring(record.revset) end
+    return "working"
+end
+
+-- The newest comment id in leaf comments --json, or 0.
+function Review.leaf_last_id(comments)
+    local last = 0
+    for _, c in ipairs(type(comments) == "table" and comments or {}) do
+        if type(c) == "table" and type(c.id) == "number" and c.id > last then last = c.id end
+    end
+    return last
+end
+
+-- leaf's comments on the review's diff as a result. roots: the
+-- repository's paths, as git prints it and resolved. Comments up to
+-- record.leaf_last_id were written before the review opened and are left
+-- out unless all. leaf counts no reviewed files, and closing it without a
+-- comment is a review with no comments.
+function Review.leaf_result(comments, roots, record, all)
+    local keys = {}
+    for _, root in ipairs(roots) do
+        keys["diff:git:" .. root .. ":" .. Review.leaf_key_tail(record)] = true
+    end
+    local since = record.leaf_last_id or 0
+    local list = {}
+    for _, c in ipairs(comments or {}) do
+        if type(c) ~= "table" then return nil, "leaf printed a comment that isn't a JSON object" end
+        if keys[c.key] and (all or (type(c.id) == "number" and c.id > since)) then
+            list[#list + 1] = {
+                path = c.file,
+                start_line = c.start_line,
+                end_line = c.end_line,
+                side = c.side,
+                body = c.body,
+            }
+        end
+    end
+    return Review.check_review_result({ status = "ok", comments = list })
+end
+
+-- leaf comments --json, decoded: a list, or nil and why.
+local function leaf_comments(self, run)
+    local ok, out, err = run({ self.path, "comments", "--json" })
+    if not ok then return nil, err end
+    local list = decode(out)
+    if type(list) ~= "table" then return nil, "leaf comments printed no JSON" end
+    return list
+end
+
+local leaf = {
+    name = "leaf",
+    program = "leaf",
+    open = { "leaf", "diff", "{scope}" },
+    scopes = { worktree = {}, staged = { "--staged" }, commits = { "--range", "{revset}" } },
+}
+
+-- Only the reader from leaf.dipxsy.app reviews; leaf-markdown-viewer is
+-- also called leaf.
+function leaf.usable(path, probe) return Viewer.is_leaf_reader(path, probe) end
+
+function leaf.before_open(self, _, run)
+    return { leaf_last_id = Review.leaf_last_id(leaf_comments(self, run)) }
+end
+
+function leaf.result(self, repo, record, run, all)
+    local list, why = leaf_comments(self, run)
+    if not list then return nil, why end
+    local roots = { repo }
+    local ok, real = run({ "/bin/pwd", "-P" })
+    if ok then roots[2] = (real:gsub("\n$", "")) end
+    return Review.leaf_result(list, roots, record, all)
+end
+
+-- Tried in order when setup names no review_tool.
+Review.review_tools = { leaf, tuicr }
 
 -- A custom tool from setup{ review_tool = { open, comments, scopes, name? } }:
 -- argv lists only, so setup never runs anything. Returns the tool, or nil
@@ -296,8 +381,8 @@ end
 
 -- The tool to use, with path set to its program: setup's review_tool (a
 -- built-in's name or a custom table), else the first built-in installed.
--- find(name) returns a path or nil.
-function Review.resolve_review_tool(configured, find)
+-- find(name) returns a path or nil; probe is as for Viewer.is_leaf_reader.
+function Review.resolve_review_tool(configured, find, probe)
     local function located(tool)
         local copy = {}
         for k, v in pairs(tool) do
@@ -306,6 +391,15 @@ function Review.resolve_review_tool(configured, find)
         local program = tool.program
         copy.path = program:find("/", 1, true) and program or find(program)
         if not copy.path then error("review tool not found: " .. program, 0) end
+        if tool.usable and not tool.usable(copy.path, probe) then
+            error(
+                ("%s at %s isn't the one that reviews; see beside doctor"):format(
+                    tool.name,
+                    copy.path
+                ),
+                0
+            )
+        end
         return copy
     end
     if type(configured) == "table" then
@@ -320,9 +414,14 @@ function Review.resolve_review_tool(configured, find)
         error("unknown review tool: " .. tostring(configured), 0)
     end
     for _, tool in ipairs(Review.review_tools) do
-        if find(tool.program) then return located(tool) end
+        local path = find(tool.program)
+        if path and (not tool.usable or tool.usable(path, probe)) then return located(tool) end
     end
-    error("no review tool found; install tuicr (brew install tuicr) or set review_tool", 0)
+    error(
+        "no review tool found; install leaf (brew install deepanshumishraa/tap/leaf)"
+            .. " or tuicr (brew install tuicr), or set review_tool",
+        0
+    )
 end
 
 -- The pane's argv for a scope: open with its program's path, and the
@@ -392,6 +491,11 @@ function Review.open_review(ctx, args)
         revset = args.revset,
         opened_at = os.date("!%Y-%m-%dT%H:%M:%S"),
     }
+    if tool.before_open then
+        for k, v in pairs(tool:before_open(repo, runner(repo, args.search_path))) do
+            record[k] = v
+        end
+    end
     local block_id, note = Panes.open_beside(ctx, {
         label = "review",
         argv = argv,

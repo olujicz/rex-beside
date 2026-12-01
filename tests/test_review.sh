@@ -220,4 +220,41 @@ case $out in *"fake exited with an error; see the review pane"*) ;; *) rp_fail "
 rm -f "$F/fail"
 rv --close review 2>/dev/null
 
+# ---- leaf, the default ------------------------------------------------------
+# A fake leaf: the reader's usage for --help; diff writes its arguments and
+# waits for quit; comments --json prints L/comments.json. Comments written
+# before the review opened, or on another diff, aren't the review's.
+L=$RP_TMP/leaf
+mkdir -p "$L/bin"
+cat >"$L/bin/leaf" <<EOF
+#!/bin/sh
+case \${1:-} in
+    --help) echo 'Usage: leaf [open] [file.pdf | file.md]' ;;
+    diff) shift; printf '%s\n' "\$@" >"$L/args"; while [ ! -e "$L/quit" ]; do sleep 0.1; done; rm -f "$L/quit" ;;
+    comments) cat "$L/comments.json" ;;
+esac
+EOF
+chmod +x "$L/bin/leaf"
+real=$(cd "$REPO" && pwd -P)
+printf '[{"key":"diff:git:%s:working","id":3,"file":"a.txt","side":"new","start_line":1,"end_line":1,"state":"draft","body":"Earlier."}]\n' \
+    "$real" >"$L/comments.json"
+plain=$(rp_harness_with plain "{}")
+rl() { a=$1; shift; REX_BLOCK=$RP_BLOCK rex do "$plain" --action "$a" cwd="$REPO" search_path="$L/bin:$PATH" "$@"; }
+out=$(rl beside_review scope=staged focus=0) || rp_fail "leaf review failed: $out"
+printf '%s' "$out" | jq -e '.tool == "leaf"' >/dev/null || rp_fail "leaf isn't the default: $out"
+rp_wait "[ -s '$L/args' ]" 10 || rp_fail "leaf diff never ran"
+[ "$(cat "$L/args")" = --staged ] || rp_fail "leaf args: $(cat "$L/args")"
+cat >"$L/comments.json" <<EOF
+[{"key":"diff:git:$real:working","id":3,"file":"a.txt","side":"new","start_line":1,"end_line":1,"state":"draft","body":"Earlier."},
+ {"key":"diff:git:$real:staged","id":4,"file":"a.txt","side":"new","start_line":2,"end_line":2,"state":"draft","body":"Why b?"},
+ {"key":"diff:git:/elsewhere:staged","id":5,"file":"x","side":"new","start_line":1,"end_line":1,"state":"draft","body":"Not here."}]
+EOF
+: >"$L/quit"
+rp_wait "[ \"\$(rp_count_label review)\" = 0 ]" 10 || rp_fail "leaf review pane didn't close"
+out=$(rl beside_review_comments) || rp_fail "leaf comments failed: $out"
+[ "$(printf '%s' "$out" | jq -r .text)" = "1 comment.
+
+a.txt:2 (new)
+Why b?" ] || rp_fail "leaf text: $(printf '%s' "$out" | jq -r .text)"
+
 exit 0

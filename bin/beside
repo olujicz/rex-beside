@@ -141,7 +141,7 @@ EOF
 Usage: beside review [-p PLACE] [-w [--timeout DUR]] [--no-focus]
                      [--commits REVSET | --staged] [--all] [--json]
 
-Opens your review tool (tuicr, or setup's review_tool) on this
+Opens your review tool (leaf, else tuicr, or setup's review_tool) on this
 repository's uncommitted changes beside you, with focus there (--no-focus
 keeps it here). --commits REVSET reviews commits instead, --staged only
 staged changes where the tool can. With -w, waits until the review is

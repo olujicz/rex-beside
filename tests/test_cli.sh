@@ -141,7 +141,9 @@ out=$(cli --doctor) || rp_fail "--doctor failed: $out"
 printf '%s' "$out" | grep -q "^ok    module .* loaded in Rex" || rp_fail "--doctor module line: $out"
 printf '%s' "$out" | grep -q "^ok    Markdown viewer: " || rp_fail "--doctor viewer line: $out"
 # The review tool: found on PATH, else a warning (reviews are optional).
+# A leaf that only shows Markdown is passed over for tuicr.
 mkdir -p "$RP_TMP/rbin" && printf '#!/bin/sh\n' >"$RP_TMP/rbin/tuicr" && chmod +x "$RP_TMP/rbin/tuicr"
+printf '#!/bin/sh\necho "Usage:  leaf [OPTIONS] [file.md]"\n' >"$RP_TMP/rbin/leaf" && chmod +x "$RP_TMP/rbin/leaf"
 out=$(PATH="$RP_TMP/rbin:$PATH" cli --doctor)
 printf '%s' "$out" | grep -q "^ok    review tool: tuicr ($RP_TMP/rbin/tuicr)" || rp_fail "--doctor review line: $out"
 out=$(PATH=/usr/bin:/bin:$(dirname "$(command -v rex)") cli --doctor)

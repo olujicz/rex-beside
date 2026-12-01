@@ -75,9 +75,10 @@ Required:
 
 Optional:
 
-- [tuicr](https://tuicr.dev/) for `beside review`.
 - [leaf](https://leaf.dipxsy.app) for `beside view` (PDFs, EPUBs, Office
-  files, pictures, web pages). It also becomes the Markdown viewer.
+  files, pictures, web pages) and `beside review`. It also becomes the
+  Markdown viewer.
+- [tuicr](https://tuicr.dev/) for `beside review` when leaf isn't installed.
 - `jq` for `install.sh --skills` to add the agent hook.
 - [Atuin](https://atuin.sh) 18.25 or later for `beside handoff` and
   `beside resume`.
@@ -273,7 +274,8 @@ beside review -w --commits main..HEAD   # review commits instead
 beside comments                         # the comments so far, without waiting
 ```
 
-`review` opens your review tool ([tuicr](https://tuicr.dev/) unless you set
+`review` opens your review tool ([leaf](https://leaf.dipxsy.app)'s diff
+view, else [tuicr](https://tuicr.dev/), unless you set
 [`review_tool`](docs/configuration.md#review-tools)) in a pane labelled
 `review`. You read the diff and comment on lines. With `-w`, beside waits
 until you close the review and prints your comments:
