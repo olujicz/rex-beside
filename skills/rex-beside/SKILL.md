@@ -20,7 +20,9 @@ long output. Open it, then say in one line what is open where.
    normally and skip this skill.
 2. If `beside` isn't on PATH, or a call fails with a message about `setup{}`
    or the module's version, tell the user rex-beside isn't set up
-   (`beside doctor` shows why) and run the command normally.
+   (`beside doctor` shows why; its `FAIL` and `WARN` lines end with the
+   fix) and run the command normally. Leave `beside doctor --fix` and
+   `beside keys --install`, which change the user's config, to the user.
 3. `beside help COMMAND` shows a command's options. The flag forms of
    earlier versions (`beside LABEL -- CMD`, `beside --review`) still work,
    except for a LABEL that names a command: use `beside run LABEL -- CMD`.

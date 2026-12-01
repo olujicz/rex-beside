@@ -224,9 +224,9 @@ Three more actions back `beside comments`, `beside suggest` and
 `beside_cowork_next` (Check the Cowork Shell).
 
 The `beside` command calls the same actions with arguments, as do
-`rex do beside_run label=tests argv='["npm","test"]'` and scripts. To put
-one on a key, use `rex.bind` in your `init.lua`, for example
-`rex.bind("ctrl+cmd+m", "beside_markdown")`.
+`rex do beside_run label=tests argv='["npm","test"]'` and scripts. To put the actions on keys, run `beside keys --install` (see
+[Palette and keys](../README.md#palette-and-keys)), or use `rex.bind` in
+your `init.lua`, for example `rex.bind("ctrl+cmd+m", "beside_markdown")`.
 
 The Markdown and editor actions run `git` and look up programs on the
 machine Rex runs on. So they don't work yet for a pane on a remote host;

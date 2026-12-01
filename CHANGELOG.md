@@ -5,6 +5,12 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside keys` prints a block of `rex.bind` lines that puts beside's
+  actions on ctrl+cmd+b, then a letter; `--install` appends it to the Rex
+  config once and reloads it, and `--uninstall` removes just that block.
+- `beside doctor` prints `ok`, `WARN`, `FAIL` or `--` lines, each `WARN`
+  and `FAIL` with its fix, and also checks the keys, the session-start
+  hook, `jq` and the state file; `doctor --fix` adds missing keys.
 - `beside doctor` has a leaf line: the leaf reader, leaf-markdown-viewer
   (with what it can't do), a reader that can't load its config (such as
   leaf-markdown-viewer's leftover `config.toml`), or no leaf.

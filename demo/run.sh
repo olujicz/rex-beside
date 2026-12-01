@@ -266,6 +266,13 @@ shown "git log --format='- %s' | beside"
 } | "$rp" >/dev/null || exit 1
 pause
 
+step "Keys for the palette actions"
+say "beside keys prints a block for your Rex config that puts the actions on"
+say "ctrl+cmd+b, then a letter; beside keys --install adds it. The demo only prints it."
+shown "beside keys"
+"$rp" keys | grep '^rex.bind' | indent
+pause
+
 step "Close panes by label"
 shown "beside close tests"
 "$rp" close tests
