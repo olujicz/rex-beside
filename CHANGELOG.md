@@ -5,6 +5,10 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `install.sh` notes what's missing for leaf: the reader itself, swapping
+  out `leaf-markdown-viewer`, or `leaf rex install` for leaf's palette
+  actions. The README has a new leaf section with these steps and
+  suggested reader settings.
 - `beside review` uses leaf's diff view (leaf.dipxsy.app) when it is
   installed, and tuicr otherwise. leaf also reviews staged changes
   (`--staged`). The comments you write in leaf come back through
