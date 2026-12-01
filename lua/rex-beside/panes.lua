@@ -306,11 +306,14 @@ function Panes.pane_state(ctx, block_id, entry)
     if state then return state, msg end
     local process = core.terminal_call("process", ctx.session_id, block_id)
     if process and process.child then return "running", entry and entry.detail or "" end
-    if process and process.last_exit ~= nil then
-        local code = type(process.last_exit) == "table" and process.last_exit.code
-            or process.last_exit
-        return "exited", "exit " .. tostring(code)
+    -- Rex reports last_exit as { exit_code, error }; a process killed by a
+    -- signal has only error.
+    local exit = process and process.last_exit
+    if type(exit) == "table" then
+        if exit.exit_code ~= nil then return "exited", "exit " .. tostring(exit.exit_code) end
+        return "exited", tostring(exit.error or "")
     end
+    if exit ~= nil then return "exited", "exit " .. tostring(exit) end
     return "unknown", ""
 end
 
