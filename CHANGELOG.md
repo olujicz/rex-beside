@@ -5,6 +5,9 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `review_ratio` in `setup{}` sizes the review pane on its own, so a
+  review can take, say, 70% of your pane while other panes keep `ratio`.
+  `beside doctor` shows it when it differs from `ratio`.
 - `beside doctor` has a leaf line: the leaf reader, leaf-markdown-viewer
   (with what it can't do), a reader that can't load its config (such as
   leaf-markdown-viewer's leftover `config.toml`), or no leaf.

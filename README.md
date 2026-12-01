@@ -348,8 +348,9 @@ pane goes where the tab's last one went, and the tab's first pane goes on
 the right when your pane is at least 1.5 times as wide as tall (measured in
 pixels), else below.
 
-The first pane in a place takes `ratio` (45% by default) of your pane; later
-ones share that space evenly. Closing one evens out the rest. The right
+The first pane in a place takes `ratio` (45% by default) of your pane, and a
+review takes `review_ratio` when you set one; later ones share that space
+evenly. Closing one evens out the rest. The right
 column is full height only when it comes first. A new pane that would get
 under 30 columns or 6 rows goes in the other place if that has room, and
 beside says so on stderr.
@@ -502,7 +503,8 @@ what it would without rex-beside and uses that feature only when you ask
 for a pane. Your own `beside` commands keep every feature. `beside features`
 lists them; the session-start hook hands that list to agents.
 
-The other options (`ratio`, `markdown_viewer`, `file_viewer`, `review_tool`) are in
+The other options (`ratio`, `review_ratio`, `markdown_viewer`, `file_viewer`,
+`review_tool`) are in
 [docs/configuration.md](docs/configuration.md).
 
 ## Development

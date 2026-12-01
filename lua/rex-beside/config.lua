@@ -82,6 +82,12 @@ function Config.check_config(opts, warn)
             else
                 warn("ratio must be a number from 1 to 99; using " .. default_ratio)
             end
+        elseif k == "review_ratio" then
+            if type(v) == "number" and v >= 1 and v <= 99 then
+                config.review_ratio = v
+            else
+                warn("review_ratio must be a number from 1 to 99; using ratio")
+            end
         elseif k == "markdown_viewer" then
             if core.is_string_list(v) then
                 config.markdown_viewer = v
@@ -130,6 +136,7 @@ function Config.info(args)
         version = M.version,
         protocol = M.protocol,
         ratio = config.ratio,
+        review_ratio = config.review_ratio or config.ratio,
         viewer = ok and table.concat(viewer, " ") or ("error: " .. tostring(viewer)),
         editor = editor_text or ("error: " .. tostring(editor)),
         review = ok_review and (review.name .. " (" .. review.path .. ")")

@@ -14,6 +14,7 @@ themselves, see the [README](../README.md#usage) and `beside help COMMAND`.
 ```lua
 require("rex-beside").setup{
   ratio = 45,              -- size of a new column or row, in percent (1-99)
+  review_ratio = nil,      -- the same for a review; nil uses ratio
   markdown_viewer = nil,   -- see Markdown viewers; nil picks one for you
   file_viewer = nil,       -- for beside view; nil uses leaf from leaf.dipxsy.app
   review_tool = nil,       -- "leaf", "tuicr" or a table; see Review tools

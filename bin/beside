@@ -144,11 +144,12 @@ Usage: beside review [-p PLACE] [-w [--timeout DUR]] [--no-focus]
 Opens your review tool (leaf, else tuicr, or setup's review_tool) on this
 repository's uncommitted changes beside you, with focus there (--no-focus
 keeps it here). --commits REVSET reviews commits instead, --staged only
-staged changes where the tool can. With -w, waits until the review is
-closed, then prints its comments: a summary line, then each comment under
-its file and line. With --timeout DUR, gives up after DUR while the review
-is still open and exits 75. --json prints the comments as JSON; --all
-includes ones from earlier reviews in the same session.
+staged changes where the tool can. A review that starts a column or row
+takes setup's review_ratio of your pane, else ratio. With -w, waits until
+the review is closed, then prints its comments: a summary line, then each
+comment under its file and line. With --timeout DUR, gives up after DUR
+while the review is still open and exits 75. --json prints the comments as
+JSON; --all includes ones from earlier reviews in the same session.
 EOF
             ;;
         comments)
@@ -779,7 +780,7 @@ case $mode in
             set -- search_path="$PATH"
             [ -z "${VISUAL:-}" ] || set -- "$@" visual="$VISUAL"
             [ -z "${EDITOR:-}" ] || set -- "$@" editor="$EDITOR"
-            fields='version viewer editor review features_off ratio state warnings protocol atuin reader leaf'
+            fields='version viewer editor review features_off ratio state warnings protocol atuin reader leaf review_ratio'
             # shellcheck disable=SC2086 # a list of field names
             if info=$(rex_call beside_info $fields -- "$@" 2>/dev/null); then
                 field() { printf '%s\n' "$info" | sed -n "$1p"; }
@@ -812,7 +813,10 @@ case $mode in
                 [ -z "$leaf_line" ] || check "${leaf_line%%|*}" "${leaf_line#*|}"
                 off=$(field 5)
                 check ok "agent features${off:+ off}: ${off:-all on}"
-                check ok "a new column or row takes $(field 6)%; state: $(field 7)"
+                ratio="$(field 6)%" review_ratio=$(field 13)
+                # An older module has no review_ratio field.
+                [ -z "$review_ratio" ] || [ "$review_ratio%" = "$ratio" ] || ratio="$ratio (a review $review_ratio%)"
+                check ok "a new column or row takes $ratio; state: $(field 7)"
                 warnings=$(field 8)
                 [ -z "$warnings" ] || check warn "setup{} options: $warnings"
                 atuin=$(field 10)
