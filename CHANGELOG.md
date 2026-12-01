@@ -3,7 +3,7 @@
 Versions follow [Semantic Versioning](https://semver.org). Releases are
 tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
-## Unreleased
+## 0.2.0 (2026-12-01)
 
 - The agent skill is half as long: SKILL.md keeps the common path, and
   reviews, other agents and conversation handoff moved to `review.md`,
