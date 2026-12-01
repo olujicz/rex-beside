@@ -134,37 +134,11 @@ end
 
 local scope_names = { worktree = true, staged = true, commits = true }
 
--- Days from 1970-01-01 to a date (Howard Hinnant's days_from_civil).
-local function days_from_civil(y, m, d)
-    y = m <= 2 and y - 1 or y
-    local era = math.floor(y / 400)
-    local yoe = y - era * 400
-    local mp = (m + 9) % 12
-    local doy = math.floor((153 * mp + 2) / 5) + d - 1
-    local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
-    return era * 146097 + doe - 719468
-end
-
--- An ISO 8601 time (T or a space between date and time, optional
--- fractions, and Z or an offset; none means UTC) as UTC
--- "YYYY-MM-DDTHH:MM:SS", which compares as a string; nil when it isn't one.
+-- An ISO 8601 time (see core.epoch) as UTC "YYYY-MM-DDTHH:MM:SS", which
+-- compares as a string; nil when it isn't one.
 function Review.utc_stamp(s)
-    if type(s) ~= "string" then return nil end
-    local y, mo, d, h, mi, sec, rest =
-        s:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)[T ](%d%d):(%d%d):(%d%d)[%.%d]*(.*)$")
-    if not y then return nil end
-    local t = days_from_civil(tonumber(y), tonumber(mo), tonumber(d)) * 86400
-        + tonumber(h) * 3600
-        + tonumber(mi) * 60
-        + tonumber(sec)
-    local sign, oh, om = rest:match("^%s*([+-])(%d%d):?(%d%d)$")
-    if sign then
-        local offset = tonumber(oh) * 3600 + tonumber(om) * 60
-        t = sign == "+" and t - offset or t + offset
-    elseif rest ~= "" and rest ~= "Z" then
-        return nil
-    end
-    return os.date("!%Y-%m-%dT%H:%M:%S", t)
+    local t = core.epoch(s)
+    return t and os.date("!%Y-%m-%dT%H:%M:%S", t)
 end
 
 -- The review's tuicr session: the newest one updated since the review

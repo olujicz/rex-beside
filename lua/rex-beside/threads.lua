@@ -77,13 +77,7 @@ end
 -- One line of text for a thread: its title, else its first message, at
 -- most 70 characters (not bytes, so a character is never cut in two).
 function Threads.thread_title(t)
-    local text = (t.title or t.preview or t.last_reply or "(no messages)"):gsub("%s+", " ")
-    local chars = {}
-    for ch in text:gmatch("[%z\1-\127\192-\253][\128-\191]*") do
-        chars[#chars + 1] = ch
-        if #chars > 70 then return table.concat(chars, "", 1, 69) .. "…" end
-    end
-    return text
+    return core.one_line(t.title or t.preview or t.last_reply or "(no messages)", 70)
 end
 
 -- "Codex · ~/repo · 2026-11-30" for a picker's subtitle.

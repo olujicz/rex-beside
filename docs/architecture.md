@@ -336,7 +336,13 @@ known agents. It reads the command line with `ps` when an interpreter such
 as node or python runs the agent. `git rev-parse` in each agent's folder
 tells whether it shares the caller's checkout or only its repository;
 the branch comes from a separate `git symbolic-ref`, since asking
-`rev-parse` for it fails in a repository with no commits yet.
+`rev-parse` for it fails in a repository with no commits yet. The state,
+message and `updated_at` come from the root record of the pane's
+`terminal.program_status`; "since" is `updated_at` against `os.time()`
+in the server, so both use the server's clock. The report's columns are
+program, state, session, folder, branch, relation, since and message;
+new ones go at the end. `--peek` finds the row or block the same way and
+prints the last 20 lines of `Cowork.screen_text`, read-only.
 
 ## Threads
 

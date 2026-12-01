@@ -5,6 +5,12 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside agents` numbers its rows and shows how long each agent has been
+  in its state and, last, its status message, such as what a blocked one
+  waits for. The report's new columns (since, message) come after the old
+  ones. `beside agents --peek N` (or a block ID) prints the last 20 lines
+  of that agent's screen without typing into or focusing its pane; a row
+  or block that is no agent exits 2.
 - `beside doctor` has a leaf line: the leaf reader, leaf-markdown-viewer
   (with what it can't do), a reader that can't load its config (such as
   leaf-markdown-viewer's leftover `config.toml`), or no leaf.
