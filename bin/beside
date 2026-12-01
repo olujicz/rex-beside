@@ -46,9 +46,6 @@ Run beside help COMMAND (or beside COMMAND --help) for its options.
 DUR is 30, 30s, 5m or 1h. Outside Rex, beside run runs CMD here (also with
 -w, but not with --timeout); everything else needs Rex. Needs
 require("rex-beside").setup{} in the Rex init.lua.
-The flag forms of earlier versions (beside LABEL -- CMD, beside FILE.md,
-beside --review, ...) still work; a LABEL that names a command needs
-beside run LABEL -- CMD.
 EOF
 }
 
@@ -448,11 +445,9 @@ keys_uninstall() {
     keys_reload
 }
 
-# Commands: COMMAND [ARGS...] becomes the flag form the loop below reads.
-# A first word that names a command is always that command, never a label
-# in the flag form LABEL [OPTIONS] -- CMD: run and watch need a label
-# before --, and the others run no command (beside run status -- CMD
-# labels a pane status).
+# Commands: COMMAND [ARGS...] becomes the internal flags the loop below
+# reads. The flag forms of 0.1.0 (beside LABEL -- CMD, beside --review)
+# are gone; only --features stays, for session-start hooks of 0.1.0.
 sub='' fix=''
 case ${1:-} in
     run | watch | wait | show | view | edit | review | comments | status | close | cowork | suggest | next | agents | handoff | resume | features | keys | doctor | version | help)
@@ -552,6 +547,13 @@ case ${1:-} in
             *) set -- "--$sub" "$@" ;;
         esac
         ;;
+    --features | --version) sub=${1#--} ;;
+    -h | --help) usage; exit 0 ;;
+    '') bad_usage ;;
+    *)
+        echo "beside: no command $1; run beside help (0.1.0's flag forms became commands: beside run LABEL -- CMD, beside review, ...)" >&2
+        exit 2
+        ;;
 esac
 
 mode='' keep='' kflag='' wait='' pos='' run='' focus=1 place='' tmo=''
@@ -568,7 +570,7 @@ while [ $# -gt 0 ]; do
             tmo=$(dur_secs "$2") || exit
             shift 2
             ;;
-        --watch) watch=1; shift ;;
+        --watch) [ "$sub" = watch ] || bad_usage; watch=1; shift ;;
         --every)
             [ $# -ge 2 ] || bad_usage
             every=$(dur_secs "$2") || exit
@@ -588,16 +590,19 @@ while [ $# -gt 0 ]; do
         --json) json=1; shift ;;
         --no-focus) nofocus=1; shift ;;
         --close | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --view | --review | --review-comments)
-            [ -z "$mode" ] || bad_usage; mode=${1#--}; shift ;;
+            { [ -z "$mode" ] && [ -n "$sub" ] && [ "$sub" != run ] && [ "$sub" != show ]; } || bad_usage
+            mode=${1#--}
+            shift
+            ;;
         --suggest)
-            { [ -z "$mode" ] && [ $# -ge 2 ]; } || bad_usage
+            { [ -z "$mode" ] && [ "$sub" = suggest ] && [ $# -ge 2 ]; } || bad_usage
             mode=suggest suggestion=$2
             shift 2
             ;;
         --edit)
             # Its targets are the rest of the arguments. --no-focus and -p
             # may come anywhere among them; after -- every one is a target.
-            [ -z "$mode$pos" ] || bad_usage
+            { [ -z "$mode$pos" ] && [ "$sub" = edit ]; } || bad_usage
             mode=edit
             shift
             n=$#
@@ -659,13 +664,12 @@ else
     [ -z "$keep" ] || bad_usage
     [ -n "$pos" ] || [ ! -t 0 ] || bad_usage
     file=${pos:--}
-    # A word that is neither a command nor Markdown is most likely a typo:
-    # don't create a file named after it.
+    # show creates a missing file only when it is Markdown.
     case $file in
         - | *.md | *.markdown) ;;
         *)
             if [ ! -e "$file" ]; then
-                echo "beside: no command $file; run beside help (Markdown files end in .md)" >&2
+                echo "beside: $file doesn't exist; beside show creates only Markdown files (.md)" >&2
                 exit 2
             fi
             ;;

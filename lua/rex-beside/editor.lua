@@ -328,7 +328,7 @@ function Editor.nvim_modified(socket, nvim)
     return names
 end
 
--- What an editor pane shows, for --status: Neovim's current file (asked
+-- What an editor pane shows, for beside status: Neovim's current file (asked
 -- over its socket), or the first file another editor opened.
 function Editor.editor_detail(entry)
     if entry.editor == "nvim" then

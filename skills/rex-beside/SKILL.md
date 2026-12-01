@@ -23,9 +23,8 @@ long output. Open it, then say in one line what is open where.
    (`beside doctor` shows why; its `FAIL` and `WARN` lines end with the
    fix) and run the command normally. Leave `beside doctor --fix` and
    `beside keys --install`, which change the user's config, to the user.
-3. `beside help COMMAND` shows a command's options. The flag forms of
-   earlier versions (`beside LABEL -- CMD`, `beside --review`) still work,
-   except for a LABEL that names a command: use `beside run LABEL -- CMD`.
+3. `beside help COMMAND` shows a command's options. Always start with the
+   command (`beside run LABEL -- CMD`, not `beside LABEL -- CMD`).
 4. Run `beside features`, unless a session-start note already listed
    them. Each section below names its feature. When one is `off`, the user
    turned it off: do what you would without beside, unless they ask for a

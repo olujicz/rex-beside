@@ -6,8 +6,8 @@ set -u
 trap rp_session_stop EXIT
 rp_session_start
 
-# lp HARNESS ARGS...: beside, with rex-beside loaded by HARNESS.
-lp() { h=$1; shift; REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$h TMPDIR=$RP_TMP/t "$RP_REPO/bin/beside" "$@"; }
+# lp HARNESS ARGS...: beside show, with rex-beside loaded by HARNESS.
+lp() { h=$1; shift; REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$h TMPDIR=$RP_TMP/t "$RP_REPO/bin/beside" show "$@"; }
 # dumper NAME: a harness whose viewer writes its arguments to $RP_TMP/NAME.json.
 dumper() { rp_harness_with "$1" "{ markdown_viewer = { 'sh', '$RP_REPO/tests/argv_dump.sh', '$RP_TMP/$1.json' } }"; }
 mkdir -p "$RP_TMP/t" "$RP_TMP/sub"
@@ -82,7 +82,7 @@ printf '%s\n' "\$0" "\$@" >"$RP_TMP/myviewer.out"
 EOF
 chmod +x "$RP_TMP/userbin/myviewer"
 PATH="$RP_TMP/userbin:$PATH" STUB_OUT=$RP_TMP/stub.json REX_BLOCK=$RP_BLOCK \
-    REX_BESIDE_SCRIPT=$RP_REPO/tests/stub_show.lua "$RP_REPO/bin/beside" a.md >/dev/null ||
+    REX_BESIDE_SCRIPT=$RP_REPO/tests/stub_show.lua "$RP_REPO/bin/beside" show a.md >/dev/null ||
     rp_fail "stub run failed"
 [ "$(jq -r .search_path "$RP_TMP/stub.json")" = "$RP_TMP/userbin:$PATH" ] ||
     rp_fail "wrapper did not send its PATH"
@@ -107,6 +107,6 @@ files=$(rex do -e "package.path = '$RP_REPO/lua/?.lua;$RP_REPO/lua/?/init.lua;' 
     rp_fail "picker files: $(printf '%s' "$files" | jq -c .files)"
 
 # Module not loaded: the same hint as for commands.
-err=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=/nonexistent.lua "$RP_REPO/bin/beside" a.md 2>&1)
+err=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=/nonexistent.lua "$RP_REPO/bin/beside" show a.md 2>&1)
 [ "$err" = 'beside: add require("rex-beside").setup{} to your Rex init.lua, or run rex config reload' ] || rp_fail "hint: $err"
 exit 0

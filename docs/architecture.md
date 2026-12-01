@@ -52,9 +52,8 @@ the module that owns it.
 
 `beside run tests -- npm test` goes through these steps:
 
-1. `bin/beside` turns a command into the flag form of earlier versions
-   (`run tests -- npm test` into `tests -- npm test`, `review` into
-   `--review`, …), which it still accepts, then parses the options and
+1. `bin/beside` turns a command into internal flags (`review` into
+   `--review`, …; it refuses them from the user), then parses the options and
    builds `key=value` arguments: one
    `argv[]=` per word of the command, so `argv[]=npm argv[]=test`.
 2. `rex_call` writes them, each ended by a NUL, to a small Lua client run

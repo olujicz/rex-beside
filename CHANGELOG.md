@@ -5,6 +5,11 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- **Breaking:** 0.1.0's flag forms (`beside LABEL -- CMD`,
+  `beside FILE.md`, `beside --review`, ...) are gone; use the commands.
+  A flag form exits 2 and names them. `beside --features` and
+  `beside --version` still work. The README's "Upgrading from 0.1.0"
+  maps each one.
 - `beside run review -- CMD` (or any pane labelled like an open review)
   no longer replaces the review; only a new `beside review` does, since
   the old one may hold comments not yet sent.
@@ -122,8 +127,7 @@ resume`. Close it by its label.
   `beside comments`, `beside status`, `beside close`, `beside cowork`,
   `beside suggest`, `beside next`, `beside agents`, `beside features`,
   `beside doctor` and `beside version`. `beside help COMMAND` (or
-  `beside COMMAND --help`) shows one command's options. The flag forms
-  (`beside LABEL -- CMD`, `beside --review`, ...) still work.
+  `beside COMMAND --help`) shows one command's options.
 - A bare word that is neither a command nor a Markdown file is an error,
   instead of creating a file with that name.
 - The README is shorter; configuration, viewers, review tools and the

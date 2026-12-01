@@ -463,16 +463,20 @@ beside keys --uninstall   # take it out again
 no other line. Change a key by editing its line in the block. See also
 [Actions](docs/configuration.md#actions).
 
-### Upgrading from the flag forms
+### Upgrading from 0.1.0
 
-Earlier versions used flags (`beside LABEL -- CMD`, `beside FILE.md`,
-`beside --review`, `--status`, ...). Those still work, with two changes:
+0.1.0's flag forms are gone; each is now a command:
 
-- A bare word that is neither a command nor a `.md` file is an error
-  instead of creating that file.
-- A command name is that command, never a label: `beside status -- CMD`
-  is an error. Give such a pane its label with
-  `beside run status -- CMD`.
+| 0.1.0                          | now                                     |
+| ------------------------------ | --------------------------------------- |
+| `beside LABEL -- CMD`          | `beside run LABEL -- CMD`               |
+| `beside --watch LABEL -- CMD`  | `beside watch LABEL -- CMD`             |
+| `beside FILE.md`, `\| beside`  | `beside show FILE.md`, `\| beside show` |
+| `beside --review`, `--edit`, … | `beside review`, `beside edit`, …       |
+| `beside --review-comments`     | `beside comments`                       |
+
+A flag form exits 2 and names the commands. `beside --features`
+(the 0.1.0 session-start hook) and `beside --version` still work.
 
 ## What the agent skill does
 

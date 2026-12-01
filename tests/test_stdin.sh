@@ -13,12 +13,12 @@ b() { REX_BLOCK=block:test PATH="$RP_TMP/bin:$PATH" TMPDIR=$RP_TMP/t "$RP_REPO/b
 dir=$RP_TMP/t/rex-beside-$(id -u)
 doc=$dir/stdin-block_test.md
 
-printf '# kept\n' | b >/dev/null || rp_fail "piping a document failed"
+printf '# kept\n' | b show >/dev/null || rp_fail "piping a document failed"
 [ "$(cat "$doc")" = '# kept' ] || rp_fail "piped document: $(cat "$doc")"
 : >"$calls"
 
 # Empty stdin is a usage error that keeps the last document.
-for args in '' show '-p right'; do
+for args in show 'show -p right'; do
     # shellcheck disable=SC2086 # no arguments, or an option and its value
     err=$(b $args </dev/null 2>&1)
     [ $? -eq 2 ] || rp_fail "beside $args with empty stdin did not exit 2"
@@ -49,6 +49,6 @@ done
 
 # Part files older than a day are cleaned up with old stdin files.
 touch -t 200001010000 "$dir/part.old"
-printf '# new\n' | b >/dev/null || rp_fail "piping again failed"
+printf '# new\n' | b show >/dev/null || rp_fail "piping again failed"
 [ ! -e "$dir/part.old" ] || rp_fail "an old part file was not removed"
 exit 0
