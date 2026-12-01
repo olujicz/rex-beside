@@ -341,12 +341,8 @@ message and `updated_at` come from the root record of the pane's
 `terminal.program_status`; "since" is `updated_at` against `os.time()`
 in the server, so both use the server's clock. The report's columns are
 program, state, session, folder, branch, relation, since and message;
-new ones go at the end. `--peek` lists the agents the same way, picks the
-row or block ID, and reads that pane's text with `terminal.format` (as
-the cowork shell is read, through `blob_read` for a long scrollback),
-printing its last 20 lines (blank lines at the end left out). It never writes to or focuses
-the pane. A target that names no agent comes back as a `usage` field,
-which `bin/beside` turns into exit 2.
+new ones go at the end. `--peek` finds the row or block the same way and
+prints the last 20 lines of `Cowork.screen_text`, read-only.
 
 ## Threads
 

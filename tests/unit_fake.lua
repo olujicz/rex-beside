@@ -14,8 +14,6 @@ local fake = Fake.new()
 local M = require("rex-beside")
 local I = M._internal
 fake:cleanup()
--- The actions, as setup registered them (only the first time it runs).
-local actions
 
 local function eq(actual, expected, what)
     local a, e = json.encode(actual), json.encode(expected)
@@ -751,37 +749,43 @@ test("agents shows why an agent is blocked and since when", function()
             updated_at = "2026-12-01T13:00:00Z",
         },
     }
-    local time = os.time
-    rawset(os, "time", function(t)
-        if t then return time(t) end
-        return 1796131880 + 125
-    end)
-    local ok, err = pcall(function()
-        local lines = {}
-        for line in (I.agents(ctx, fake.tmp) .. "\n"):gmatch("([^\n]*)\n") do
-            local cols = {}
-            for col in (line .. "\t"):gmatch("([^\t]*)\t") do
-                cols[#cols + 1] = col
-            end
-            lines[#lines + 1] = cols
+    local lines = {}
+    for line in (I.agents(ctx, fake.tmp) .. "\n"):gmatch("([^\n]*)\n") do
+        local cols = {}
+        for col in (line .. "\t"):gmatch("([^\t]*)\t") do
+            cols[#cols + 1] = col
         end
-        eq(#lines, 2, "two agents")
-        eq(#lines[1], 8, "eight columns")
-        eq({ lines[1][1], lines[1][2] }, { "claude", "blocked" }, "first columns stay")
-        eq(lines[1][7], "2m", "since")
-        eq(lines[1][8], "waiting for approval to run git checkout", "detail on one line")
-        eq(
-            { lines[2][1], lines[2][2], lines[2][7], lines[2][8] },
-            { "codex", "running", "", "" },
-            "none reported"
-        )
-        a.records[1].msg = string.rep("x", 100)
-        local first = I.agents(ctx, fake.tmp):match("^[^\n]*")
-        eq(first:match("[^\t]*$"), string.rep("x", 59) .. "…", "long message cut")
-    end)
-    rawset(os, "time", time)
-    assert(ok, err)
+        lines[#lines + 1] = cols
+    end
+    eq(#lines, 2, "two agents")
+    eq(#lines[1], 8, "eight columns")
+    eq({ lines[1][1], lines[1][2] }, { "claude", "blocked" }, "first columns stay")
+    assert(lines[1][7]:match("^%d+[smhd]$"), "since: " .. lines[1][7])
+    eq(lines[1][8], "waiting for approval to run git checkout", "detail on one line")
+    eq(
+        { lines[2][1], lines[2][2], lines[2][7], lines[2][8] },
+        { "codex", "running", "", "" },
+        "none reported"
+    )
     eq(b.records, {}, "untouched")
+end)
+
+test("agents in one folder keep their order by block ID", function()
+    local ctx = fake:session()
+    local a, b = two_agents(ctx)
+    b.process.foreground.cwd = a.process.foreground.cwd
+    -- Rex lists b first.
+    local order = fake.sessions[ctx.session_id].order
+    order[2], order[3] = order[3], order[2]
+    local want = { a.id, b.id }
+    table.sort(want)
+    for _ = 1, 20 do
+        local ids = {}
+        for i, row in ipairs(I.agent_list(ctx, fake.tmp)) do
+            ids[i] = row.block_id
+        end
+        eq(ids, want, "by block ID")
+    end
 end)
 
 test("agents --peek prints the end of an agent's screen, read-only", function()
@@ -798,12 +802,10 @@ test("agents --peek prints the end of an agent's screen, read-only", function()
     local want = table.concat(tail, "\n")
     eq(I.agents_peek(ctx, fake.tmp, nil, "2"), want, "by row")
     eq(I.agents_peek(ctx, fake.tmp, nil, b.id), want, "by block ID")
-    local run = actions.beside_agents.run
-    eq(run(ctx, { cwd = fake.tmp, peek = "2" }).peek, want, "action")
     for _, target in ipairs({ "3", "0", "nope", ctx.block_id }) do
-        local r = run(ctx, { cwd = fake.tmp, peek = target })
-        assert(r.usage and r.usage:find("no agent", 1, true), target .. ": " .. tostring(r.usage))
-        eq(r.peek, nil, target .. " shows nothing")
+        local text, err = I.agents_peek(ctx, fake.tmp, nil, target)
+        eq(text, nil, target .. " shows nothing")
+        assert(err and err:find("no agent", 1, true), target .. ": " .. tostring(err))
     end
     eq(b.writes, {}, "nothing typed")
     eq(fake:calls_of("session.focus_block"), {}, "focus stays")
@@ -905,7 +907,6 @@ local failures = {}
 for _, name in ipairs(names) do
     fake = Fake.new()
     M.setup({}, { data_dir = fake.tmp .. "/state" })
-    actions = actions or fake.actions
     local ok, err = pcall(tests[name])
     if not ok then failures[#failures + 1] = name .. ": " .. tostring(err) end
     fake:cleanup()

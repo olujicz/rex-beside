@@ -219,7 +219,8 @@ it has been in it, session, folder, branch, SAME CHECKOUT when one works in
 your git checkout, and what a blocked agent waits for when it says.
 With --peek, prints the last 20 lines of the screen of agent N (its row
 number in the list) or of the agent pane BLOCK, without typing into it or
-focusing it. Exits 2 when N or BLOCK names no agent.
+focusing it. Exits 2 when N or BLOCK names no agent. Row numbers can
+shift as agents come and go; scripts should use the block ID.
 EOF
             ;;
         handoff)

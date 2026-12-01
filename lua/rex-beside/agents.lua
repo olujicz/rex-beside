@@ -152,7 +152,8 @@ function Agents.agent_list(ctx, cwd, search_path)
         local sa, sb = a.relation == "SAME CHECKOUT", b.relation == "SAME CHECKOUT"
         if sa ~= sb then return sa end
         if a.session ~= b.session then return a.session < b.session end
-        return a.folder < b.folder
+        if a.folder ~= b.folder then return a.folder < b.folder end
+        return a.block_id < b.block_id
     end)
     return rows
 end
@@ -177,7 +178,7 @@ function Agents.agents(ctx, cwd, search_path)
     return table.concat(lines, "\n")
 end
 
-Agents.peek_lines = 20
+local peek_lines = 20
 
 -- The last lines (peek_lines) of another agent's screen, without its
 -- blank end. target is a row number of the agents report (with the same
@@ -189,7 +190,7 @@ function Agents.agents_peek(ctx, cwd, search_path, target)
     local row = tostring(target):match("^%d+$") and rows[tonumber(target)]
     if not row then
         for _, r in ipairs(rows) do
-            if r.block_id == target or r.block_id == "block:" .. tostring(target) then row = r end
+            if r.block_id == target then row = r end
         end
     end
     if not row then
@@ -203,7 +204,7 @@ function Agents.agents_peek(ctx, cwd, search_path, target)
     while #lines > 0 and lines[#lines]:match("^%s*$") do
         lines[#lines] = nil
     end
-    local first = math.max(1, #lines - Agents.peek_lines + 1)
+    local first = math.max(1, #lines - peek_lines + 1)
     return table.concat(lines, "\n", first)
 end
 

@@ -223,8 +223,7 @@ beside agents --peek N    # the last 20 lines of agent N's screen (or --peek BLO
 ```
 
 - A blocked agent's message says what it waits for. To see more, peek at
-  its screen: it only reads, never types into or focuses that pane. Don't
-  answer another agent's prompt; tell the user it is waiting.
+  its screen: it only reads, never types into or focuses that pane.
 
 - Run it before your first edit in a repository and before switching
   branches. The folder is where each agent was started, not where its shell
