@@ -498,9 +498,14 @@ The `rex-beside` skill tells an agent to:
 - hand its conversation to another agent when you ask ("give this to
   codex"), and reopen an earlier conversation when you refer back to it
 
-[skills/rex-beside/SKILL.md](skills/rex-beside/SKILL.md) is the skill;
-[skills/rex-beside/slow-work.md](skills/rex-beside/slow-work.md) has recipes
-for Terraform, Kubernetes, CI, long test suites and dev servers.
+[skills/rex-beside/SKILL.md](skills/rex-beside/SKILL.md) is the skill. It
+sends the agent to a sub-file only when it needs one:
+[slow-work.md](skills/rex-beside/slow-work.md) (recipes for Terraform,
+Kubernetes, CI, long test suites and dev servers),
+[cowork.md](skills/rex-beside/cowork.md),
+[review.md](skills/rex-beside/review.md),
+[agents.md](skills/rex-beside/agents.md) and
+[threads.md](skills/rex-beside/threads.md).
 
 ## Agent features
 

@@ -5,6 +5,9 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- The agent skill is half as long: SKILL.md keeps the common path, and
+  reviews, other agents and conversation handoff moved to `review.md`,
+  `agents.md` and `threads.md`, read only when needed.
 - **Breaking:** 0.1.0's flag forms (`beside LABEL -- CMD`,
   `beside FILE.md`, `beside --review`, ...) are gone; use the commands.
   A flag form exits 2 and names them. `beside --features` and
