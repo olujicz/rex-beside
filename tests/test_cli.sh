@@ -202,10 +202,12 @@ err=$(cd "$RP_TMP" && VISUAL="sh $RP_TMP/fake-editor" cli edit a.txt:5 2>&1) && 
 printf '%s' "$err" | grep -q "the editor pane is open" || rp_fail "--edit again: $err"
 VISUAL="vi" cli doctor | grep -q "^ok    editor: .*vi (one editor pane)" || rp_fail "--doctor editor line: $(cli doctor)"
 
-# review and comments: bad combinations are usage errors, and so are the
-# internal flags after another command.
-for args in "review --commits" "review --commits X --staged" "comments --no-focus" \
-    "review -k" "review LABEL" "review --timeout 5" "comments --commits X" \
+# review and its comments: bad combinations are usage errors, and so are
+# the internal flags after another command.
+for args in "review --commits" "review --commits X --staged" "review --comments --no-focus" \
+    "review -k" "review LABEL" "review --timeout 5" "review --comments --commits X" \
+    "review --comments --staged" "review --comments -p right" "review --comments x" \
+    "review --review-comments" "comments --all" \
     "review -- echo" "show --review" "run x --watch -- true" "status --close"; do
     # shellcheck disable=SC2086 # the words are the arguments
     cli $args >/dev/null 2>&1
@@ -229,7 +231,7 @@ cli close sub >/dev/null || rp_fail "beside close sub"
 out=$(cli watch subw -w --every 1 --timeout 10 -- true) || rp_fail "beside watch: $out"
 printf '%s\n' "$out" | grep -q 'converged' || rp_fail "beside watch output: $out"
 cli help | grep -q '^Usage: beside COMMAND' || rp_fail "beside help"
-for c in run watch wait show edit review comments status close cowork suggest next agents features keys doctor version help; do
+for c in run watch wait show edit review status close cowork suggest next agents features keys doctor version help; do
     cli help "$c" | grep -q "^Usage: beside $c" || rp_fail "beside help $c"
     cli "$c" --help | grep -q "^Usage: beside $c" || rp_fail "beside $c --help"
 done
@@ -237,6 +239,11 @@ cli help nope 2>/dev/null; [ $? -eq 2 ] || rp_fail "beside help of an unknown co
 cli version | grep -qx "rex-beside $(rp_version)" || rp_fail "beside version"
 cli agents >/dev/null || rp_fail "beside agents"
 cli review -k 2>/dev/null; [ $? -eq 2 ] || rp_fail "beside review took -k"
+
+# Commands 0.2.0 folded into others: exit 2, naming the new form.
+err=$(cli comments 2>&1)
+[ $? -eq 2 ] || rp_fail "beside comments: not exit 2"
+printf '%s' "$err" | grep -q "beside comments became beside review --comments" || rp_fail "beside comments: $err"
 
 # A command name is never a label; beside run gives a pane that label.
 cli status -k -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "beside status -- CMD was accepted"

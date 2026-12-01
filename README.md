@@ -287,7 +287,7 @@ Markdown pane. From the palette, View File Beside… opens leaf's own picker.
 ```sh
 beside review -w                        # review uncommitted changes, then print the comments
 beside review -w --commits main..HEAD   # review commits instead
-beside comments                         # the comments so far, without waiting
+beside review --comments                # the comments so far, without waiting
 ```
 
 `review` opens your review tool ([leaf](https://leaf.dipxsy.app)'s diff
@@ -473,7 +473,7 @@ no other line. Change a key by editing its line in the block. See also
 | `beside --watch LABEL -- CMD`  | `beside watch LABEL -- CMD`             |
 | `beside FILE.md`, `\| beside`  | `beside show FILE.md`, `\| beside show` |
 | `beside --review`, `--edit`, … | `beside review`, `beside edit`, …       |
-| `beside --review-comments`     | `beside comments`                       |
+| `beside --review-comments`     | `beside review --comments`              |
 
 A flag form exits 2 and names the commands. `beside --features`
 (the 0.1.0 session-start hook) and `beside --version` still work.

@@ -26,8 +26,8 @@ Opens panes beside your Rex pane, without taking focus.
   show [FILE.md]                show Markdown: FILE (created if missing) or stdin
   view FILE|URL                 show any file or web page in leaf
   edit FILE[:LINE[:COL]]...     open files in your editor
-  review                        review your changes in your review tool
-  comments                      print the comments of the last review
+  review [--comments]           review your changes in your review tool, or
+                                print the last review's comments
   status [LABEL]                list this tab's side panes
   close [LABEL]                 close a pane, or the finished ones
   cowork                        open a shared shell on the right
@@ -139,6 +139,7 @@ EOF
             cat <<'EOF'
 Usage: beside review [-p PLACE] [-w [--timeout DUR]] [--no-focus]
                      [--commits REVSET | --staged] [--all] [--json]
+       beside review --comments [-w [--timeout DUR]] [--all] [--json]
 
 Opens your review tool (leaf, else tuicr, or setup's review_tool) on this
 repository's uncommitted changes beside you, with focus there (--no-focus
@@ -149,15 +150,10 @@ the review is closed, then prints its comments: a summary line, then each
 comment under its file and line. With --timeout DUR, gives up after DUR
 while the review is still open and exits 75. --json prints the comments as
 JSON; --all includes ones from earlier reviews in the same session.
-EOF
-            ;;
-        comments)
-            cat <<'EOF'
-Usage: beside comments [-w [--timeout DUR]] [--all] [--json]
 
-Prints the comments of the review beside last opened for this repository,
-so far; with -w, first waits for it to be closed (exit 75 after
---timeout DUR). --all and --json are as for beside review.
+--comments prints the comments of the review beside last opened for this
+repository, so far, without opening one; with -w, it first waits for that
+review to be closed (exit 75 after --timeout DUR).
 EOF
             ;;
         status)
@@ -450,7 +446,7 @@ keys_uninstall() {
 # are gone; only --features stays, for session-start hooks of 0.1.0.
 sub='' fix=''
 case ${1:-} in
-    run | watch | wait | show | view | edit | review | comments | status | close | cowork | suggest | next | agents | handoff | resume | features | keys | doctor | version | help)
+    run | watch | wait | show | view | edit | review | status | close | cowork | suggest | next | agents | handoff | resume | features | keys | doctor | version | help)
         sub=$1
         shift
         case ${1:-} in
@@ -462,7 +458,6 @@ case ${1:-} in
         case $sub in
             run | show) ;;
             watch) set -- --watch "$@" ;;
-            comments) set -- --review-comments "$@" ;;
             agents)
                 # --peek is read here; the parser below sees --agents only.
                 peek=''
@@ -548,6 +543,10 @@ case ${1:-} in
         esac
         ;;
     --features | --version) sub=${1#--} ;;
+    comments)
+        echo "beside: beside comments became beside review --comments" >&2
+        exit 2
+        ;;
     -h | --help) usage; exit 0 ;;
     '') bad_usage ;;
     *)
@@ -557,7 +556,7 @@ case ${1:-} in
 esac
 
 mode='' keep='' kflag='' wait='' pos='' run='' focus=1 place='' tmo=''
-suggestion='' watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus='' force=''
+suggestion='' comments='' watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus='' force=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
 while [ $# -gt 0 ]; do
@@ -587,6 +586,7 @@ while [ $# -gt 0 ]; do
             ;;
         --staged) [ -z "$scope" ] || bad_usage; scope=staged; shift ;;
         --all) all=1; shift ;;
+        --comments) [ "$sub" = review ] || bad_usage; comments=1; shift ;;
         --json) json=1; shift ;;
         --no-focus) nofocus=1; shift ;;
         --close | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --view | --review | --review-comments)
@@ -628,6 +628,7 @@ while [ $# -gt 0 ]; do
 done
 
 [ -z "${th_mode:-}" ] || mode=$th_mode
+[ -z "$comments" ] || mode="review-comments"
 # show takes a file, not a command.
 [ -z "$run" ] || [ "$sub" != show ] || bad_usage
 
@@ -866,7 +867,7 @@ review_wait() {
         rw_open=$(review_open block="$1") || exit 1
         [ -n "$rw_open" ] || print_review block="$1"
         if [ -n "$tmo" ]; then
-            echo "beside: the review is still open; run beside comments -w to keep waiting" >&2
+            echo "beside: the review is still open; run beside review --comments -w to keep waiting" >&2
             exit 75
         fi
         # rex wait returned while the tool still runs: don't spin.

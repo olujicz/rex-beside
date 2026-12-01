@@ -135,11 +135,11 @@ jq -e '.status == "ok" and (.comments | length) == 2' "$RP_TMP/j.out" >/dev/null
 # --timeout runs out while the review is open: 75, and how to resume.
 rv review -w --timeout 1 --no-focus >/dev/null 2>"$RP_TMP/t.err"
 [ $? -eq 75 ] || rp_fail "--timeout did not exit 75"
-grep -q "the review is still open; run beside comments -w to keep waiting" "$RP_TMP/t.err" ||
+grep -q "the review is still open; run beside review --comments -w to keep waiting" "$RP_TMP/t.err" ||
     rp_fail "--timeout message: $(cat "$RP_TMP/t.err")"
-# --review-comments without -w reads what is there so far.
-[ "$(rv comments | sed -n 1p)" = "2 comments." ] || rp_fail "--review-comments while open"
-rv comments -w >"$RP_TMP/r.out" &
+# review --comments without -w reads what is there so far.
+[ "$(rv review --comments | sed -n 1p)" = "2 comments." ] || rp_fail "--review-comments while open"
+rv review --comments -w >"$RP_TMP/r.out" &
 pid=$!
 sleep 1
 kill -0 "$pid" 2>/dev/null || rp_fail "--review-comments -w didn't wait"
@@ -149,7 +149,7 @@ wait "$pid" || rp_fail "--review-comments -w failed"
 
 # Comments that can't be read: exit 1 with the tool's message.
 : >"$F/broken"
-err=$(rv comments 2>&1) && rp_fail "broken --review-comments succeeded"
+err=$(rv review --comments 2>&1) && rp_fail "broken --review-comments succeeded"
 case $err in *broken*) ;; *) rp_fail "broken CLI message: $err" ;; esac
 rm -f "$F/broken" "$F/result.json"
 
