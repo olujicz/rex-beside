@@ -594,6 +594,8 @@ do
         "1800",
         "grep -q ok",
         "",
+        "",
+        "",
         "--",
         "kubectl",
         "get",
@@ -601,6 +603,8 @@ do
     }, "watch defaults")
     eq(message, "Watching kubectl get pods", "watch message")
     eq((I.watch_argv("x", { "true" }, { every = "2", timeout = "60" }))[4], "2", "watch every")
+    local bar = I.watch_argv("x", { "true" }, { progress_check = "grep step", bar = "1" })
+    eq({ bar[8], bar[9], bar[10] }, { "grep step", "1", "--" }, "watch progress and bar")
     fails(I.watch_argv, "every must be a whole number", "every 0", "x", { "true" }, { every = "0" })
     fails(
         I.watch_argv,

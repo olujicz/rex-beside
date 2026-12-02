@@ -5,6 +5,12 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside watch --bar` shows long work (a pipeline, a sync, a rollout, a
+  migration) as a progress bar in a small pane (about 5 rows) right below yours, outside
+  the stacks: the bar, the times and the output's last line, with the
+  whole output only when the watch fails or times out.
+  `--progress CHECK` reads `N/M`, `N of M` or `N%` from each round's output
+  for the bar, and Rex gets the percentage with the pane's state.
 - `beside agents` numbers its rows and shows how long each agent has been
   in its state and, last, its status message, such as what a blocked one
   waits for. The report's new columns (since, message) come after the old

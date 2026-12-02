@@ -27,7 +27,8 @@ end
 
 -- argv run again and again by watch.sh, and what its pane reports while it
 -- runs. opts: every and timeout (whole seconds, at least 1; default 5 and
--- 1800), until_check and fail_check (sh commands, or empty).
+-- 1800), until_check, fail_check and progress_check (sh commands, or
+-- empty), bar (truthy for the compact view).
 function Panes.watch_argv(label, argv, opts)
     local function seconds(name, default)
         local v = opts[name]
@@ -46,6 +47,8 @@ function Panes.watch_argv(label, argv, opts)
         tostring(timeout),
         opts.until_check or "",
         opts.fail_check or "",
+        opts.progress_check or "",
+        core.truthy(opts.bar) and "1" or "",
         "--",
     }
     for _, arg in ipairs(argv) do
@@ -53,6 +56,11 @@ function Panes.watch_argv(label, argv, opts)
     end
     return watched, "Watching " .. table.concat(argv, " ")
 end
+
+-- A progress bar's height: the bar, the times, and the output's last
+-- line or the closing line. Rex may make it a row or so taller; watch.sh
+-- fills what it gets.
+Panes.bar_rows = 4
 
 -- True while a command pane rex-beside opened still runs its command:
 -- run.sh reports working. Viewers, editors and reviews aren't commands.
@@ -159,7 +167,9 @@ end
 -- (the caller's PATH, with wrap), force? (replace a pane whose command
 -- still runs), cwd?, focus? (move focus to it), detail?, fields?
 -- (merged into its state entry), ratio? (percent of the caller a new
--- stack takes, instead of setup's ratio). Returns the block ID and, when the pane
+-- stack takes, instead of setup's ratio), bar_rows? (a progress bar: a
+-- pane this many rows high right below the caller, outside the stacks).
+-- Returns the block ID and, when the pane
 -- went elsewhere for lack of room, a note saying so.
 function Panes.open_beside(ctx, opts)
     local config = M.config or {}
@@ -184,18 +194,19 @@ function Panes.open_beside(ctx, opts)
         win = zoomed and { cols, rows } or { cols / caller[3], rows / caller[4] }
         cols, rows = caller[3] * win[1], caller[4] * win[2]
     end
-    local wanted = opts.place
+    local wanted = opts.bar_rows and "below"
+        or opts.place
         or replaced_place
         or Layout.tab_place(st)
         or Layout.side_place(cols, rows, cw, ch)
     if not Layout.valid_place(wanted) then error("place must be right or below", 0) end
     local pct = opts.ratio or config.ratio or Config.default_ratio
-    local in_place = replaced_place == wanted
+    local in_place = replaced_place == wanted and not opts.bar_rows
     local shell, shell_rect = Layout.cowork_beside(st, rects, ctx.block_id)
     -- A new pane goes in the other place when there is no room for a
     -- readable one where it was wanted.
     local place, note = wanted, nil
-    if not in_place and win then
+    if not in_place and win and not opts.bar_rows then
         place = Layout.roomy_place(wanted, function(p)
             local members = {}
             for _, id in ipairs(Layout.stack_members(st, rects, p)) do
@@ -215,11 +226,16 @@ function Panes.open_beside(ctx, opts)
     -- Where in it: in place of the replaced pane, after the stack's last
     -- pane, or (to start the stack) beside the caller, or on the right
     -- after the cowork shell, so the shell stays next to the caller.
+    -- A progress bar always goes right below the caller, at its own height.
     local members = Layout.stack_members(st, rects, place)
     local anchor, split = ctx.block_id, nil
     if in_place then anchor = replace[1] end
-    if anchor == ctx.block_id and members[1] then anchor = members[#members] end
-    if anchor == ctx.block_id and place == "right" and shell then
+    if anchor == ctx.block_id and members[1] and not opts.bar_rows then
+        anchor = members[#members]
+    end
+    if opts.bar_rows then
+        split = Layout.bar_split(rows, opts.bar_rows)
+    elseif anchor == ctx.block_id and place == "right" and shell then
         anchor = shell
         split = { direction = "horizontal", side = "after", ratio = 0.5 }
     elseif anchor ~= ctx.block_id then
@@ -264,6 +280,7 @@ function Panes.open_beside(ctx, opts)
         place = place,
         window_id = st.window,
         detail = opts.detail,
+        bar = opts.bar_rows and true or nil,
     }
     for k, v in pairs(opts.fields or {}) do
         entry[k] = v

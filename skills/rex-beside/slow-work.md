@@ -92,8 +92,38 @@ listed; if you know how many there are, make the `--until` require them
 (`n >= 3` instead of `n`). Done: exit 0. Failed: exit 1;
 `gh run view RUN-ID --log-failed` (the last column) shows why.
 
-GitLab: `beside run ci -k -p below -- glab ci status --wait`, and read the final
-status in its output rather than trusting the exit status.
+GitLab: watch the pipeline of the current branch as a progress bar, jobs
+done out of all jobs. Done: exit 0. Failed: exit 1;
+`glab ci trace JOB` shows why:
+
+```sh
+beside watch ci --bar --every 15s --timeout 1h \
+    --progress "grep '^jobs'" --until "grep -q '^pipeline success'" \
+    --fail "grep -Eq '^pipeline (failed|canceled)'" \
+    -- glab ci get -F json --jq '"pipeline \(.status)", "jobs \([.jobs[] | select(.status == "success" or .status == "skipped")] | length)/\(.jobs | length)", (.jobs[] | select(.status != "success") | "\(.status) \(.name)")'
+```
+
+The last line in the pane is the last job not yet passed. Without
+`--bar`, `beside run ci -k -p below -- glab ci status --live` shows the job
+list; read the final status in its output rather than trusting the exit
+status.
+
+### Argo CD sync as a progress bar
+
+Converges later. Resources synced and healthy out of all, from the app's
+JSON; put the status command in a script, as the quoting gets deep:
+
+```sh
+cat >/tmp/argo-status.sh <<'SH'
+argocd app get "$1" --refresh -o json | jq -r '
+  "app \(.status.sync.status) \(.status.health.status)",
+  "resources \([.status.resources[] | select(.status == "Synced" and ((.health.status // "Healthy") == "Healthy"))] | length)/\(.status.resources | length)",
+  (.status.resources[] | select(.status != "Synced" or ((.health.status // "Healthy") != "Healthy")) | "\(.kind)/\(.name) \(.status) \(.health.status // "")")'
+SH
+beside watch sync --bar --every 10s --timeout 20m \
+    --progress "grep '^resources'" --until "grep -q '^app Synced Healthy'" \
+    --fail "grep -q '^app .* Degraded'" -- sh /tmp/argo-status.sh APP
+```
 
 ### Dev server becoming ready
 
@@ -134,6 +164,13 @@ When you write the status command yourself:
 
 The header shows when the output last changed (`changed 6m ago`). If it
 stops changing for longer than a round or two should take, look for a stall.
+
+When the work has a count (jobs, resources, replicas, batches), print it as
+`N/M` on its own line and pass `--progress "grep '^PREFIX'"`; with `--bar`
+the pane is a small progress bar below the user's pane (bar, times, last
+line, then the closing line), with the whole output when it fails. It
+fits any work with a count: replicas ready, resources synced, rows or
+files copied, batches migrated, regions deployed.
 
 ## Anything else: a status command and a CHECK
 

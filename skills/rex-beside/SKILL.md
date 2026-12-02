@@ -61,6 +61,7 @@ beside run tests -p below -w -- npm test    # wait, print its output, exit with 
 beside run build -w --timeout 30s -- make all   # output and status if done in 30s, else exit 75
 beside wait build [--timeout 5m]      # later: its output and status; 75 if still running
 beside watch tf [--every 5s] [--timeout 30m] [--until CHECK] [--fail CHECK] [-w] -- STATUS-CMD
+beside watch job --bar [--progress CHECK] [--until CHECK] -- STATUS-CMD   # small progress bar below you
 ```
 
 - Without `-w` it prints the new pane's block ID and returns at once, before
@@ -95,6 +96,12 @@ read-only and quick commands.
   where CHECK is an `sh` command that reads one round's output on stdin, or
   run a native waiter that prints progress, such as `kubectl rollout status`,
   with `-k`.
+- **Long, and the user only needs "how far, is it stuck"** (a pipeline,
+  a sync, a rollout, a migration, a backup, a copy, DNS propagating): add
+  `--bar` to the watch for a small bar right below the user's pane, and
+  `--progress CHECK` when the output has a count (CHECK prints `N/M` or
+  `N%`; without it the bar slides). Rex shows the percentage too. Skip
+  `--bar` when the user wants to read the output as it goes.
 - **Unsure:** `beside run LABEL -w --timeout 15s -p below -- CMD`. You get the
   result if it is done in time, else exit 75 and it keeps running.
 

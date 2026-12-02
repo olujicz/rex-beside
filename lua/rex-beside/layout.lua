@@ -142,11 +142,12 @@ function Layout.roomy_place(wanted, size)
 end
 
 -- The place of the tab's most recently opened side pane, or nil when it
--- has none. The cowork shell is no stack, so it doesn't count.
+-- has none. The cowork shell and progress bars are no stack, so they
+-- don't count.
 function Layout.tab_place(st)
     local place
     for _, e in ipairs(st.entries) do
-        if st.tab[e.block_id] and not e.cowork and Layout.valid_place(e.place) then
+        if st.tab[e.block_id] and not e.cowork and not e.bar and Layout.valid_place(e.place) then
             place = e.place
         end
     end
@@ -165,15 +166,28 @@ function Layout.cowork_beside(st, rects, caller_id)
 end
 
 -- The tab's side panes on screen in the stack at place, ordered along it.
--- The cowork shell sits on the right too but is never part of a stack.
+-- The cowork shell sits on the right too and a progress bar below, but
+-- neither is ever part of a stack.
 function Layout.stack_members(st, rects, place)
     local ids = {}
     for id, e in pairs(st.tab) do
-        if rects[id] and not e.cowork and (e.place or "right") == place then ids[#ids + 1] = id end
+        if rects[id] and not e.cowork and not e.bar and (e.place or "right") == place then
+            ids[#ids + 1] = id
+        end
     end
     local axis = place == "below" and 1 or 2
     table.sort(ids, function(a, b) return rects[a][axis] < rects[b][axis] end)
     return ids
+end
+
+-- The split for a progress bar of bar_rows rows right below a caller of
+-- rows rows: the caller keeps the rest. Without the size, or when the
+-- caller is too short for that, the bar takes a fifth.
+function Layout.bar_split(rows, bar_rows)
+    local ratio = 0.8
+    -- Half a row more, as Rex rounds the split down.
+    if rows and rows >= bar_rows + Layout.min_rows then ratio = 1 - (bar_rows + 0.5) / rows end
+    return { direction = "vertical", side = "after", ratio = ratio }
 end
 
 -- Evens out each of the tab's stacks.

@@ -14,6 +14,7 @@ Rex server.
 | `lua/rex-beside/*.lua`  | the Rex server    | Decides where panes go, opens and closes them, keeps the state file.    |
 | `lua/rex-beside/run.sh` | a side pane       | Runs a pane's command and reports its state to Rex.                     |
 | `watch.sh`              | a side pane       | Runs a `beside watch` status command until it settles, under `run.sh`.  |
+| `status.sh`             | a side pane       | Sourced by both: the OSC 7501 report of a pane's state and progress.    |
 | `skills/rex-beside/`    | the agent         | Tells coding agents when and how to use `beside`.                       |
 
 The shell side only does what needs the caller's shell. Everything about
@@ -213,6 +214,11 @@ pane needs at least 30 columns and 6 rows. When it would get less, it goes
 in the other stack if that one has room, and the action returns a note that
 `bin/beside` prints on stderr. A replaced pane keeps its place.
 
+A progress bar (`beside watch --bar`, `bar = true` in its entry) is no
+stack member: it splits the caller below at `Panes.bar_rows` rows
+(`Layout.bar_split`), is never evened out and is skipped by `tab_place`
+and `stack_members`, so the next pane still picks its stack as before.
+
 ## Waiting and watching
 
 Everything runs in a pane; nothing is detached. A command's pane is its
@@ -244,7 +250,11 @@ even with `force`.
   runs past `--timeout`: TERM to the round and every process under it,
   then KILL after a second for what is left. It redraws the pane with a header (with how long ago
   the output last changed, compared with `cmp`), the round's output and, at
-  the end, a closing line. `-w` then waits as above.
+  the end, a closing line. `-w` then waits as above. With `--progress`, a
+  third check's output gives a percentage (`N/M`, `N of M`, `N%`), drawn as
+  a bar and sent to Rex in an OSC 7501 `working` report with `progress`
+  (`status.sh` holds the report code `run.sh` also uses). `--bar` swaps the
+  output for its last line and redraws in place every second.
 
 | Status | Meaning                                                       |
 | ------ | ------------------------------------------------------------- |
