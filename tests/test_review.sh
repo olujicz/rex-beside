@@ -110,12 +110,12 @@ two='{"status":"ok","comments":[{"path":"a.txt","start_line":1,"body":"One"},{"b
 rm -f "$F/args" "$F/result.json" "$F/quit"
 
 # --review prints the pane's block ID.
-out=$(rv --review --no-focus) || rp_fail "--review failed: $out"
+out=$(rv review --no-focus) || rp_fail "--review failed: $out"
 printf '%s\n' "$out" | grep -qx 'block:[0-9a-f-]*' || rp_fail "--review output: $out"
 quit
 
 # -w waits for the user, then prints the comments.
-rv --review -w --no-focus >"$RP_TMP/w.out" 2>"$RP_TMP/w.err" &
+rv review -w --no-focus >"$RP_TMP/w.out" 2>"$RP_TMP/w.err" &
 pid=$!
 rp_wait "[ \"\$(rp_count_label review)\" = 1 ]" 10 || rp_fail "-w opened no pane"
 printf '%s' "$two" >"$F/result.json"
@@ -124,7 +124,7 @@ wait "$pid" || rp_fail "--review -w exited $?: $(cat "$RP_TMP/w.err")"
 [ "$(sed -n 1p "$RP_TMP/w.out")" = "2 comments." ] || rp_fail "-w output: $(cat "$RP_TMP/w.out")"
 
 # --json prints the result object.
-rv --review -w --json --no-focus >"$RP_TMP/j.out" &
+rv review -w --json --no-focus >"$RP_TMP/j.out" &
 pid=$!
 rp_wait "[ \"\$(rp_count_label review)\" = 1 ]" 10 || rp_fail "--json opened no pane"
 quit
@@ -133,13 +133,13 @@ jq -e '.status == "ok" and (.comments | length) == 2' "$RP_TMP/j.out" >/dev/null
     rp_fail "--json output: $(cat "$RP_TMP/j.out")"
 
 # --timeout runs out while the review is open: 75, and how to resume.
-rv --review -w --timeout 1 --no-focus >/dev/null 2>"$RP_TMP/t.err"
+rv review -w --timeout 1 --no-focus >/dev/null 2>"$RP_TMP/t.err"
 [ $? -eq 75 ] || rp_fail "--timeout did not exit 75"
-grep -q "the review is still open; run beside comments -w to keep waiting" "$RP_TMP/t.err" ||
+grep -q "the review is still open; run beside review --comments -w to keep waiting" "$RP_TMP/t.err" ||
     rp_fail "--timeout message: $(cat "$RP_TMP/t.err")"
-# --review-comments without -w reads what is there so far.
-[ "$(rv --review-comments | sed -n 1p)" = "2 comments." ] || rp_fail "--review-comments while open"
-rv --review-comments -w >"$RP_TMP/r.out" &
+# review --comments without -w reads what is there so far.
+[ "$(rv review --comments | sed -n 1p)" = "2 comments." ] || rp_fail "--review-comments while open"
+rv review --comments -w >"$RP_TMP/r.out" &
 pid=$!
 sleep 1
 kill -0 "$pid" 2>/dev/null || rp_fail "--review-comments -w didn't wait"
@@ -149,12 +149,12 @@ wait "$pid" || rp_fail "--review-comments -w failed"
 
 # Comments that can't be read: exit 1 with the tool's message.
 : >"$F/broken"
-err=$(rv --review-comments 2>&1) && rp_fail "broken --review-comments succeeded"
+err=$(rv review --comments 2>&1) && rp_fail "broken --review-comments succeeded"
 case $err in *broken*) ;; *) rp_fail "broken CLI message: $err" ;; esac
 rm -f "$F/broken" "$F/result.json"
 
 # Nothing reviewed: exit 0 and say so.
-rv --review -w --no-focus >"$RP_TMP/n.out" &
+rv review -w --no-focus >"$RP_TMP/n.out" &
 pid=$!
 rp_wait "[ \"\$(rp_count_label review)\" = 1 ]" 10 || rp_fail "nothing-reviewed run opened no pane"
 quit
@@ -213,12 +213,12 @@ rm -f "$F/result.json" "$F/args"
 # Its pane stays open with the error, and that is reported, never "nothing
 # reviewed".
 : >"$F/fail"
-out=$(rv --review -w --no-focus 2>&1)
+out=$(rv review -w --no-focus 2>&1)
 rc=$?
 [ "$rc" -eq 1 ] || rp_fail "a failing tool exited $rc: $out"
 case $out in *"fake exited with an error; see the review pane"*) ;; *) rp_fail "failing tool message: $out" ;; esac
 rm -f "$F/fail"
-rv --close review 2>/dev/null
+rv close review 2>/dev/null
 
 # ---- leaf, the default ------------------------------------------------------
 # A fake leaf: the reader's usage for --help; diff writes its arguments and

@@ -273,7 +273,7 @@ function Cowork.cowork_entry(ctx)
     return nil, st
 end
 
--- What the cowork shell is doing, for --status: idle at its prompt, else
+-- What the cowork shell is doing, for beside status: idle at its prompt, else
 -- working, with the program in the foreground.
 function Cowork.cowork_state(ctx, block_id)
     local process = core.terminal_call("process", ctx.session_id, block_id)

@@ -7,7 +7,7 @@ local Panes = core.module("panes")
 local Viewer = core.module("viewer")
 local exec_ok = core.exec_ok
 
--- What a Markdown pane shows, for --status: the file, with ~ for the home
+-- What a Markdown pane shows, for beside status: the file, with ~ for the home
 -- folder, or "piped Markdown" for text piped to the command.
 function Markdown.markdown_detail(path, home)
     if path:match("/stdin%-[^/]*%.md$") then return "Showing piped Markdown" end

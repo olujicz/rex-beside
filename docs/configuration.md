@@ -93,9 +93,8 @@ your `PATH`:
 4. `less`
 
 Two programs are called `leaf`: the reader, which also serves
-`beside view` and `beside review`, and `leaf-markdown-viewer`. Keep one.
-[leaf.md](leaf.md) compares them, says how rex-beside tells them apart and
-how to switch.
+`beside view` and `beside review`, and `leaf-markdown-viewer`, which only
+shows Markdown. rex-beside tells them apart by their `--help`.
 
 To use another viewer, give its command. `{file}` marks where the path goes;
 without it the path goes last.
@@ -184,7 +183,7 @@ comment needs only `body`.
 
 If `comments` exits non-zero or prints anything but this object, the
 comments couldn't be read: `beside` says so with the tool's stderr and
-exits 1. `beside review --json` and `beside comments --json` print the same
+exits 1. `beside review --json` and `beside review --comments --json` print the same
 shape.
 
 With leaf, beside reads the comments leaf saved on the diff it opened,
@@ -194,7 +193,7 @@ diff. leaf counts no reviewed files, so its result has no
 
 With tuicr, beside reads the comments of the review it opened. tuicr keeps
 one session per change, so `--all` adds the comments from earlier reviews
-of the same changes. `beside comments` reads the review beside last opened
+of the same changes. `beside review --comments` reads the review beside last opened
 for this repository in this Rex session.
 
 ## Actions
@@ -219,7 +218,7 @@ files first, with how long ago each changed.
 | `beside_resume`   | Resume Conversation…: picks an earlier agent conversation, this folder's first, and opens it beside you.               |
 | `beside_info`     | Reports the version, Markdown viewer, file viewer and editor.                                                          |
 
-Three more actions back `beside comments`, `beside suggest` and
+Three more actions back `beside review --comments`, `beside suggest` and
 `beside next`: `beside_review_comments` (Review Comments),
 `beside_cowork_suggest` (Suggest in the Cowork Shell) and
 `beside_cowork_next` (Check the Cowork Shell).

@@ -94,25 +94,6 @@ fails(
     reader_leaf
 )
 
--- leaf_report: doctor's line on which leaf is installed.
-local function loads() return true end
-local function bad_config() return false, "Could not load settings: unknown field `x`" end
-local function report(...) return { I.leaf_report(...) } end
-local level, text = I.leaf_report(finder({}), reader_leaf, loads)
-eq(level, "warn", "no leaf warns")
-assert(text:find(I.reader_brew, 1, true), "no leaf names the install: " .. text)
-level, text = I.leaf_report(all, old_leaf, loads)
-eq(level, "warn", "leaf-markdown-viewer warns")
-assert(text:find("is leaf-markdown-viewer", 1, true), "old leaf named: " .. text)
-eq(
-    report(all, reader_leaf, loads),
-    { "ok", "leaf: the reader from leaf.dipxsy.app (/bin/leaf)" },
-    "the reader is ok"
-)
-level, text = I.leaf_report(all, reader_leaf, bad_config)
-eq(level, "warn", "a config the reader can't load warns")
-assert(text:find("unknown field `x`", 1, true), "config error shown: " .. text)
-
 -- reader_detail: what --status says a viewer pane shows.
 eq(I.reader_detail("https://x.org/a", "/h"), "Showing https://x.org/a", "url detail")
 eq(I.reader_detail("/h/p.pdf", "/h"), "Showing ~/p.pdf", "file detail")

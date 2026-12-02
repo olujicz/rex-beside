@@ -12,5 +12,5 @@ rex-beside is installed and you're in a Rex pane. Use beside on your own, withou
 EOF
 # Without Rex's module (not set up yet), the note alone; the skill's
 # "Before you start" covers the rest.
-features=$(beside --features 2>/dev/null) && [ -n "$features" ] || exit 0
+features=$(beside doctor --features 2>/dev/null) && [ -n "$features" ] || exit 0
 printf '\nFeatures (off: use it only when the user asks for a pane):\n%s\n' "$features"

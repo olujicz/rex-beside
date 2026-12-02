@@ -317,7 +317,12 @@ test("panes rex-beside didn't open are never replaced", function()
     fails(function() open(ctx, "editor") end, "is an editor", "editor")
     I.open_cowork(ctx, {})
     fails(function() open(ctx, "cowork") end, "shared shell", "cowork")
-    eq(#state_file(), 2, "only rex-beside's panes recorded")
+    local review = open(ctx, "review", { fields = { review = { repo = "/r" } } })
+    fails(function() open(ctx, "review") end, "is a review", "review")
+    open(ctx, "review", { fields = { review = { repo = "/r" } } })
+    assert(not fake:block(review), "a new review replaces it")
+    -- The replaced review's record stays for beside comments.
+    eq(#state_file(), 4, "only rex-beside's panes recorded")
 end)
 
 test("a pane that can't be recorded is closed again", function()

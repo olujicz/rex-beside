@@ -46,7 +46,7 @@ if [ -z "${REX_BLOCK:-}" ]; then
     exit 1
 fi
 if ! "$rp" doctor >/dev/null 2>&1 && [ -z "${REX_BESIDE_SCRIPT:-}" ]; then
-    echo "demo: rex-beside isn't set up; run $rp --doctor to see why" >&2
+    echo "demo: rex-beside isn't set up; run $rp doctor to see why" >&2
     exit 1
 fi
 
@@ -75,7 +75,7 @@ say "Project copy: $work"
 
 step "A plan beside you"
 say "Agents keep a plan open where you can see it. Edits show up live."
-shown "beside -p right PLAN.md"
+shown "beside show -p right PLAN.md"
 "$rp" show -p right PLAN.md >/dev/null || exit 1
 say "Documents go in a full-height column on the right."
 pause
@@ -146,8 +146,8 @@ pause
 
 step "What agents use on their own"
 say "Agents use beside without being asked. setup's agent option turns a feature off."
-shown "beside features"
-"$rp" features | indent
+shown "beside doctor --features"
+"$rp" doctor --features | indent
 pause
 
 step "A shared shell"
@@ -267,14 +267,14 @@ fi
 
 step "Pipe a summary into the Markdown pane"
 say "Piped Markdown replaces the plan in the same pane."
-shown "git log --format='- %s' | beside"
+shown "git log --format='- %s' | beside show"
 {
     echo "# Session summary"
     echo
     git log --reverse --format='- %s'
     echo
     echo "Tests: all passing."
-} | "$rp" >/dev/null || exit 1
+} | "$rp" show >/dev/null || exit 1
 pause
 
 step "Keys for the palette actions"
@@ -294,7 +294,7 @@ pause
 
 echo
 if [ -n "$keep" ]; then
-    say "Left open. Close them with: beside close"
+    say "Left open. Close them with: beside close --finished"
     say "Project copy: $work"
 else
     say "Done. Closing the demo's panes."

@@ -9,8 +9,8 @@ cd "$RP_TMP" || rp_fail "cd"
 out() { env -u REX_BLOCK "$RP_REPO/bin/beside" "$@"; }
 
 # A command runs here and keeps its exit status, with or without -w.
-[ "$(out x -- echo hi)" = hi ] || rp_fail "command did not run here"
-out -w x -- sh -c 'exit 4'
+[ "$(out run x -- echo hi)" = hi ] || rp_fail "command did not run here"
+out run -w x -- sh -c 'exit 4'
 [ $? -eq 4 ] || rp_fail "-w lost the exit status"
 
 # Everything else needs Rex.
@@ -19,30 +19,30 @@ needs_rex() { # needs_rex ARGS...: beside ARGS fails with the one message
     [ $? -eq 1 ] || rp_fail "beside $* outside Rex did not exit 1"
     [ "$err" = "beside: not in a Rex pane" ] || rp_fail "beside $* outside Rex said: $err"
 }
-needs_rex --wait x
-needs_rex -w --timeout 08m x -- true
-needs_rex w --watch --every 1 -- true
-needs_rex notes.md
-needs_rex --edit a.txt:3
-needs_rex --review
-needs_rex --review-comments
-needs_rex --status
-needs_rex --close x
-needs_rex --agents
-needs_rex --features
+needs_rex wait x
+needs_rex run -w --timeout 08m x -- true
+needs_rex watch w --every 1 -- true
+needs_rex show notes.md
+needs_rex edit a.txt:3
+needs_rex review
+needs_rex review --comments
+needs_rex status
+needs_rex close x
+needs_rex agents
+needs_rex doctor --features
 [ ! -e notes.md ] || rp_fail "Markdown outside Rex created the file"
 
 # Usage errors still come first.
 for bad in '--every 0' '--timeout 0' '--every 0s'; do
     # shellcheck disable=SC2086 # an option and its value
-    out w --watch $bad -- true >/dev/null 2>&1
+    out watch w $bad -- true >/dev/null 2>&1
     [ $? -eq 2 ] || rp_fail "--watch $bad was accepted"
 done
-out --timeout 5 x -- true >/dev/null 2>&1
+out run --timeout 5 x -- true >/dev/null 2>&1
 [ $? -eq 2 ] || rp_fail "--timeout without -w was accepted"
-out --force notes.md >/dev/null 2>&1
+out show --force notes.md >/dev/null 2>&1
 [ $? -eq 2 ] || rp_fail "--force with Markdown was accepted"
-out --version | grep -q '^rex-beside ' || rp_fail "--version outside Rex"
+out version | grep -q '^rex-beside ' || rp_fail "--version outside Rex"
 # agents --peek takes exactly one target.
 for bad in '--peek' '--peek 1 2' 'x' '--peek 1 x'; do
     # shellcheck disable=SC2086 # options and their values
@@ -63,5 +63,5 @@ done
 needs_rex suggest -- 'echo ran'
 needs_rex suggest -- --
 [ "$(out run x -- echo ran)" = ran ] || rp_fail "beside run x -- CMD did not run"
-[ "$(out x -- echo ran)" = ran ] || rp_fail "beside LABEL -- CMD did not run"
+[ "$(out run x -- echo ran)" = ran ] || rp_fail "beside LABEL -- CMD did not run"
 exit 0

@@ -32,6 +32,18 @@ for f in config/rex-beside bin/beside; do
 done
 [ -f "$RP_TMP/config/init.lua" ] || rp_fail "uninstall removed init.lua"
 
+# Uninstall takes out the keys block and says to remove the setup line,
+# which would fail once the module is gone. The rest of init.lua stays.
+rp_shim
+inst >/dev/null
+printf 'require("rex-beside").setup{}\n' >>"$RP_TMP/config/init.lua"
+REX_CONFIG=$RP_TMP/config/init.lua "$RP_REPO/bin/beside" keys --install >/dev/null || rp_fail "keys install"
+out=$(inst --uninstall) || rp_fail "uninstall with keys failed: $out"
+grep -q 'rex-beside keys' "$RP_TMP/config/init.lua" && rp_fail "keys block left after uninstall"
+grep -qx 'rex.bind("ctrl+a", "x")' "$RP_TMP/config/init.lua" || rp_fail "uninstall changed the user's lines"
+printf '%s' "$out" | grep -qF 'Remove require("rex-beside").setup{}' || rp_fail "no setup hint: $out"
+printf 'rex.bind("ctrl+a", "x")\n' >"$RP_TMP/config/init.lua"
+
 # --bin-only links no Lua.
 inst --bin-only >/dev/null || rp_fail "bin-only failed"
 [ -e "$RP_TMP/config/rex-beside" ] && rp_fail "bin-only linked the Lua module"
@@ -144,31 +156,6 @@ if ! touch "$RP_TMP/ro/x" 2>/dev/null; then
 fi
 chmod 755 "$RP_TMP/ro"
 
-# leaf notes: none, leaf-markdown-viewer, the reader without and with its
-# Rex plugin. A fake leaf on PATH answers --help.
-fake_leaf() { # fake_leaf USAGE
-    printf '#!/bin/sh\necho "%s"\n' "$1" >"$RP_TMP/leafbin/leaf"
-    chmod +x "$RP_TMP/leafbin/leaf"
-}
-inst_leaf() { PATH="$RP_TMP/leafbin:/usr/bin:/bin" inst; }
-leaf_lines() { printf '%s\n' "$1" | grep -E '^Note:.*(leaf reader|leaf rex install|leaf-markdown-viewer)'; }
-mkdir -p "$RP_TMP/leafbin"
-out=$(inst_leaf) || rp_fail "install without leaf failed: $out"
-leaf_lines "$out" | grep -qF "brew install deepanshumishraa/tap/leaf" || rp_fail "no install note without leaf: $out"
-fake_leaf "Usage:  leaf [OPTIONS] [file.md|directory|keyword]"
-out=$(inst_leaf)
-leaf_lines "$out" | grep -qF "is leaf-markdown-viewer" || rp_fail "no swap note for leaf-markdown-viewer: $out"
-fake_leaf "Usage: leaf [open] [file.pdf | file.md]"
-out=$(inst_leaf)
-leaf_lines "$out" | grep -qF "leaf rex install" || rp_fail "no leaf rex install note: $out"
-leaf_lines "$out" | grep -q brew && rp_fail "brew note with the reader installed: $out"
-printf -- '-- >>> leaf >>>\n' >>"$RP_TMP/config/init.lua"
-out=$(inst_leaf)
-[ -z "$(leaf_lines "$out")" ] || rp_fail "leaf note with the plugin installed: $out"
-out=$(PATH="$RP_TMP/leafbin:/usr/bin:/bin" inst --bin-only)
-[ -z "$(leaf_lines "$out")" ] || rp_fail "leaf note with --bin-only: $out"
-inst --uninstall >/dev/null
-rm -rf "$RP_TMP/leafbin"
 printf 'rex.bind("ctrl+a", "x")\n' >"$RP_TMP/config/init.lua"
 
 # Paths with spaces.

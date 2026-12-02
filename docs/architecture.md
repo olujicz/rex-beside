@@ -53,9 +53,8 @@ the module that owns it.
 
 `beside run tests -- npm test` goes through these steps:
 
-1. `bin/beside` turns a command into the flag form of earlier versions
-   (`run tests -- npm test` into `tests -- npm test`, `review` into
-   `--review`, …), which it still accepts, then parses the options and
+1. `bin/beside` turns a command into internal flags (`review` into
+   `--review`, …; it refuses them from the user), then parses the options and
    builds `key=value` arguments: one
    `argv[]=` per word of the command, so `argv[]=npm argv[]=test`.
 2. `rex_call` writes them, each ended by a NUL, to a small Lua client run
@@ -294,7 +293,7 @@ Its entry has `cowork = true`, and it is not a stack member: one pane,
 never evened out, skipped by `tab_place` and `stack_members`. A right
 stack started while the shell is right of the caller splits the shell in
 half instead of the caller, so the order is always caller, shell, stack. Like an editor, a command never replaces
-it and a bare `beside close` leaves it.
+it and `beside close --finished` or `--all` leaves it.
 
 Nothing runs inside the shell for rex-beside. Everything comes from Rex's
 view of the pane:
