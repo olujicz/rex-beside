@@ -249,6 +249,33 @@ The header shows the round, the time left and how long ago the output
 last changed, so a stalled rollout stands out. Without `-w` it returns at
 once; collect the result later with `beside wait deploy`.
 
+For any long work (a pipeline, an Argo CD sync, a rollout, a migration, a
+backup, DNS propagating), `--bar` makes the watch a progress bar in a
+small pane (about 5 rows) right below yours, outside the side-pane stacks.
+`--progress CHECK` says how far along it is: an `sh` command that reads
+each round's output and prints `N/M`, `N of M` or `N%`. Rex gets the
+percentage with the pane's state.
+
+```sh
+# Pods ready out of desired
+beside watch api --bar --timeout 15m --progress cat --until "grep -q '^\([0-9]*\)/\1\$'" \
+    -- kubectl get deploy api -o "jsonpath={.status.readyReplicas}/{.spec.replicas}"
+# A GitLab pipeline: jobs done out of all
+beside watch ci --bar --every 15s --timeout 1h \
+    --progress "grep '^jobs'" --until "grep -q '^pipeline success'" \
+    --fail "grep -Eq '^pipeline (failed|canceled)'" \
+    -- glab ci get -F json --jq '"pipeline \(.status)", "jobs \([.jobs[] | select(.status == "success" or .status == "skipped")] | length)/\(.jobs | length)"'
+```
+
+```text
+ci ██████████████████▋░░░░░░░░░░░░░ 58% · 7/12
+⠹ round 9 · 2m13s elapsed · 57m47s left · changed 10s ago
+› jobs 7/12
+```
+
+Without `--progress` the bar slides back and forth. When the watch fails
+or times out, the pane shows the whole last output.
+
 ### Show Markdown and edit files
 
 ```sh

@@ -55,6 +55,8 @@ local actions = {
             timeout = "string?",
             until_check = "string?",
             fail_check = "string?",
+            progress_check = "string?",
+            bar = "string?",
             search_path = "string?",
             force = "string?",
         },
@@ -79,6 +81,7 @@ local actions = {
                 wrap = true,
                 cwd = args.cwd,
                 place = args.place,
+                bar_rows = truthy(args.watch) and truthy(args.bar) and Panes.bar_rows or nil,
             })
             return { block_id = block_id, note = note }
         end,

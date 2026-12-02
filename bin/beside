@@ -85,7 +85,8 @@ EOF
         watch)
             cat <<'EOF'
 Usage: beside watch LABEL [-p PLACE] [-w] [--force] [--every DUR] [--timeout DUR]
-                    [--until CHECK] [--fail CHECK] -- STATUS-CMD [ARGS...]
+                    [--until CHECK] [--fail CHECK] [--progress CHECK] [--bar]
+                    -- STATUS-CMD [ARGS...]
 
 Runs STATUS-CMD every --every (default 5s, at least 1s) in a pane beside
 you, showing its latest output, until it succeeds, --until (an sh command
@@ -95,6 +96,14 @@ runs out (exit 124). Prints the block ID and exits 0; with -w, waits and
 prints the last output and a closing line, then exits with the result.
 Ctrl+C in the pane stops it (exit 130). -p and --force are as for
 beside run.
+
+--progress CHECK reads each round's output on stdin and prints how far
+along the work is: N/M, N of M or N% (the first line with one). It adds a
+progress bar to the pane and passes the percentage to Rex. --bar opens a
+small pane (about 5 rows) right below yours instead (-p doesn't apply) with the compact
+view: the bar (a sliding one without --progress), the times and the
+output's last line, redrawn every second; the whole output only when the
+watch fails or times out.
 EOF
             ;;
         wait)
@@ -555,7 +564,7 @@ case ${1:-} in
 esac
 
 mode='' keep='' kflag='' wait='' pos='' run='' focus=1 place='' tmo=''
-suggestion='' watch='' every='' until_cmd='' fail_cmd='' scope='' revset='' all='' json='' nofocus='' force=''
+suggestion='' watch='' every='' until_cmd='' fail_cmd='' progress_cmd='' bar='' scope='' revset='' all='' json='' nofocus='' force=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command.
 while [ $# -gt 0 ]; do
@@ -576,6 +585,8 @@ while [ $# -gt 0 ]; do
             ;;
         --until) [ $# -ge 2 ] || bad_usage; until_cmd=$2; shift 2 ;;
         --fail) [ $# -ge 2 ] || bad_usage; fail_cmd=$2; shift 2 ;;
+        --progress) [ $# -ge 2 ] || bad_usage; progress_cmd=$2; shift 2 ;;
+        --bar) bar=1; shift ;;
         -p) set_place "$@"; shift 2 ;;
         -w) wait=1 keep=1; shift ;;
         --commits)
@@ -637,7 +648,7 @@ case $mode in review | review-comments) review=1 ;; esac
 
 if [ -n "$mode" ]; then
     # --close and --status take an optional label; nothing takes options.
-    { [ -z "$run$kflag$watch$every$until_cmd$fail_cmd" ] && [ "$pos" != - ]; } || bad_usage
+    { [ -z "$run$kflag$watch$every$until_cmd$fail_cmd$progress_cmd$bar" ] && [ "$pos" != - ]; } || bad_usage
     [ -z "$wait" ] || [ -n "$review" ] || bad_usage
     [ -z "$place" ] || [ "$mode" = edit ] || [ "$mode" = review ] || [ "$mode" = view ] || bad_usage
     case $mode in
@@ -650,10 +661,10 @@ elif [ -n "$run" ]; then
     { [ -n "$pos" ] && [ "$pos" != - ] && [ $# -ge 1 ]; } || bad_usage
     # A watch keeps its pane anyway; its options need --watch.
     [ -z "$watch" ] || [ -z "$kflag" ] || bad_usage
-    [ -n "$watch" ] || [ -z "$every$until_cmd$fail_cmd" ] || bad_usage
+    [ -n "$watch" ] || [ -z "$every$until_cmd$fail_cmd$progress_cmd$bar" ] || bad_usage
     label=$pos
 else
-    [ -z "$watch$every$until_cmd$fail_cmd" ] || bad_usage
+    [ -z "$watch$every$until_cmd$fail_cmd$progress_cmd$bar" ] || bad_usage
     # Markdown: the positional is the file; no file and a terminal on stdin
     # means the user forgot something.
     [ -z "$keep" ] || bad_usage
@@ -1191,6 +1202,8 @@ if [ -n "$run" ]; then
         [ -z "$tmo" ] || set -- "$@" timeout="$tmo"
         [ -z "$until_cmd" ] || set -- "$@" until_check="$until_cmd"
         [ -z "$fail_cmd" ] || set -- "$@" fail_check="$fail_cmd"
+        [ -z "$progress_cmd" ] || set -- "$@" progress_check="$progress_cmd"
+        [ -z "$bar" ] || set -- "$@" bar=1
         # A watch ends by its own --timeout; -w waits for that.
         tmo=''
     fi

@@ -201,6 +201,23 @@ test("a review opens at review_ratio", function()
     assert(ok, err)
 end)
 
+test("a progress bar is a short row below the caller, outside the stacks", function()
+    local ctx = fake:session()
+    local function bar(label)
+        return I.open_beside(ctx, { label = label, argv = { "sleep", "60" }, bar_rows = 4 })
+    end
+    local b = bar("ci")
+    eq(fake:geometry(b), "0 93 100 7", "4 of 60 rows, below the caller")
+    -- Other panes still pick their place by the caller's shape and keep
+    -- their own stack; the bar keeps its height.
+    local a = open(ctx, "a")
+    eq(fake:geometry(a), "55 0 45 93", "a column beside the caller, not below")
+    eq(fake:geometry(b), "0 93 100 7", "the bar is not evened out")
+    -- Replaced, it stays as high.
+    local b2 = bar("ci")
+    eq(fake:geometry(b2), "0 92 55 8", "a new bar below the caller")
+end)
+
 test("later panes join the stack and share it evenly", function()
     local ctx = fake:session()
     local a, b, c = open(ctx, "a"), open(ctx, "b"), open(ctx, "c")

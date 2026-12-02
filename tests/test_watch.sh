@@ -52,6 +52,13 @@ cli --status w6 | grep -q 'Watching sh ' || rp_fail "status detail: $(cli --stat
 out=$(cli --wait w6) || rp_fail "no -w: --wait exit status"
 printf '%s\n' "$out" | tail -n 1 | grep -Eq '^beside: converged after' || rp_fail "no -w: --wait gave $out"
 
+# --bar: the compact view, with the percentage from --progress, in a pane
+# right below the caller.
+out=$(cli wb --watch --bar --every 1 --progress "sed 's/step \(.*\)/\1 of 4/'" --until "grep -q 'step 2'" -w -- sh "$RP_TMP/counter.sh" "$RP_TMP/cb" 2>/dev/null) || rp_fail "bar: exit status"
+printf '%s\n' "$out" | grep -q '^wb █* 100%$' || rp_fail "bar: no full bar in $out"
+printf '%s\n' "$out" | grep -q '^beside: converged after' || rp_fail "bar: no closing line in $out"
+cli close wb >/dev/null 2>&1
+
 # Variables go in the command: a pane gets Rex's environment, not the caller's.
 # shellcheck disable=SC2016 # the inner shell expands it
 out=$(cli w5 --watch --every 1 -w -- env BESIDE_T_ENV=xyz sh -c 'echo "$BESIDE_T_ENV"' 2>/dev/null)
@@ -80,4 +87,6 @@ cli --until true x -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--until wit
 cli --every 1 x -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--every without --watch"
 cli --watch -k x -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--watch with -k"
 cli --watch x >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--watch without --"
+cli --bar x -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--bar without --watch"
+cli --progress cat x -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--progress without --watch"
 exit 0

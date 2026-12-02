@@ -8,7 +8,7 @@ trap 'rm -rf "$RP_TMP"' EXIT
 for sig in HUP INT TERM; do
     dir=$RP_TMP/$sig
     mkdir -p "$dir"
-    TMPDIR=$dir sh "$RP_REPO/lua/rex-beside/watch.sh" w 1 30 '' '' -- sh -c 'sleep 5; exit 1' >/dev/null 2>&1 &
+    TMPDIR=$dir sh "$RP_REPO/lua/rex-beside/watch.sh" w 1 30 '' '' '' '' -- sh -c 'sleep 5; exit 1' >/dev/null 2>&1 &
     pid=$!
     rp_wait "[ -n \"\$(ls '$dir')\" ]" 5 || rp_fail "$sig: watch.sh made no temp file"
     kill -"$sig" "$pid"
@@ -21,7 +21,7 @@ done
 # started after the first TERM.
 kid=$RP_TMP/kid
 # shellcheck disable=SC2016 # expanded by the status command's sh
-TMPDIR=$RP_TMP sh "$RP_REPO/lua/rex-beside/watch.sh" w 1 1 '' '' -- \
+TMPDIR=$RP_TMP sh "$RP_REPO/lua/rex-beside/watch.sh" w 1 1 '' '' '' '' -- \
     sh -c 'trap "sleep 37 & echo \$! >$1; wait" TERM; while :; do sleep 0.1; done' sh "$kid" >/dev/null 2>&1
 [ -s "$kid" ] || rp_fail "the TERM trap never ran"
 if kill -0 "$(cat "$kid")" 2>/dev/null; then

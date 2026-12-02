@@ -211,6 +211,17 @@ say "Converged: the agent tells you and closes the watcher."
 "$rp" close live
 pause
 
+step "Long work as a small progress bar"
+say "For any long work (a pipeline, a sync, a rollout, a migration, a backup),"
+say "--bar gives the watcher a small pane right below yours, and --progress reads"
+say "how far along it is (N/M, N of M or N%) from the status output."
+shown "beside watch migrate -w --bar --every 1 --timeout 30 --progress 'grep batch' --until 'grep -q 4/4' -- cat batches"
+echo "batch 1/4" >batches
+(for n in 2 3 4; do sleep 1 && echo "batch $n/4" >batches; done) &
+"$rp" watch migrate -w --bar --every 1 --timeout 30 --progress 'grep batch' --until 'grep -q 4/4' -- cat batches 2>&1 | indent
+"$rp" close migrate
+pause
+
 step "Open a file for you to edit"
 say "When you ask an agent to open a file for you, it opens your editor beside you"
 say "at the exact line. Focus moves there; --no-focus keeps this demo running."
