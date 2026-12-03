@@ -200,7 +200,7 @@ function C.program_state(session_id, block_id)
 end
 
 -- Days from 1970-01-01 to a date (Howard Hinnant's days_from_civil).
-local function days_from_civil(y, m, d)
+function C.days_from_civil(y, m, d)
     y = m <= 2 and y - 1 or y
     local era = math.floor(y / 400)
     local yoe = y - era * 400
@@ -218,7 +218,7 @@ function C.epoch(s)
     local y, mo, d, h, mi, sec, rest =
         s:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)[T ](%d%d):(%d%d):(%d%d)[%.%d]*(.*)$")
     if not y then return nil end
-    local t = days_from_civil(tonumber(y), tonumber(mo), tonumber(d)) * 86400
+    local t = C.days_from_civil(tonumber(y), tonumber(mo), tonumber(d)) * 86400
         + tonumber(h) * 3600
         + tonumber(mi) * 60
         + tonumber(sec)

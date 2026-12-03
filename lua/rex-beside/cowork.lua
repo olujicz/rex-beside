@@ -33,16 +33,17 @@ function Cowork.cursor_from_vt(vt)
     return row, col
 end
 
--- A UTF-8 character's code point.
+-- A UTF-8 character's code point, and how many bytes its first byte says
+-- it has (missing ones count as zero bits).
 local function codepoint(ch)
     local b = ch:byte(1)
-    if b < 0x80 then return b end
+    if b < 0x80 then return b, 1 end
     local n = b >= 0xF0 and 3 or b >= 0xE0 and 2 or 1
     local cp = b % (2 ^ (6 - n))
     for i = 2, n + 1 do
         cp = cp * 64 + (ch:byte(i) or 0x80) % 64
     end
-    return cp
+    return cp, n + 1
 end
 
 -- Cells a code point takes in the terminal: none for joiners, variation
@@ -118,16 +119,9 @@ local prompt_ends = { "$", ">", "%", "#", "❯", "➜", "»" }
 local function ends_in_icon(s)
     local c = s:match("[\192-\247][\128-\191]*$")
     if not c then return false end
-    local b1, b2, b3, b4 = c:byte(1, 4)
-    if #c == 3 and b3 then
-        local cp = (b1 % 16) * 4096 + (b2 % 64) * 64 + b3 % 64
-        return cp >= 0xE000 and cp <= 0xF8FF
-    end
-    if #c == 4 and b4 then
-        local cp = (b1 % 8) * 262144 + (b2 % 64) * 4096 + (b3 % 64) * 64 + b4 % 64
-        return cp >= 0xF0000
-    end
-    return false
+    local cp, bytes = codepoint(c)
+    if bytes ~= #c then return false end
+    return (cp >= 0xE000 and cp <= 0xF8FF) or cp >= 0xF0000
 end
 
 -- Whether the user's line is empty, from the text before the cursor on the

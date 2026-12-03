@@ -194,32 +194,6 @@ function Threads.search_threads(atuin, words, limit)
     )
 end
 
--- Days from 1970-01-01 to a date of the proleptic Gregorian calendar.
-local function days_from_civil(y, m, d)
-    if m <= 2 then y = y - 1 end
-    local era = math.floor(y / 400)
-    local yoe = y - era * 400
-    local doy = math.floor((153 * ((m + 9) % 12) + 2) / 5) + d - 1
-    return era * 146097 + yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy - 719468
-end
-
--- Seconds since the epoch of an ISO 8601 time such as atuin's
--- "2026-11-30T19:48:00.313+00:00" (UTC without an offset), or nil.
-function Threads.iso_time(s)
-    local y, mo, d, h, mi, se, rest = (s or ""):match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)(.*)$")
-    if not y then return nil end
-    local t = days_from_civil(tonumber(y), tonumber(mo), tonumber(d)) * 86400
-        + tonumber(h) * 3600
-        + tonumber(mi) * 60
-        + tonumber(se)
-    local sign, oh, om = rest:match("([+-])(%d%d):?(%d%d)$")
-    if sign then
-        local offset = (tonumber(oh) * 60 + tonumber(om)) * 60
-        t = sign == "+" and t - offset or t + offset
-    end
-    return t
-end
-
 local months = {
     Jan = 1,
     Feb = 2,
@@ -242,7 +216,7 @@ function Threads.lstart_time(s)
         "^%s*%a+%s+(%a+)%s+(%d+)%s+(%d+):(%d+):(%d+)%s+(%d+)"
     )
     if not (mon and months[mon]) then return nil end
-    return days_from_civil(tonumber(y), months[mon], tonumber(d)) * 86400
+    return core.days_from_civil(tonumber(y), months[mon], tonumber(d)) * 86400
         + tonumber(h) * 3600
         + tonumber(mi) * 60
         + tonumber(se)
@@ -275,7 +249,7 @@ function Threads.pane_conversation(threads, cwd, harness, pane)
     for _, t in ipairs(threads) do
         if t.cwd == cwd and (not harness or t.harness == harness) then
             candidates[#candidates + 1] = t
-            local updated = Threads.iso_time(t.updated_at)
+            local updated = core.epoch(t.updated_at)
             if updated and updated >= since then active[#active + 1] = t end
         end
     end
