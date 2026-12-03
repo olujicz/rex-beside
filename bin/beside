@@ -12,7 +12,7 @@ version=0.2.0
 # What this script and the module loaded in Rex must agree on: the actions,
 # their arguments and results. Raise it, with M.protocol in core.lua, when
 # they change in a way an older module or script can't handle.
-protocol=1
+protocol=2
 
 usage() {
     cat <<'EOF'

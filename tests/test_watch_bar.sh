@@ -57,6 +57,8 @@ has b1 ' 100%'
 has b1 '✔ round 3'
 has b1 '› step 3 of 4'
 has b1 'beside: converged after'
+# The closing line comes last, after the output.
+tail -n 1 "$RP_TMP/b1.out" | grep -q '^beside: converged after' || rp_fail "b1: closing line not last"
 # It hides the cursor and shows it again.
 has b1 '~[?25l'
 has b1 '~[?25h'

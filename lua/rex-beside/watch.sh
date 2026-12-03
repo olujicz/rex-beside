@@ -204,8 +204,9 @@ timing() {
 }
 
 # show_bar [CLOSING]: the compact view. While it runs: the bar, the times
-# and as many of the output's last lines as fit. At the end the closing line, and the whole
-# output when the watch did not converge.
+# and as many of the output's last lines as fit. Converged, the closing
+# line comes last, after the output lines that still fit; failed or timed
+# out, the whole output and then the closing line.
 show_bar() {
     size
     case ${1:-} in
@@ -224,14 +225,17 @@ show_bar() {
     {
         bar_line "$sb_col"
         printf '%s%s%s %s%s%s\n' "$sb_col" "$sb_mark" "$c_off" "$c_dim" "$(fit "$(timing)")" "$c_off"
-        # The closing line before the last output line: in a short pane
-        # the lines that don't fit are left out from the end.
-        [ -z "${1:-}" ] || fit "beside: $1"
         [ "$rc" -eq 0 ] || fit "(status command exited $rc)"
-        # The output's last lines, as many as the pane has rows left.
-        tr -d '\r' <"$out" | awk 'NF' | tail -n "$rows" | while IFS= read -r sb_line; do
+        # The output's last lines, as many as the pane has rows left, with
+        # one kept for the closing line, so it is always the last line.
+        sb_keep=$((rows - 2))
+        [ "$rc" -eq 0 ] || sb_keep=$((sb_keep - 1))
+        [ -z "${1:-}" ] || sb_keep=$((sb_keep - 1))
+        [ "$sb_keep" -ge 0 ] || sb_keep=0
+        tr -d '\r' <"$out" | awk 'NF' | tail -n "$sb_keep" | while IFS= read -r sb_line; do
             printf '%s%s%s\n' "$c_dim" "$(fit "› $sb_line")" "$c_off"
         done
+        [ -z "${1:-}" ] || fit "beside: $1"
     } >"$out.view"
     case ${1:-} in
         '' | converged*)

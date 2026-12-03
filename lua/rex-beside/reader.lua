@@ -45,7 +45,7 @@ end
 -- line) for database.sh, which deletes it once read.
 local function database_file(url, password)
     local tmp = (os.getenv("TMPDIR") or "/tmp"):gsub("/$", "")
-    local ok, result = core.exec_ok({ "/usr/bin/mktemp", tmp .. "/beside-database.XXXXXX" })
+    local ok, result = core.exec_ok({ "/usr/bin/env", "mktemp", tmp .. "/beside-database.XXXXXX" })
     if not ok then error("couldn't create a file for the database URL", 0) end
     local path = (result.stdout:gsub("\n$", ""))
     -- mktemp created it readable only by you; writing keeps that.
