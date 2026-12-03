@@ -22,6 +22,18 @@ The shell side only does what needs the caller's shell. Everything about
 panes is decided in Lua, so the palette actions and `rex do` get the same
 behaviour as the command.
 
+`bin/beside` reads every command's options in one loop. `edit`, `handoff`
+and `resume` take only a few of them and refuse any other at once; `edit`'s
+files are moved to the end of the arguments as they are read.
+
+`beside doctor` is split the same way. The lines about the module (its
+version, viewers, editor, review tool, features, state file, `setup{}`
+options and Atuin) come from the `beside_doctor` action
+(`Config.doctor_report`). The script checks what needs no Rex server, so
+that the report still helps outside a pane: `rex` itself, the pane, the
+agent skill and session-start hooks in the caller's `CLAUDE_CONFIG_DIR`,
+`CODEX_HOME` and home folder, the keys and `jq`.
+
 ### Lua modules
 
 `init.lua` registers the actions. Each other module holds one concern and

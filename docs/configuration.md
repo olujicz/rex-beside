@@ -229,7 +229,8 @@ files first, with how long ago each changed.
 Three more actions back `beside review --comments`, `beside suggest` and
 `beside next`: `beside_review_comments` (Review Comments),
 `beside_cowork_suggest` (Suggest in the Cowork Shell) and
-`beside_cowork_next` (Check the Cowork Shell).
+`beside_cowork_next` (Check the Cowork Shell). `beside_doctor` (rex-beside
+Doctor) reports on the module for `beside doctor`.
 
 The `beside` command calls the same actions with arguments, as do
 `rex do beside_run label=tests argv='["npm","test"]'` and scripts. To put the actions on keys, run `beside keys --install` (see

@@ -684,6 +684,43 @@ test("a resize Rex refuses while evening out is logged", function()
     assert(warned, "logged")
 end)
 
+test("doctor_report compares the command with the module and counts failures", function()
+    local function report(script_version, script_protocol)
+        return I.doctor_report({}, {
+            search_path = fake.tmp .. "/empty",
+            script_version = script_version,
+            script_protocol = script_protocol,
+        })
+    end
+    local v, p = M.version, tostring(M.protocol)
+    local lines, failed = report(v, p)
+    eq(lines[1], "ok    module " .. v .. " loaded in Rex", "same version")
+    eq(
+        lines[#lines],
+        "WARN  atuin not found; install it for captured threads, or use beside handoff --brief FILE AGENT",
+        "no atuin"
+    )
+    local fails = 0
+    for _, line in ipairs(lines) do
+        if line:sub(1, 5) == "FAIL " then fails = fails + 1 end
+    end
+    eq(failed, fails, "the count of FAIL lines")
+    eq(
+        report("9.9.9", p)[1],
+        "WARN  module " .. v .. " loaded in Rex, but this command is 9.9.9; fix: rex config reload",
+        "another version"
+    )
+    local other, other_failed = report("9.9.9", "99")
+    eq(
+        other[1],
+        "FAIL  module "
+            .. v
+            .. " loaded in Rex, but this command is 9.9.9; fix: rex config reload, or update the module",
+        "another protocol"
+    )
+    eq(other_failed, failed + 1, "counted")
+end)
+
 test("status lines keep four fields when a detail has tabs, newlines or escapes", function()
     local ctx = fake:session()
     local id = open(ctx, "a")

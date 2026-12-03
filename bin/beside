@@ -14,7 +14,7 @@ version=0.2.0
 # they change in a way an older module or script can't handle.
 protocol=2
 # Set by some commands only; never taken from the environment.
-pgpassword='' th_mode=''
+pgpassword=''
 
 usage() {
     cat <<'EOF'
@@ -495,7 +495,7 @@ keys_uninstall() {
 # Commands: COMMAND [ARGS...] becomes the internal flags the loop below
 # reads. The flag forms of 0.1.0 (beside LABEL -- CMD, beside --review)
 # are gone; only --features stays, for session-start hooks of 0.1.0.
-sub='' fix=''
+sub=''
 case ${1:-} in
     run | watch | wait | show | view | edit | review | status | close | cowork | suggest | next | agents | handoff | resume | keys | doctor | version | help)
         sub=$1
@@ -509,68 +509,6 @@ case ${1:-} in
         case $sub in
             run | show) ;;
             watch) set -- --watch "$@" ;;
-            agents)
-                # --peek is read here; the parser below sees --agents only.
-                peek=''
-                case ${1:-} in
-                    --peek)
-                        { [ $# -eq 2 ] && [ -n "$2" ]; } || bad_usage
-                        peek=$2
-                        shift 2
-                        ;;
-                esac
-                set -- --agents "$@"
-                ;;
-            handoff | resume)
-                # Their options are read here; the parser below sees none.
-                th_mode=$sub th_to='' th_thread='' th_brief='' th_query='' th_place='' th_nofocus=''
-                while [ $# -gt 0 ]; do
-                    case $1 in
-                        --thread)
-                            { [ $# -ge 2 ] && [ "$sub" = handoff ] && [ -n "$2" ]; } || bad_usage
-                            th_thread=$2
-                            shift 2
-                            ;;
-                        --brief)
-                            { [ $# -ge 2 ] && [ "$sub" = handoff ] && [ -n "$2" ]; } || bad_usage
-                            th_brief=$2
-                            shift 2
-                            ;;
-                        --in)
-                            { [ $# -ge 2 ] && [ "$sub" = resume ]; } || bad_usage
-                            th_to=$2
-                            shift 2
-                            ;;
-                        --search)
-                            { [ $# -ge 2 ] && [ "$sub" = resume ]; } || bad_usage
-                            th_query=$2
-                            shift 2
-                            ;;
-                        -p) set_place "$@"; th_place=$place; shift 2 ;;
-                        --no-focus) th_nofocus=1; shift ;;
-                        -?*) bad_usage ;;
-                        *)
-                            if [ "$sub" = handoff ]; then
-                                [ -z "$th_to" ] || bad_usage
-                                th_to=$1
-                            else
-                                [ -z "$th_thread" ] || bad_usage
-                                th_thread=$1
-                            fi
-                            shift
-                            ;;
-                    esac
-                done
-                if [ "$sub" = handoff ]; then
-                    [ -n "$th_to" ] || bad_usage
-                    [ -z "$th_brief" ] || [ -z "$th_thread" ] || bad_usage
-                    case $th_brief in '' | /*) ;; *) th_brief=$PWD/$th_brief ;; esac
-                else
-                    # Exactly one of THREAD and --search.
-                    [ -n "$th_thread$th_query" ] || bad_usage
-                    [ -z "$th_thread" ] || [ -z "$th_query" ] || bad_usage
-                fi
-                ;;
             help)
                 if [ $# -eq 0 ]; then usage; else help_for "$1"; fi
                 exit
@@ -592,10 +530,7 @@ case ${1:-} in
                 case $#:${1:-} in
                     # The parser below sees --features alone, as from 0.1.0.
                     1:--features) ;;
-                    *)
-                        [ "${1:-}" != --fix ] || { fix=1; shift; }
-                        set -- --doctor "$@"
-                        ;;
+                    *) set -- --doctor "$@" ;;
                 esac
                 ;;
             suggest)
@@ -622,86 +557,133 @@ case ${1:-} in
         ;;
 esac
 
-mode='' keep='' kflag='' wait='' pos='' run='' focus=1 place='' tmo=''
+mode='' keep='' kflag='' wait='' pos='' run='' place='' tmo='' fix='' peek=''
 suggestion='' comments='' finished='' watch='' every='' until_cmd='' fail_cmd='' progress_cmd='' bar='' scope='' revset='' all='' json='' nofocus='' force=''
+th_thread='' th_brief='' th_query='' th_to=''
 # Options may come before or after the one positional argument (a label or
-# a file); everything after -- is the command.
-while [ $# -gt 0 ]; do
+# a file); everything after -- is the command. edit's positional arguments
+# are its targets: they are moved to the end of "$@" as they are read, so
+# n counts the arguments still to read, and after edit's -- every one is a
+# target.
+# edit, handoff and resume take only the options named below; any other
+# option is refused at once, whatever it is. Their first argument is the
+# internal flag the commands above put there, which sets mode.
+argc=$# n=$#
+while [ $n -gt 0 ]; do
+    case $sub:$1 in
+        edit:-p | edit:--no-focus | edit:--) ;;
+        handoff:-p | handoff:--no-focus | handoff:--thread | handoff:--brief) ;;
+        resume:-p | resume:--no-focus | resume:--in | resume:--search) ;;
+        edit:-?* | handoff:-?* | resume:-?*) [ -z "$mode" ] || bad_usage ;;
+    esac
     case $1 in
-        --) run=1; shift; break ;;
-        -k) keep=1 kflag=1; shift ;;
-        --force) force=1; shift ;;
+        --)
+            shift; n=$((n - 1))
+            if [ "$mode" = edit ]; then
+                while [ $n -gt 0 ]; do set -- "$@" "$1"; shift; n=$((n - 1)); done
+            else
+                run=1
+                break
+            fi
+            ;;
+        -k) keep=1 kflag=1; shift; n=$((n - 1)) ;;
+        --force) force=1; shift; n=$((n - 1)) ;;
         --timeout)
-            [ $# -ge 2 ] || bad_usage
+            [ $n -ge 2 ] || bad_usage
             tmo=$(dur_secs "$2") || exit
-            shift 2
+            shift 2; n=$((n - 2))
             ;;
-        --watch) [ "$sub" = watch ] || bad_usage; watch=1; shift ;;
+        --watch) [ "$sub" = watch ] || bad_usage; watch=1; shift; n=$((n - 1)) ;;
         --every)
-            [ $# -ge 2 ] || bad_usage
+            [ $n -ge 2 ] || bad_usage
             every=$(dur_secs "$2") || exit
-            shift 2
+            shift 2; n=$((n - 2))
             ;;
-        --until) [ $# -ge 2 ] || bad_usage; until_cmd=$2; shift 2 ;;
-        --fail) [ $# -ge 2 ] || bad_usage; fail_cmd=$2; shift 2 ;;
-        --progress) [ $# -ge 2 ] || bad_usage; progress_cmd=$2; shift 2 ;;
-        --bar) bar=1; shift ;;
-        -p) set_place "$@"; shift 2 ;;
-        -w) wait=1 keep=1; shift ;;
+        --until) [ $n -ge 2 ] || bad_usage; until_cmd=$2; shift 2; n=$((n - 2)) ;;
+        --fail) [ $n -ge 2 ] || bad_usage; fail_cmd=$2; shift 2; n=$((n - 2)) ;;
+        --progress) [ $n -ge 2 ] || bad_usage; progress_cmd=$2; shift 2; n=$((n - 2)) ;;
+        --bar) bar=1; shift; n=$((n - 1)) ;;
+        -p)
+            # Past the last argument, $2 would be one of edit's targets.
+            [ "$mode" != edit ] || [ $n -ge 2 ] || bad_usage
+            set_place "$@"; shift 2; n=$((n - 2))
+            ;;
+        -w) wait=1 keep=1; shift; n=$((n - 1)) ;;
         --commits)
-            { [ $# -ge 2 ] && [ -z "$scope" ]; } || bad_usage
+            { [ $n -ge 2 ] && [ -z "$scope" ]; } || bad_usage
             scope=commits revset=$2
-            shift 2
+            shift 2; n=$((n - 2))
             ;;
-        --staged) [ -z "$scope" ] || bad_usage; scope=staged; shift ;;
-        --all) all=1; shift ;;
-        --comments) [ "$sub" = review ] || bad_usage; comments=1; shift ;;
-        --finished) [ "$sub" = close ] || bad_usage; finished=1; shift ;;
-        --json) json=1; shift ;;
-        --no-focus) nofocus=1; shift ;;
+        --staged) [ -z "$scope" ] || bad_usage; scope=staged; shift; n=$((n - 1)) ;;
+        --all) all=1; shift; n=$((n - 1)) ;;
+        --comments) [ "$sub" = review ] || bad_usage; comments=1; shift; n=$((n - 1)) ;;
+        --finished) [ "$sub" = close ] || bad_usage; finished=1; shift; n=$((n - 1)) ;;
+        --json) json=1; shift; n=$((n - 1)) ;;
+        --no-focus) nofocus=1; shift; n=$((n - 1)) ;;
+        --fix)
+            # Only first: beside doctor --fix.
+            { [ "$mode" = doctor ] && [ $n -eq $((argc - 1)) ]; } || bad_usage
+            fix=1; shift; n=$((n - 1))
+            ;;
+        --peek)
+            # Alone: beside agents --peek N.
+            { [ "$mode" = agents ] && [ $argc -eq 3 ] && [ $n -eq 2 ] && [ -n "$2" ]; } || bad_usage
+            peek=$2; shift 2; n=$((n - 2))
+            ;;
+        --thread | --brief)
+            { [ "$sub" = handoff ] && [ $n -ge 2 ] && [ -n "$2" ]; } || bad_usage
+            if [ "$1" = --thread ]; then th_thread=$2; else th_brief=$2; fi
+            shift 2; n=$((n - 2))
+            ;;
+        --in | --search)
+            { [ "$sub" = resume ] && [ $n -ge 2 ]; } || bad_usage
+            if [ "$1" = --in ]; then th_to=$2; else th_query=$2; fi
+            shift 2; n=$((n - 2))
+            ;;
+        --edit | --handoff | --resume)
+            { [ -z "$mode" ] && [ "$sub" = "${1#--}" ]; } || bad_usage
+            mode=${1#--}
+            shift; n=$((n - 1))
+            ;;
         --close | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --view | --review | --review-comments)
             { [ -z "$mode" ] && [ -n "$sub" ] && [ "$sub" != run ] && [ "$sub" != show ]; } || bad_usage
             mode=${1#--}
-            shift
+            shift; n=$((n - 1))
             ;;
         --suggest)
-            { [ -z "$mode" ] && [ "$sub" = suggest ] && [ $# -ge 2 ]; } || bad_usage
+            { [ -z "$mode" ] && [ "$sub" = suggest ] && [ $n -ge 2 ]; } || bad_usage
             mode=suggest suggestion=$2
-            shift 2
-            ;;
-        --edit)
-            # Its targets are the rest of the arguments. --no-focus and -p
-            # may come anywhere among them; after -- every one is a target.
-            { [ -z "$mode$pos" ] && [ "$sub" = edit ]; } || bad_usage
-            mode=edit
-            shift
-            n=$#
-            while [ $n -gt 0 ]; do
-                case $1 in
-                    --no-focus) focus=''; shift; n=$((n - 1)) ;;
-                    -p)
-                        # Past the last argument, $2 would be a target.
-                        [ $n -ge 2 ] || bad_usage
-                        set_place "$@"; shift 2; n=$((n - 2))
-                        ;;
-                    --)
-                        shift; n=$((n - 1))
-                        while [ $n -gt 0 ]; do set -- "$@" "$1"; shift; n=$((n - 1)); done
-                        ;;
-                    -?*) bad_usage ;;
-                    *) set -- "$@" "$1"; shift; n=$((n - 1)) ;;
-                esac
-            done
-            [ $# -ge 1 ] || bad_usage
-            break
+            shift 2; n=$((n - 2))
             ;;
         -h | --help) usage; exit 0 ;;
         -?*) bad_usage ;;
-        *) { [ -z "$pos" ] && [ -n "$1" ]; } || bad_usage; pos=$1; shift ;;
+        *)
+            case $mode in
+                edit) set -- "$@" "$1" ;;
+                # An empty one may be given again.
+                handoff | resume) [ -z "$pos" ] || bad_usage; pos=$1 ;;
+                *) { [ -z "$pos" ] && [ -n "$1" ]; } || bad_usage; pos=$1 ;;
+            esac
+            shift; n=$((n - 1))
+            ;;
     esac
 done
 
-[ -z "$th_mode" ] || mode=$th_mode
+case $mode in
+    edit) [ $# -ge 1 ] || bad_usage ;;
+    handoff)
+        th_to=$pos
+        [ -n "$th_to" ] || bad_usage
+        [ -z "$th_brief" ] || [ -z "$th_thread" ] || bad_usage
+        case $th_brief in '' | /*) ;; *) th_brief=$PWD/$th_brief ;; esac
+        ;;
+    resume)
+        # Exactly one of THREAD and --search.
+        th_thread=$pos
+        [ -n "$th_thread$th_query" ] || bad_usage
+        [ -z "$th_thread" ] || [ -z "$th_query" ] || bad_usage
+        ;;
+esac
 [ -z "$comments" ] || mode="review-comments"
 # show takes a file, not a command.
 [ -z "$run" ] || [ "$sub" != show ] || bad_usage
@@ -710,7 +692,8 @@ done
 # --review-comments.
 review=''
 case $mode in review | review-comments) review=1 ;; esac
-[ -z "$scope$nofocus" ] || [ "$mode" = review ] || bad_usage
+[ -z "$scope" ] || [ "$mode" = review ] || bad_usage
+case $mode in review | edit | handoff | resume) ;; *) [ -z "$nofocus" ] || bad_usage ;; esac
 [ -z "$json" ] || [ -n "$review" ] || bad_usage
 [ -z "$all" ] || [ -n "$review" ] || [ "$mode" = close ] || bad_usage
 # --force belongs to a command and to --close.
@@ -718,11 +701,12 @@ case $mode in review | review-comments) review=1 ;; esac
 
 if [ -n "$mode" ]; then
     # --close and --status take an optional label; nothing takes options.
-    { [ -z "$run$kflag$watch$every$until_cmd$fail_cmd$progress_cmd$bar" ] && [ "$pos" != - ]; } || bad_usage
+    [ -z "$run$kflag$watch$every$until_cmd$fail_cmd$progress_cmd$bar" ] || bad_usage
+    case $mode in handoff | resume) ;; *) [ "$pos" != - ] || bad_usage ;; esac
     [ -z "$wait" ] || [ -n "$review" ] || bad_usage
-    [ -z "$place" ] || [ "$mode" = edit ] || [ "$mode" = review ] || [ "$mode" = view ] || bad_usage
+    case $mode in edit | review | view | handoff | resume) ;; *) [ -z "$place" ] || bad_usage ;; esac
     case $mode in
-        close | status | edit) ;;
+        close | status | edit | handoff | resume) ;;
         wait | view) [ -n "$pos" ] || bad_usage ;;
         *) [ -z "$pos" ] || bad_usage ;;
     esac
@@ -1009,7 +993,7 @@ case $mode in
     edit)
         for t do set -- "$@" "targets[]=$t"; shift; done
         set -- "$@" cwd="$PWD" search_path="$PATH"
-        [ -n "$focus" ] || set -- "$@" focus=0
+        [ -z "$nofocus" ] || set -- "$@" focus=0
         [ -z "$place" ] || set -- "$@" place="$place"
         [ -z "${VISUAL:-}" ] || set -- "$@" visual="$VISUAL"
         [ -z "${EDITOR:-}" ] || set -- "$@" editor="$EDITOR"
@@ -1046,85 +1030,18 @@ case $mode in
             set -- search_path="$PATH"
             [ -z "${VISUAL:-}" ] || set -- "$@" visual="$VISUAL"
             [ -z "${EDITOR:-}" ] || set -- "$@" editor="$EDITOR"
-            fields='version viewer editor review features_off ratio state warnings protocol atuin reader state_error review_ratio'
-            # shellcheck disable=SC2086 # a list of field names
-            if info=$(rex_call beside_info $fields -- "$@" 2>/dev/null); then
-                field() { printf '%s\n' "$info" | sed -n "$1p"; }
-                module=$(field 1)
-                if [ "$module" = "$version" ]; then
-                    check ok "module $module loaded in Rex"
-                elif [ "$(field 9)" = "$protocol" ]; then
+            # The module's own lines: its version, viewers, editor, review
+            # tool, features, state file, setup{} options and Atuin. The
+            # first line is how many of them FAIL.
+            if report=$(rex_call beside_doctor failed report -- "$@" script_version="$version" script_protocol="$protocol" 2>/dev/null); then
+                problems=$((problems + $(printf '%s\n' "$report" | sed -n 1p)))
+                printf '%s\n' "$report" | sed 1d
+            elif module=$(rex_call beside_info version -- "$@" 2>/dev/null); then
+                # A module from before beside_doctor can only say which it is.
+                if [ "$module" != "$version" ]; then
                     check WARN "module $module loaded in Rex, but this command is $version; fix: rex config reload"
                 else
-                    check FAIL "module $module loaded in Rex, but this command is $version; fix: rex config reload, or update the module"
-                fi
-                for what in 2 11 3 4; do
-                    v=$(field "$what")
-                    bad=FAIL
-                    case $what in
-                        2) name="Markdown viewer" ;;
-                        # beside view is optional: a missing reader only warns.
-                        11) name="file viewer" bad=WARN ;;
-                        3) name=editor ;;
-                        # Reviews are optional: a missing tool only warns.
-                        4) name="review tool" bad=WARN ;;
-                    esac
-                    case $v in
-                        error:*) check "$bad" "$name: ${v#error: }" ;;
-                        *) check ok "$name: $v" ;;
-                    esac
-                done
-                # One line per feature: name, on or off, what it covers.
-                feats=$(rex_call beside_info features -- search_path="$PATH" 2>/dev/null) || feats=''
-                if [ -n "$feats" ]; then
-                    printf '%s\n' "$feats" | awk -F '\t' '{ printf "ok    feature %-10s %-4s %s\n", $1, $2, $3 }'
-                else
-                    off=$(field 5)
-                    check ok "agent features${off:+ off}: ${off:-all on}"
-                fi
-                state_error=$(field 12)
-                [ -z "$state_error" ] ||
-                    check WARN "state file $(field 7) is unreadable ($state_error); fix: none needed, the next beside call moves it aside"
-                ratio="$(field 6)%" review_ratio=$(field 13)
-                # An older module has no review_ratio field.
-                [ -z "$review_ratio" ] || [ "$review_ratio%" = "$ratio" ] || ratio="$ratio (a review $review_ratio%)"
-                check ok "a new column or row takes $ratio; state: $(field 7)"
-                warnings=$(field 8)
-                [ -z "$warnings" ] || check WARN "setup{} options: $warnings"
-                atuin=$(field 10)
-                if [ -n "$atuin" ]; then
-                    check ok "atuin: $atuin"
-                    if atuin_probe=$(rex_call beside_atuin_info status detail capture output fork -- search_path="$PATH" 2>&1); then
-                        atuin_field() { printf '%s\n' "$atuin_probe" | sed -n "$1p"; }
-                        case $(atuin_field 1) in
-                            ready) check ok "Atuin thread lookup works" ;;
-                            empty) check WARN "Atuin thread lookup works but found no captured conversations; use beside handoff --brief FILE AGENT" ;;
-                            disabled) check WARN "Atuin thread capture is off; use beside handoff --brief FILE AGENT or enable thread capture" ;;
-                            error)
-                                atuin_detail=$(atuin_field 2)
-                                check WARN "Atuin thread lookup failed: $atuin_detail; check the local Atuin client and daemon, or use beside handoff --brief FILE AGENT"
-                                ;;
-                            *) check WARN "Atuin thread lookup returned an unknown status" ;;
-                        esac
-                        case $(atuin_field 3) in
-                            true | false) ;;
-                            *) check -- "Atuin thread capture setting could not be read" ;;
-                        esac
-                        case $(atuin_field 4) in
-                            true) check ok "Atuin command output capture is enabled" ;;
-                            false) check -- "Atuin command output capture is off; handoff uses thread capture separately" ;;
-                            *) check -- "Atuin command output capture setting could not be read" ;;
-                        esac
-                        case $(atuin_field 5) in
-                            true) check ok "Atuin resume --fork is available" ;;
-                            false) check WARN "Atuin resume --fork is unavailable; use beside handoff --brief FILE AGENT or update Atuin" ;;
-                            *) check -- "Atuin resume --fork availability could not be checked" ;;
-                        esac
-                    else
-                        check WARN "Atuin readiness probe failed: $(printf '%s\n' "$atuin_probe" | sed -n '1p')"
-                    fi
-                else
-                    check WARN "atuin not found; install it for captured threads, or use beside handoff --brief FILE AGENT"
+                    check WARN "module $module loaded in Rex is older than this command; fix: rex config reload"
                 fi
             else
                 # Again for its error: its last line on stderr.
@@ -1200,7 +1117,7 @@ case $mode in
         exit 0
         ;;
     agents)
-        if [ -n "${peek:-}" ]; then
+        if [ -n "$peek" ]; then
             # The first line is the usage message (empty when peek found
             # the agent), the rest its screen.
             out=$(rex_call beside_agents usage peek -- cwd="$PWD" search_path="$PATH" peek="$peek") || exit
@@ -1240,8 +1157,8 @@ case $mode in
         [ -z "$th_thread" ] || set -- "$@" thread="$th_thread"
         [ -z "$th_brief" ] || set -- "$@" brief="$th_brief"
         [ -z "$th_query" ] || set -- "$@" query="$th_query"
-        [ -z "$th_place" ] || set -- "$@" place="$th_place"
-        [ -z "$th_nofocus" ] || set -- "$@" focus=0
+        [ -z "$place" ] || set -- "$@" place="$place"
+        [ -z "$nofocus" ] || set -- "$@" focus=0
         out=$(rex_call "beside_$mode" block_id agent title -- "$@") || exit 1
         printf '%s\n' "$out" | paste -s -d '\t' -
         exit 0

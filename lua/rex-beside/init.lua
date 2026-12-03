@@ -318,6 +318,22 @@ local actions = {
         run = function(_, args) return Config.info(args) end,
     },
     {
+        name = "beside_doctor",
+        title = "rex-beside Doctor",
+        description = "Checks the rex-beside module loaded in Rex, what it would use, and Atuin.",
+        args = {
+            search_path = "string?",
+            visual = "string?",
+            editor = "string?",
+            script_version = "string?",
+            script_protocol = "string?",
+        },
+        run = function(actx, args)
+            local report, failed = Config.doctor_report(actx, args)
+            return { report = report, failed = failed }
+        end,
+    },
+    {
         name = "beside_atuin_info",
         title = "Atuin Readiness",
         description = "Checks Atuin's local thread lookup and output capture settings.",

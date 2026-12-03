@@ -6,6 +6,7 @@ local Config = core.module("config")
 local Editor = core.module("editor")
 local Review = core.module("review")
 local State = core.module("state")
+local Threads = core.module("threads")
 local Viewer = core.module("viewer")
 
 local default_ratio = 45
@@ -157,6 +158,152 @@ function Config.info(args)
         if type(v) == "string" and k ~= "features" then info[k] = core.printable(v) end
     end
     return info
+end
+
+-- A result field as bin/beside prints it: nil as "", the rest tostring.
+local function str(v) return v == nil and "" or tostring(v) end
+
+-- beside doctor's lines about the module loaded in Rex: its version, what
+-- it would use, its features, state file and setup{} options, and Atuin.
+-- args: as for info, and script_version and script_protocol, those of the
+-- calling bin/beside. Each line is "LEVEL TEXT", LEVEL (ok, WARN, FAIL or
+-- --) padded to five; a WARN or FAIL ends with its fix. Returns the lines
+-- and how many FAIL.
+function Config.doctor_report(ctx, args)
+    local lines, failed = {}, 0
+    local function check(level, text)
+        lines[#lines + 1] = ("%-5s %s"):format(level, core.printable(text))
+        if level == "FAIL" then failed = failed + 1 end
+    end
+    local info = Config.info(args)
+    local module, script = str(info.version), str(args.script_version)
+    if module == script then
+        check("ok", "module " .. module .. " loaded in Rex")
+    elseif str(info.protocol) == str(args.script_protocol) then
+        check(
+            "WARN",
+            ("module %s loaded in Rex, but this command is %s; fix: rex config reload"):format(
+                module,
+                script
+            )
+        )
+    else
+        check(
+            "FAIL",
+            ("module %s loaded in Rex, but this command is %s; fix: rex config reload, or update the module"):format(
+                module,
+                script
+            )
+        )
+    end
+    -- A missing file viewer or review tool only warns: both are optional.
+    for _, f in ipairs({
+        { "viewer", "Markdown viewer", "FAIL" },
+        { "reader", "file viewer", "WARN" },
+        { "editor", "editor", "FAIL" },
+        { "review", "review tool", "WARN" },
+    }) do
+        local v = str(info[f[1]])
+        if v:sub(1, 6) == "error:" then
+            if v:sub(1, 7) == "error: " then v = v:sub(8) end
+            check(f[3], f[2] .. ": " .. v)
+        else
+            check("ok", f[2] .. ": " .. v)
+        end
+    end
+    -- One line per feature: name, on or off, what it covers.
+    if str(info.features) ~= "" then
+        for line in (info.features .. "\n"):gmatch("([^\n]*)\n") do
+            local name, on, what = line:match("^([^\t]*)\t?([^\t]*)\t?([^\t]*)")
+            lines[#lines + 1] = ("ok    feature %-10s %-4s %s"):format(name, on, what)
+        end
+    else
+        local off = str(info.features_off)
+        check(
+            "ok",
+            "agent features"
+                .. (off ~= "" and " off" or "")
+                .. ": "
+                .. (off ~= "" and off or "all on")
+        )
+    end
+    if str(info.state_error) ~= "" then
+        check(
+            "WARN",
+            ("state file %s is unreadable (%s); fix: none needed, the next beside call moves it aside"):format(
+                str(info.state),
+                info.state_error
+            )
+        )
+    end
+    local ratio, review_ratio = str(info.ratio) .. "%", str(info.review_ratio)
+    if review_ratio ~= "" and review_ratio .. "%" ~= ratio then
+        ratio = ratio .. " (a review " .. review_ratio .. "%)"
+    end
+    check("ok", "a new column or row takes " .. ratio .. "; state: " .. str(info.state))
+    if str(info.warnings) ~= "" then check("WARN", "setup{} options: " .. info.warnings) end
+    if str(info.atuin) == "" then
+        check(
+            "WARN",
+            "atuin not found; install it for captured threads, or use beside handoff --brief FILE AGENT"
+        )
+        return lines, failed
+    end
+    check("ok", "atuin: " .. info.atuin)
+    local probed, probe = pcall(function()
+        core.require_local(ctx)
+        return Threads.probe_atuin(args.search_path)
+    end)
+    if not probed then
+        local err = tostring(probe):match("^[^\n]*")
+        check("WARN", "Atuin readiness probe failed: beside: " .. err)
+        return lines, failed
+    end
+    local status = str(probe.status)
+    if status == "ready" then
+        check("ok", "Atuin thread lookup works")
+    elseif status == "empty" then
+        check(
+            "WARN",
+            "Atuin thread lookup works but found no captured conversations; use beside handoff --brief FILE AGENT"
+        )
+    elseif status == "disabled" then
+        check(
+            "WARN",
+            "Atuin thread capture is off; use beside handoff --brief FILE AGENT or enable thread capture"
+        )
+    elseif status == "error" then
+        check(
+            "WARN",
+            "Atuin thread lookup failed: "
+                .. str(probe.detail)
+                .. "; check the local Atuin client and daemon, or use beside handoff --brief FILE AGENT"
+        )
+    else
+        check("WARN", "Atuin thread lookup returned an unknown status")
+    end
+    local capture, output, fork = str(probe.capture), str(probe.output), str(probe.fork)
+    if capture ~= "true" and capture ~= "false" then
+        check("--", "Atuin thread capture setting could not be read")
+    end
+    if output == "true" then
+        check("ok", "Atuin command output capture is enabled")
+    elseif output == "false" then
+        check("--", "Atuin command output capture is off; handoff uses thread capture separately")
+    else
+        check("--", "Atuin command output capture setting could not be read")
+    end
+    if fork == "true" then
+        check("ok", "Atuin resume --fork is available")
+    elseif fork == "false" then
+        check(
+            "WARN",
+            "Atuin resume --fork is unavailable; use beside handoff --brief FILE AGENT or update Atuin"
+        )
+    else
+        check("--", "Atuin resume --fork availability could not be checked")
+    end
+    return lines, failed
 end
 
 return Config
