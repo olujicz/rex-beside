@@ -13,6 +13,8 @@ version=0.2.0
 # their arguments and results. Raise it, with M.protocol in core.lua, when
 # they change in a way an older module or script can't handle.
 protocol=2
+# Set by some commands only; never taken from the environment.
+pgpassword='' th_mode=''
 
 usage() {
     cat <<'EOF'
@@ -297,6 +299,17 @@ set_place() { # set_place -p PLACE ...
 }
 
 # ---- Helpers ----------------------------------------------------------------
+
+# abs_path FILE: FILE's absolute path, its folder resolved. Fails, saying
+# so, when that folder can't be entered.
+abs_path() {
+    ap_dir=$(dirname -- "$1")
+    ap_abs=$(CDPATH='' cd -- "$ap_dir" 2>/dev/null && pwd) || {
+        echo "beside: cannot enter $ap_dir" >&2
+        return 1
+    }
+    printf '%s/%s\n' "${ap_abs%/}" "$(basename -- "$1")"
+}
 
 # The per-user folder under $TMPDIR, created and checked: a folder someone
 # else made, others can write to, or a link would let them read or redirect
@@ -666,7 +679,11 @@ while [ $# -gt 0 ]; do
             while [ $n -gt 0 ]; do
                 case $1 in
                     --no-focus) focus=''; shift; n=$((n - 1)) ;;
-                    -p) set_place "$@"; shift 2; n=$((n - 2)) ;;
+                    -p)
+                        # Past the last argument, $2 would be a target.
+                        [ $n -ge 2 ] || bad_usage
+                        set_place "$@"; shift 2; n=$((n - 2))
+                        ;;
                     --)
                         shift; n=$((n - 1))
                         while [ $n -gt 0 ]; do set -- "$@" "$1"; shift; n=$((n - 1)); done
@@ -684,7 +701,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-[ -z "${th_mode:-}" ] || mode=$th_mode
+[ -z "$th_mode" ] || mode=$th_mode
 [ -z "$comments" ] || mode="review-comments"
 # show takes a file, not a command.
 [ -z "$run" ] || [ "$sub" != show ] || bad_usage
@@ -867,9 +884,18 @@ wait_pane() {
     # It also returns 1 when the pane closes first. A pane that closed
     # after its command ended (one not kept) has nothing more to show.
     if ! rex block inspect "$2" >/dev/null 2>&1; then
-        [ "$wp_status" = 1 ] || exit "$wp_status"
-        echo "beside: the $1 pane was closed before the command finished" >&2
-        exit 1
+        case $wp_status in
+            1)
+                echo "beside: the $1 pane was closed before the command finished" >&2
+                exit 1
+                ;;
+            3)
+                # rex wait found no pane: it closed before the wait began.
+                echo "beside: the $1 pane was closed before beside could wait for it; its command's status is unknown" >&2
+                exit 3
+                ;;
+        esac
+        exit "$wp_status"
     fi
     # The terminal may still be drawing the last output: capture until two
     # captures agree, for at most about a second.
@@ -918,7 +944,8 @@ print_review() {
 review_wait() {
     while :; do
         if [ -n "$tmo" ]; then
-            rex wait --for "${tmo}s" "$1" >/dev/null 2>&1
+            # --for must be more than 0; with 0 it only looks.
+            [ "$tmo" = 0 ] || rex wait --for "${tmo}s" "$1" >/dev/null 2>&1
         else
             rex wait "$1" >/dev/null 2>&1
         fi
@@ -965,17 +992,17 @@ case $mode in
             postgres://* | postgresql://*)
                 target=$label
                 # leaf reads the password from the URL, else from PGPASSWORD.
-                [ -z "${PGPASSWORD:-}" ] || pgpassword=$PGPASSWORD
+                pgpassword=${PGPASSWORD:-}
                 ;;
             *)
                 [ -e "$label" ] || { echo "beside: no such file: $label" >&2; exit 1; }
-                target=$(CDPATH='' cd -- "$(dirname -- "$label")" && pwd)/$(basename -- "$label") || exit 1
+                target=$(abs_path "$label") || exit 1
                 ;;
         esac
         # Lua finds leaf on the caller's PATH, which the server may lack.
         set -- target="$target" cwd="$PWD" search_path="$PATH"
         [ -z "$place" ] || set -- "$@" place="$place"
-        [ -z "${pgpassword:-}" ] || set -- "$@" pgpassword="$pgpassword"
+        [ -z "$pgpassword" ] || set -- "$@" pgpassword="$pgpassword"
         rex_call beside_view block_id -- "$@"
         exit
         ;;
@@ -1346,7 +1373,7 @@ if [ "$file" = - ]; then
 else
     dir=$(dirname -- "$file")
     [ -d "$dir" ] || { echo "beside: no such directory: $dir" >&2; exit 1; }
-    file=$(CDPATH='' cd -- "$dir" && pwd)/$(basename -- "$file")
+    file=$(abs_path "$file") || exit 1
 fi
 
 # Lua finds the viewer on the caller's PATH, which the server may lack.

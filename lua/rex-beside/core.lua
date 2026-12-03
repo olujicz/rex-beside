@@ -83,13 +83,37 @@ function C.decode_argv(s)
     return decoded
 end
 
--- Words separated by spaces, as in $EDITOR; nil when there are none.
+-- The words of a command such as $EDITOR, split as sh would: at
+-- whitespace, with '...', "..." and \ quoting; nil when there are none.
+-- Nothing is expanded, and an unclosed quote runs to the end.
 function C.words(s)
     if type(s) ~= "string" then return nil end
-    local argv = {}
-    for word in s:gmatch("%S+") do
-        argv[#argv + 1] = word
+    local argv, word, in_word = {}, {}, false
+    local i, n = 1, #s
+    while i <= n do
+        local c = s:sub(i, i)
+        if c:match("%s") then
+            if in_word then
+                argv[#argv + 1], word, in_word = table.concat(word), {}, false
+            end
+        elseif c == "'" then
+            local close = s:find("'", i + 1, true) or n + 1
+            word[#word + 1], in_word, i = s:sub(i + 1, close - 1), true, close
+        elseif c == '"' then
+            in_word, i = true, i + 1
+            while i <= n and s:sub(i, i) ~= '"' do
+                -- In double quotes, \ escapes only these.
+                if s:sub(i, i) == "\\" and s:sub(i + 1, i + 1):match('[\\"$`]') then i = i + 1 end
+                word[#word + 1], i = s:sub(i, i), i + 1
+            end
+        elseif c == "\\" and i < n then
+            word[#word + 1], in_word, i = s:sub(i + 1, i + 1), true, i + 1
+        else
+            word[#word + 1], in_word = c, true
+        end
+        i = i + 1
     end
+    if in_word then argv[#argv + 1] = table.concat(word) end
     return argv[1] and argv or nil
 end
 

@@ -28,8 +28,9 @@ Your shell tool has a time limit; don't block past it. For work that may
 outlast it, start it with `-k` (or `-w --timeout DUR`) and collect the
 result with `beside wait LABEL --timeout DUR`, with DUR below that limit
 (`90s` under a 2-minute limit). Exit 75 means still running: do other work
-or call it again. `beside wait` reads the pane, so it needs the pane open;
-ask as often as you like. A build's output can be long, so redirect it to
+or call it again. `beside wait` reads the pane, so it needs the pane open
+(a pane already closed: exit 3, its result unknown); ask as often as you
+like. A build's output can be long, so redirect it to
 a file and read what you need. `beside watch` ends with 0 (done), 1
 (`--fail` matched), 124 (timed out) or 130 (stopped in the pane).
 `beside status` lists everything in flight.

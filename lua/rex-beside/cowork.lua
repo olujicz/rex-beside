@@ -492,6 +492,15 @@ Cowork.next_cap = 200
 -- lines are reported when the shell is back at its prompt, or, while
 -- something runs (a long command, ssh), once nothing new came for 3
 -- seconds. A full-screen program is named once, not read.
+-- A short checksum of text (djb2), to tell when it changed.
+function Cowork.checksum(text)
+    local h = 5381
+    for i = 1, #text do
+        h = (h * 33 + text:byte(i)) % 4294967296
+    end
+    return h
+end
+
 function Cowork.cowork_next(ctx)
     local entry, st = Cowork.cowork_entry(ctx)
     if not entry then return { ready = "missing" } end
@@ -503,7 +512,8 @@ function Cowork.cowork_next(ctx)
     local program = fg.argv0 or fg.name or "?"
     if modes.screen == "alternate" then
         if entry.fullscreen then return { ready = "no" } end
-        entry.fullscreen, entry.pending, entry.pending_since = true, nil, nil
+        entry.fullscreen, entry.pending, entry.pending_since, entry.pending_sum =
+            true, nil, nil, nil
         State.save_state(ctx, st, { entry })
         return {
             ready = "yes",
@@ -549,8 +559,10 @@ function Cowork.cowork_next(ctx)
     local header = "finished (exit unknown)"
     if not idle then
         local now = os.time()
-        if entry.pending ~= seen then
-            entry.pending, entry.pending_since = seen, now
+        -- A progress bar redrawn with \r keeps the offset: its text changes.
+        local sum = Cowork.checksum(table.concat(lines, "\n"))
+        if entry.pending ~= seen or entry.pending_sum ~= sum then
+            entry.pending, entry.pending_since, entry.pending_sum = seen, now, sum
             State.save_state(ctx, st, { entry })
             return { ready = "no" }
         end
@@ -570,7 +582,7 @@ function Cowork.cowork_next(ctx)
     elseif dropped > 0 then
         out = ("(%d earlier lines not shown)\n"):format(dropped) .. out
     end
-    entry.seen, entry.pending, entry.pending_since = seen, nil, nil
+    entry.seen, entry.pending, entry.pending_since, entry.pending_sum = seen, nil, nil, nil
     entry.seen_anchor = Cowork.seen_anchor(text, base, seen)
     State.save_state(ctx, st, { entry })
     return { ready = "yes", header = header, output = out }

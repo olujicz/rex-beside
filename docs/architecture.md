@@ -103,24 +103,25 @@ rex-beside only touches panes it opened. It records them in
 
 The file is a JSON array with one entry per pane:
 
-| Field                      | Meaning                                                              |
-| -------------------------- | -------------------------------------------------------------------- |
-| `session_id`               | The Rex session.                                                     |
-| `block_id`                 | The pane.                                                            |
-| `window_id`                | The tab it was opened in.                                            |
-| `place`                    | `right` or `below` (`right` for the cowork shell too).               |
-| `detail`                   | What `beside status` shows while the pane has no status.             |
-| `editor`                   | `nvim` or `plain` for an editor pane.                                |
-| `socket`, `nvim`           | The Neovim socket and program, for a Neovim pane.                    |
-| `file`                     | The first file of a `plain` editor pane.                             |
-| `review`                   | The review a `review` pane shows (see Reviews).                      |
-| `cowork`                   | True for the cowork shell (see Cowork shell).                        |
-| `seen`                     | Byte offset of the cowork shell's text already reported.             |
-| `seen_anchor`              | The text just before `seen`, to find it again when offsets shift.    |
-| `prompt`                   | The cowork shell's text before the cursor at an empty prompt.        |
-| `pending`, `pending_since` | While something runs: the offset that must stay put, and since when. |
-| `ran`, `fullscreen`        | A still-running report was made; a full-screen program was named.    |
-| `at`                       | When the entry's session last saved it (seconds).                    |
+| Field                      | Meaning                                                                 |
+| -------------------------- | ----------------------------------------------------------------------- |
+| `session_id`               | The Rex session.                                                        |
+| `block_id`                 | The pane.                                                               |
+| `window_id`                | The tab it was opened in.                                               |
+| `place`                    | `right` or `below` (`right` for the cowork shell too).                  |
+| `detail`                   | What `beside status` shows while the pane has no status.                |
+| `editor`                   | `nvim` or `plain` for an editor pane.                                   |
+| `socket`, `nvim`           | The Neovim socket and program, for a Neovim pane.                       |
+| `file`                     | The first file of a `plain` editor pane.                                |
+| `review`                   | The review a `review` pane shows (see Reviews).                         |
+| `cowork`                   | True for the cowork shell (see Cowork shell).                           |
+| `seen`                     | Byte offset of the cowork shell's text already reported.                |
+| `seen_anchor`              | The text just before `seen`, to find it again when offsets shift.       |
+| `prompt`                   | The cowork shell's text before the cursor at an empty prompt.           |
+| `pending`, `pending_since` | While something runs: the offset that must stay put, and since when.    |
+| `pending_sum`              | A checksum of the output at `pending`, so a redrawn line counts as new. |
+| `ran`, `fullscreen`        | A still-running report was made; a full-screen program was named.       |
+| `at`                       | When the entry's session last saved it (seconds).                       |
 
 Several `beside` calls can run at once (several agents, or a script), each
 reading the file, so no call writes back a snapshot it read earlier. An
@@ -194,7 +195,9 @@ opened (tuicr's `created_at`) are left out unless `all` is asked for.
 leaf saves comments under a key per diff (`diff:git:ROOT:working`,
 `:staged` or `:range:REVSET`, ROOT resolved), with ids that only grow.
 Its optional `before_open` adds the newest id to the record as the review
-opens; its comments are those on the review's key with a larger id.
+opens; its comments are those on the review's key with a larger id. When
+leaf's comments can't be read then, the id is `"unknown"` and reading the
+comments fails, saying to use `--all`, rather than pass old ones off as new.
 
 With `-w`, `bin/beside` runs `rex wait` on the pane (with `--for` when
 `--timeout` is given), then asks `beside_review_comments` with
@@ -355,7 +358,8 @@ view of the pane:
   while the shell is idle it is the prompt, and lines are reported only
   once it is drawn; while something runs it is output, reported once
   nothing new came for 3 seconds (`pending` holds the offset that has to
-  stay put). While
+  stay put, `pending_sum` a checksum of the text, since a progress bar
+  redrawn with `\r` changes the text but not the offset). While
   `terminal.modes` says the alternate screen is up, it names the program
   once and reads nothing, so a pager's screen is never taken for output.
   At most 200 lines are printed. Exit status isn't visible from outside,
@@ -366,7 +370,10 @@ view of the pane:
 `beside agents` attaches to each Rex session to list its panes and reads
 each terminal's foreground process. It matches the program name against
 known agents. It reads the command line with `ps` when an interpreter such
-as node or python runs the agent. `git rev-parse` in each agent's folder
+as node or python runs the agent: only the script counts (the first word
+after the interpreter's options, or the package after `npx`/`npm exec`),
+named after an agent written for that interpreter or inside its package,
+so `node server.js --theme codex` and `python3 pi.py` aren't agents. `git rev-parse` in each agent's folder
 tells whether it shares the caller's checkout or only its repository;
 the branch comes from a separate `git symbolic-ref`, since asking
 `rev-parse` for it fails in a repository with no commits yet. The state,

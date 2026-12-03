@@ -5,6 +5,26 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside edit FILE -p` with no place after `-p` is a usage error instead
+  of taking the first file as the place.
+- `beside show` and `beside view` say when they can't enter a file's
+  folder instead of using a file at `/`.
+- `beside wait` says when the pane closed before it could wait (exit 3),
+  and `--timeout 0` for a review no longer calls `rex wait --for 0s`.
+- `$VISUAL` and `$EDITOR` are split as the shell would, so quoted words
+  such as `emacsclient -a ''` or a path with spaces work.
+- `beside agents` counts only the script an interpreter runs, so
+  `node server.js --theme codex` or `python3 pi.py` is no longer an agent,
+  and it finds agents run with `npx` or `npm exec`.
+- `beside review --comments` with leaf no longer returns old comments as
+  new when leaf's comments couldn't be read as the review opened.
+- `beside next` waits while a progress bar redraws in place, instead of
+  calling it still after 3 seconds.
+- The palette's thread picker keeps this folder's older threads, and its
+  file pickers work in repositories too large for one `stat` call. Run
+  Command Beside… returns its pane's block ID and note.
+- Opening a database whose URL file is gone says so in one line.
+
 - `beside keys` and `install.sh` replace Rex's config and the agents'
   settings whole (a temporary file renamed over the target, keeping its
   mode and links), so a full disk or an interrupt never leaves them cut

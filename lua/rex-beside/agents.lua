@@ -20,20 +20,94 @@ function Agents.agent_name(process)
     return agent_programs[name] and name or nil
 end
 
--- The agent in a command line run by an interpreter (gemini is a node
--- script, aider a Python one): a later word whose file name, without an
--- extension such as .js, is an agent's.
-function Agents.agent_in_args(args)
-    local first = true
-    for word in (args or ""):gmatch("%S+") do
-        local name = word:match("[^/]*$"):gsub("%.%w+$", "")
-        if not first and agent_programs[name] then return name end
-        first = false
-    end
-    return nil
+-- What each interpreter runs, and the agents written for it.
+local runtimes = { node = "js", bun = "js", deno = "js", python = "py" }
+local runtime_of_agent =
+    { claude = "js", codex = "js", opencode = "js", pi = "js", gemini = "js", aider = "py" }
+local extensions = { js = { js = true, mjs = true, cjs = true }, py = { py = true } }
+
+-- Agents' packages, for npx @google/gemini-cli and for scripts in them.
+local packages = {
+    ["@anthropic-ai/claude-code"] = "claude",
+    ["@openai/codex"] = "codex",
+    ["opencode-ai"] = "opencode",
+    ["@google/gemini-cli"] = "gemini",
+    ["@mariozechner/pi-coding-agent"] = "pi",
+    ["aider-chat"] = "aider",
+}
+
+-- Programs that run a package: alone (npx PKG) or with a word (npm exec PKG).
+local runners = { npx = true, bunx = true, pnpx = true }
+local runner_words = {
+    npm = { exec = true },
+    pnpm = { dlx = true, exec = true },
+    yarn = { dlx = true },
+    bun = { x = true },
+}
+
+local function base(word) return word:match("[^/]*$") end
+
+-- The agent a package is, from its name with or without @VERSION.
+local function package_agent(spec)
+    local name = spec:match("^(.+)@[^@/]*$") or spec
+    return packages[name] or (agent_programs[name] and name) or nil
 end
 
-local interpreters = { node = true, bun = true, deno = true, python = true, ruby = true }
+-- The agent a runner at words[i] runs, or false when no runner is there.
+local function runner_agent(words, i)
+    local b = words[i] and base(words[i])
+    local j = runners[b] and i + 1 or (runner_words[b] and runner_words[b][words[i + 1]] and i + 2)
+    if not j then return false end
+    while words[j] and words[j]:sub(1, 1) == "-" do
+        j = j + 1
+    end
+    return words[j] and package_agent(words[j]) or nil
+end
+
+-- The agent a script is, run by an interpreter of runtime: one in an
+-- agent's package, or one named after an agent written for that runtime,
+-- maybe with its extension (gemini.js, not pi.py).
+local function script_agent(script, runtime)
+    for pkg, agent in pairs(packages) do
+        if script:find("/node_modules/" .. pkg .. "/", 1, true) then return agent end
+    end
+    local name, ext = base(script):match("^(.+)%.(%w+)$")
+    if ext and not extensions[runtime][ext] then return nil end
+    name = name or base(script)
+    return runtime_of_agent[name] == runtime and name or nil
+end
+
+-- The agent in a command line run by an interpreter (gemini is a node
+-- script, aider a Python one) or a package runner (npx @google/gemini-cli).
+-- Only the script counts, the first word after the interpreter's options,
+-- not an argument to it (node server.js --theme codex).
+function Agents.agent_in_args(args)
+    local words = {}
+    for word in (args or ""):gmatch("%S+") do
+        words[#words + 1] = word
+    end
+    if not words[1] then return nil end
+    local by_runner = runner_agent(words, 1)
+    if by_runner ~= false then return by_runner end
+    local runtime = runtimes[base(words[1]):gsub("[%d.]+$", ""):lower()]
+    if not runtime then return nil end
+    local i = 2
+    while words[i] and words[i]:sub(1, 1) == "-" do
+        -- python -m aider: the module is the script.
+        if words[i] == "-m" and runtime == "py" then
+            local m = words[i + 1]
+            return m and runtime_of_agent[m] == "py" and m or nil
+        end
+        i = i + 1
+    end
+    if not words[i] then return nil end
+    by_runner = runner_agent(words, i)
+    if by_runner ~= false then return by_runner end
+    return script_agent(words[i], runtime)
+end
+
+-- The programs whose command line pane_agent reads.
+local interpreters = { node = true, bun = true, deno = true, python = true, npm = true, npx = true }
 
 -- The agent a pane runs, also when an interpreter runs it: Rex reports
 -- the interpreter then, so its command line is read with ps.
