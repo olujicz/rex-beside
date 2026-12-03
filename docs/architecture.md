@@ -15,6 +15,7 @@ Rex server.
 | `lua/rex-beside/run.sh` | a side pane       | Runs a pane's command and reports its state to Rex.                     |
 | `watch.sh`              | a side pane       | Runs a `beside watch` status command until it settles, under `run.sh`.  |
 | `status.sh`             | a side pane       | Sourced by both: the OSC 7501 report of a pane's state and progress.    |
+| `database.sh`           | a side pane       | Reads and deletes a database URL's file, then runs leaf on the URL.     |
 | `skills/rex-beside/`    | the agent         | Tells coding agents when and how to use `beside`.                       |
 
 The shell side only does what needs the caller's shell. Everything about
@@ -72,11 +73,18 @@ the module that owns it.
 5. The action records the pane in the state file, evens out the stack and
    returns the block ID, which the client prints.
 
-`setup` stamps every action's result with the module's version. When it
-isn't the version of `bin/beside`, or is missing (a module from before the
-stamp), the client stops with a message to run
+`setup` stamps every action's result with the module's version and
+protocol. When the protocol isn't the one in `bin/beside`, or is missing (a
+module from before the stamp), the client stops with a message to run
 `rex config reload`: Rex is running an older or newer module than the
-command.
+command. Versions may differ while the protocol matches.
+
+`beside view postgres://…` never puts the URL in a command's arguments,
+where `ps` would show its password. The action writes the URL and the
+caller's `PGPASSWORD` to a new file only the user can read and starts
+`database.sh FILE LEAF` in the viewer pane; `database.sh` reads the file,
+deletes it and runs `leaf open --database-url` with them in its
+environment. When the pane can't be opened, the action deletes the file.
 
 With `-w`, `bin/beside` then runs `rex wait` on the block, captures the
 pane's text and exits with the command's status.

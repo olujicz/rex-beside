@@ -246,6 +246,15 @@ if "$rp" doctor 2>/dev/null | grep -q '^ok    file viewer:'; then
     "$rp" view public/index.html >/dev/null || exit 1
     say "Opened public/index.html ($("$rp" status viewer | awk '{ print $1; exit }'))"
     pause
+    if command -v sqlite3 >/dev/null 2>&1; then
+        say "SQLite files open too, so you can see what a migration or a test wrote."
+        sqlite3 todo.db "create table todo (id integer primary key, task text, done integer);
+            insert into todo (task, done) values ('write add()', 1), ('fix add()', 0);" || exit 1
+        shown "beside view todo.db"
+        "$rp" view todo.db >/dev/null || exit 1
+        say "Opened todo.db ($("$rp" status viewer | awk '{ print $1; exit }'))"
+        pause
+    fi
     "$rp" close viewer
 else
     say "No file viewer found (beside doctor says why); install leaf from leaf.dipxsy.app to try it. Skipping."

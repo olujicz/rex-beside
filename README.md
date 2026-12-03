@@ -311,9 +311,10 @@ reloads when it changes. Without leaf, a Markdown file still opens in the
 Markdown pane. From the palette, View File Beside… opens leaf's own picker.
 
 A PostgreSQL URL reaches leaf through a file only you can read, which is
-deleted once leaf has it, so its password never shows in `ps` or in
-`beside status`. Without a password in the URL, leaf uses your
-`PGPASSWORD`. Use a read-only role for shared databases.
+deleted once leaf has it, so neither the URL nor your `PGPASSWORD` shows
+in leaf's command line or in `beside status`. Give the password in
+`PGPASSWORD`, not in the URL: a URL you type is in your shell history and,
+while `beside` runs, in `ps`. Use a read-only role for shared databases.
 
 ### Review changes
 

@@ -132,8 +132,9 @@ pane labelled viewer, with the leaf reader from leaf.dipxsy.app (or
 setup's file_viewer). It reloads when the file changes. There is one:
 viewing another file replaces it. Without the reader, Markdown opens in
 the markdown pane as with beside show. A database URL needs leaf 0.20 or
-later; its password (or your PGPASSWORD) never shows in a command line or
-in beside status. -p is as for beside run.
+later. Give its password in PGPASSWORD rather than in the URL: PGPASSWORD
+never shows in a command line, while a URL with a password does in ps and
+your shell history. beside status shows neither. -p is as for beside run.
 EOF
             ;;
         edit)
