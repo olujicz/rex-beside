@@ -29,7 +29,10 @@ local function load_state(path)
     file:close()
     if not text then return nil, "can't read it" end
     local ok, decoded = pcall(rex.json.decode, text)
-    if not ok or type(decoded) ~= "table" then return nil, "it isn't a JSON array" end
+    -- An object (keys but no [1]) isn't a list of entries either.
+    if not ok or type(decoded) ~= "table" or (next(decoded) ~= nil and decoded[1] == nil) then
+        return nil, "it isn't a JSON array"
+    end
     local entries = {}
     for _, e in ipairs(decoded) do
         if
@@ -92,7 +95,8 @@ function State.merge_state(fresh, opts)
         if keep(e) then
             if e.session_id == mine then
                 if opts.live[e.block_id] then e.at = opts.now end
-            elseif e.at == nil then
+            elseif type(e.at) ~= "number" then
+                -- Missing, or not a time (a hand edit): from now on.
                 e.at = opts.now
             elseif
                 opts.sessions
@@ -142,13 +146,37 @@ local function remove_lock(lock)
     os.remove(lock)
 end
 
+-- The lock this call holds: its folder and token, and how many times it
+-- said it is still working (see State.lock_beat).
+local held = nil
+
+-- Says the call holding the lock still works: rewrites its owner file
+-- (token and a count), so waiters don't take a slow call for a dead one.
+-- Called between the Rex calls a save makes; does nothing without a lock.
+function State.lock_beat()
+    if not held then return end
+    held.beats = held.beats + 1
+    local file = io.open(held.lock .. "/owner", "w")
+    if file then
+        file:write(held.token, " ", held.beats)
+        file:close()
+    end
+end
+
+-- Whether owner (an owner file's text) is token's, beats or not.
+local function owned_by(owner, token)
+    return owner == token or owner:sub(1, #token + 1) == token .. " "
+end
+
 -- Runs fn(path) while holding the state file's lock: a folder next to it
 -- (mkdir is atomic) holding an owner file with a token of the call that
--- holds it. A waiter that sees the same token for lock_stale seconds takes
--- the lock as left behind by a call that died, and breaks it while holding
--- a second lock (.lock.break), checking the token again first, so two
--- waiters never both break it. A call removes the lock only while it still
--- holds its own token.
+-- holds it, rewritten by lock_beat as the call goes on. A waiter that sees
+-- the same owner text for lock_stale seconds takes the lock as left
+-- behind by a call that died, and breaks it while holding a second lock
+-- (.lock.break), checking the token again first, so two waiters never both
+-- break it. A .lock.break that stays for lock_stale seconds was left by a
+-- call that died while breaking, and is removed. A call removes the lock
+-- only while it still holds its own token.
 function State.with_lock(fn)
     local path = State.state_path()
     local dir = path:match("^(.*)/[^/]+$") or "."
@@ -160,15 +188,22 @@ function State.with_lock(fn)
         tostring(os.clock()),
         tostring({})
     )
-    local start, seen, since = os.time(), nil, nil
+    local start, seen, since, breaking = os.time(), nil, nil, nil
     while not make_dir(lock) do
         local owner, now = lock_owner(lock), os.time()
         if owner ~= seen then
             seen, since = owner, now
-        elseif now - since >= State.lock_stale and make_dir(lock .. ".break") then
-            if lock_owner(lock) == seen then remove_lock(lock) end
-            os.remove(lock .. ".break")
-            seen = nil
+        elseif now - since >= State.lock_stale then
+            if make_dir(lock .. ".break") then
+                if lock_owner(lock) == seen then remove_lock(lock) end
+                os.remove(lock .. ".break")
+                seen, breaking = nil, nil
+            elseif not breaking then
+                breaking = now
+            elseif now - breaking >= State.lock_stale then
+                os.remove(lock .. ".break")
+                breaking = nil
+            end
         end
         if now - start > State.lock_wait then
             error(
@@ -185,8 +220,10 @@ function State.with_lock(fn)
         file:write(token)
         file:close()
     end
+    held = { lock = lock, token = token, beats = 0 }
     local ok, err = pcall(fn, path)
-    if lock_owner(lock) == token then remove_lock(lock) end
+    held = nil
+    if owned_by(lock_owner(lock), token) then remove_lock(lock) end
     if not ok then error(err, 0) end
 end
 
@@ -251,6 +288,7 @@ function State.save_state(ctx, st, changed, settle)
             live[block.block_id] = true
             blocks[block.block_id] = block
         end
+        State.lock_beat()
         local sessions
         local listed = rex.call("session.list", {})
         if listed and listed.sessions then
@@ -272,8 +310,10 @@ function State.save_state(ctx, st, changed, settle)
             sessions = sessions,
             now = os.time(),
         })
+        State.lock_beat()
         if settle then
             local drop = settle(entries, blocks) or {}
+            State.lock_beat()
             local kept = {}
             for _, e in ipairs(entries) do
                 if not (e.session_id == ctx.session_id and drop[e.block_id]) then

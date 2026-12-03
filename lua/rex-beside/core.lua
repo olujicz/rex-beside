@@ -208,10 +208,19 @@ function C.epoch(s)
     return t
 end
 
+-- text without control characters (C0, DEL and C1, as UTF-8), which a
+-- terminal would act on (escape sequences: a title, the clipboard, a
+-- pane's state). Whitespace becomes spaces first.
+function C.printable(text)
+    text = text:gsub("%s", " "):gsub("%c", ""):gsub("\194[\128-\159]", "")
+    return text
+end
+
 -- text on one line (each run of whitespace one space), at most max
--- characters (not bytes, so a character is never cut in two).
+-- characters (not bytes, so a character is never cut in two), without
+-- control characters.
 function C.one_line(text, max)
-    text = text:gsub("%s+", " ")
+    text = C.printable(text):gsub(" +", " ")
     local chars = {}
     for ch in text:gmatch("[%z\1-\127\192-\253][\128-\191]*") do
         chars[#chars + 1] = ch

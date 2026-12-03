@@ -21,7 +21,12 @@ now() { date +%s; }
 start=$(now)
 deadline=$((start + timeout))
 round=0 rc=0 pid='' changed=$start
-out=$(mktemp "${TMPDIR:-/tmp}/beside-watch.XXXXXX") || exit 1
+# The rounds' files live in a folder only this user can enter, so nobody
+# can put a link where one is about to be written.
+work=$(mktemp -d "${TMPDIR:-/tmp}/beside-watch.XXXXXX") || exit 1
+out=$work/out
+: >"$out"
+trap 'rm -rf "$work"' EXIT
 
 # fmt_secs N: 45s, 2m13s or 1h02m.
 fmt_secs() {
@@ -307,7 +312,7 @@ tell_rex() {
 finish() {
     show "$2"
     [ -z "$bar" ] || printf '\033[?25h'
-    rm -f "$out" "$out.next" "$out.view"
+    rm -rf "$work"
     exit "$1"
 }
 
@@ -322,7 +327,7 @@ trap stopped INT TERM
 hung_up() {
     [ -z "$pid" ] || stop "$pid"
     [ -z "$bar" ] || printf '\033[?25h'
-    rm -f "$out" "$out.next" "$out.view"
+    rm -rf "$work"
     exit 129
 }
 trap hung_up HUP

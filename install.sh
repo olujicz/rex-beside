@@ -73,17 +73,37 @@ hook_count() { # hook_count FILE
     jq --arg hook "$hook" "$hook_jq"' [.hooks.SessionStart[]?.hooks[]? | select(ours)] | length' "$1"
 }
 
-# settings_edit FILE FILTER: applies the jq FILTER to FILE.
+# link_target FILE: the file FILE leads to through links (FILE itself
+# when it is none), so a link such as a dotfile manager's stays a link.
+# Fails for a loop.
+link_target() {
+    lt_file=$1 lt_n=0
+    while [ -L "$lt_file" ]; do
+        # A link loop fails instead of going round for ever.
+        lt_n=$((lt_n + 1))
+        [ "$lt_n" -le 40 ] || return 1
+        lt_to=$(readlink "$lt_file") || return 1
+        case $lt_to in
+            /*) lt_file=$lt_to ;;
+            *) lt_file=$(dirname -- "$lt_file")/$lt_to ;;
+        esac
+    done
+    printf '%s\n' "$lt_file"
+}
+
+# settings_edit FILE FILTER: applies the jq FILTER to FILE: into a copy
+# next to the file FILE leads to, with its mode, renamed over it only when
+# jq succeeded, so FILE is never left half written.
 settings_edit() {
-    se_tmp=$(mktemp "$1.XXXXXX") || return 1
-    if jq --arg hook "$hook" "$hook_jq $2" "$1" >"$se_tmp"; then
-        cat "$se_tmp" >"$1"
-        se_status=$?
-    else
-        se_status=1
+    if ! se_dst=$(link_target "$1") || ! se_tmp=$(mktemp "$se_dst.XXXXXX"); then
+        return 1
+    fi
+    if cp -p "$se_dst" "$se_tmp" &&
+        jq --arg hook "$hook" "$hook_jq $2" "$1" >"$se_tmp" && mv -f "$se_tmp" "$se_dst"; then
+        return 0
     fi
     rm -f "$se_tmp"
-    return $se_status
+    return 1
 }
 
 settings_ok() { jq -e 'type == "object"' "$1" >/dev/null 2>&1; }
