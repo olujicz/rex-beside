@@ -24,7 +24,7 @@ Opens panes beside your Rex pane, without taking focus.
   watch LABEL -- STATUS-CMD     run STATUS-CMD again and again until it settles
   wait LABEL                    wait for LABEL's command; print what it showed
   show [FILE.md]                show Markdown: FILE (created if missing) or stdin
-  view FILE|URL                 show any file or web page in leaf
+  view FILE|URL                 show any file, web page or database in leaf
   edit FILE[:LINE[:COL]]...     open files in your editor
   review [--comments]           review your changes in your review tool, or
                                 print the last review's comments
@@ -126,12 +126,14 @@ EOF
             cat <<'EOF'
 Usage: beside view [-p PLACE] FILE|URL
 
-Shows FILE (PDF, EPUB, Word, PowerPoint, Excel, CSV, pictures, HTML,
-Markdown, code) or a web page in the pane labelled viewer, with the leaf
-reader from leaf.dipxsy.app (or setup's file_viewer). It reloads when the
-file changes. There is one: viewing another file replaces it. Without the
-reader, Markdown opens in the markdown pane as with beside show.
--p is as for beside run.
+Shows FILE (PDF, EPUB, Word, PowerPoint, Excel, CSV, SQLite databases,
+pictures, HTML, Markdown, code), a web page or a postgres:// URL in the
+pane labelled viewer, with the leaf reader from leaf.dipxsy.app (or
+setup's file_viewer). It reloads when the file changes. There is one:
+viewing another file replaces it. Without the reader, Markdown opens in
+the markdown pane as with beside show. A database URL needs leaf 0.20 or
+later; its password (or your PGPASSWORD) never shows in a command line or
+in beside status. -p is as for beside run.
 EOF
             ;;
         edit)
@@ -921,6 +923,11 @@ case $mode in
     view)
         case $label in
             http://* | https://*) target=$label ;;
+            postgres://* | postgresql://*)
+                target=$label
+                # leaf reads the password from the URL, else from PGPASSWORD.
+                [ -z "${PGPASSWORD:-}" ] || pgpassword=$PGPASSWORD
+                ;;
             *)
                 [ -e "$label" ] || { echo "beside: no such file: $label" >&2; exit 1; }
                 target=$(CDPATH='' cd -- "$(dirname -- "$label")" && pwd)/$(basename -- "$label") || exit 1
@@ -929,6 +936,7 @@ case $mode in
         # Lua finds leaf on the caller's PATH, which the server may lack.
         set -- target="$target" cwd="$PWD" search_path="$PATH"
         [ -z "$place" ] || set -- "$@" place="$place"
+        [ -z "${pgpassword:-}" ] || set -- "$@" pgpassword="$pgpassword"
         rex_call beside_view block_id -- "$@"
         exit
         ;;

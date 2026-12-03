@@ -78,6 +78,35 @@ rp_wait "[ -s '$RP_TMP/leaf.out' ]" 10 || rp_fail "the reader never ran for Mark
 err=$(act "$RP_TMP/old" "$RP_TMP/sub/my paper.pdf" 2>&1) && rp_fail "view with the old leaf succeeded"
 printf '%s' "$err" | grep -q "needs the leaf from leaf.dipxsy.app" || rp_fail "old leaf message: $err"
 
+# A database URL: a reader that knows --database-url gets it in
+# DATABASE_URL, with the caller's PGPASSWORD, and never in its arguments.
+mkdir -p "$RP_TMP/dbleaf"
+cat >"$RP_TMP/dbleaf/leaf" <<EOF
+#!/bin/sh
+if [ "\${1:-}" = --help ]; then echo 'Usage: leaf [open] [file.pdf] ... leaf open --database-url'; exit 0; fi
+{ printf '%s\n' "\$@"; echo "url=\$DATABASE_URL"; echo "pw=\${PGPASSWORD:-}"; } >"$RP_TMP/db.out.tmp" &&
+    mv "$RP_TMP/db.out.tmp" "$RP_TMP/db.out"
+sleep 30
+EOF
+chmod +x "$RP_TMP/dbleaf/leaf"
+url='postgresql://reader:s3cret@db.example.org:5432/app?sslmode=require'
+PATH="$RP_TMP/dbleaf:$PATH" PGPASSWORD=envpw lp "$plain" view "$url" >/dev/null ||
+    rp_fail "beside view with a database URL failed"
+rp_wait "[ -s '$RP_TMP/db.out' ]" 10 || rp_fail "leaf never ran for the database"
+[ "$(cat "$RP_TMP/db.out")" = "$(printf 'open\n--database-url\nurl=%s\npw=envpw' "$url")" ] ||
+    rp_fail "leaf got for the database: $(cat "$RP_TMP/db.out")"
+lp "$plain" status | grep -q 'Showing postgresql://reader@db.example.org:5432/app$' ||
+    rp_fail "status doesn't show the database without its password: $(lp "$plain" status)"
+lp "$plain" status | grep -q s3cret && rp_fail "status shows the password"
+ls "${TMPDIR:-/tmp}"/beside-database.* >/dev/null 2>&1 && rp_fail "the URL file was left behind"
+lp "$plain" close viewer >/dev/null 2>&1
+# A reader without --database-url, and setup's file_viewer, refuse it.
+err=$(act "$RP_TMP/reader" "$url" 2>&1) && rp_fail "an old reader took a database URL"
+printf '%s' "$err" | grep -q "need leaf 0.20" || rp_fail "old reader message: $err"
+err=$(REX_BLOCK=$RP_BLOCK rex do "$(dumper v3)" --action beside_view target="$url" 2>&1) &&
+    rp_fail "file_viewer took a database URL"
+printf '%s' "$err" | grep -q "setup sets file_viewer" || rp_fail "file_viewer message: $err"
+
 # Markdown still opens, in the markdown pane with the old leaf's -w.
 rm -f "$RP_TMP/leaf.out"
 act "$RP_TMP/old" "$RP_TMP/sub/a.md" >/dev/null 2>&1 || rp_fail "Markdown with the old leaf failed"

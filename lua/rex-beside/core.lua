@@ -247,11 +247,13 @@ local function exec_ok(argv, opts)
     return result and result.ok, result
 end
 
--- run.sh, which runs a side pane's command, and watch.sh, which runs a
--- --watch, live in this folder.
+-- run.sh, which runs a side pane's command, watch.sh, which runs a
+-- --watch, and database.sh, which opens a database URL in leaf, live in
+-- this folder.
 local dir = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/") or "."
 C.run_script = dir .. "/run.sh"
 C.watch_script = dir .. "/watch.sh"
+C.database_script = dir .. "/database.sh"
 
 C.M = M
 C.call = call

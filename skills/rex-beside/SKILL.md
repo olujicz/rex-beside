@@ -103,12 +103,16 @@ again after editing.
 ## Files (`files`)
 
 ```sh
-beside view -p right docs/paper.pdf     # PDF, EPUB, Office, pictures, HTML, a URL
+beside view -p right docs/paper.pdf     # PDF, EPUB, Office, CSV, pictures, HTML, a URL
+beside view -p right app.db             # SQLite; refreshes as your code writes to it
 beside edit -p right config/server.toml:12
 ```
 
 - `view` needs the leaf reader (leaf.dipxsy.app); without it, tell the
   user and don't install it yourself. A second file replaces the viewer.
+- When the user wants to see what a migration, seed or test wrote, `view`
+  the SQLite file, or a `postgres://` URL (leaf 0.20+). Pass the password
+  only through `PGPASSWORD`, never in chat; prefer a read-only role.
 - `edit` only when the user asks to see or edit a file; give the exact
   line. Focus moves there; add `--no-focus` when they didn't ask to switch.
   If it refuses, tell the user why; don't retry, and never close an editor

@@ -300,6 +300,8 @@ while its pane is open.
 ```sh
 beside view paper.pdf                  # PDF, EPUB, Word, PowerPoint, Excel, CSV, pictures, code
 beside view https://example.com/post   # a web page
+beside view app.db                     # a SQLite database, refreshed as it changes
+beside view postgres://reader@db/app   # a PostgreSQL database (leaf 0.20 or later)
 ```
 
 `view` needs [leaf](https://leaf.dipxsy.app) (`brew install
@@ -308,6 +310,11 @@ deepanshumishraa/tap/leaf`), or a viewer you set as
 per tab, labelled `viewer`; viewing another file replaces it, and the file
 reloads when it changes. Without leaf, a Markdown file still opens in the
 Markdown pane. From the palette, View File Beside… opens leaf's own picker.
+
+A PostgreSQL URL reaches leaf through a file only you can read, which is
+deleted once leaf has it, so its password never shows in `ps` or in
+`beside status`. Without a password in the URL, leaf uses your
+`PGPASSWORD`. Use a read-only role for shared databases.
 
 ### Review changes
 
