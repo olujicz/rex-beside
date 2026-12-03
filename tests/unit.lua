@@ -33,6 +33,13 @@ fails(I.decode_argv, "argv must be a JSON array of strings", "non-string", "[1]"
 -- words: $EDITOR-style commands.
 eq(I.words("code  -w"), { "code", "-w" }, "words")
 eq({ I.words("  "), I.words(nil) }, {}, "no words")
+eq(I.words("emacsclient -a ''"), { "emacsclient", "-a", "" }, "an empty quoted word")
+eq(
+    I.words([['/Applications/My Editor/bin/ed' --wait "a \"b\" \\c" d\ e x'y'"z"]]),
+    { "/Applications/My Editor/bin/ed", "--wait", 'a "b" \\c', "d e", "xyz" },
+    "shell quoting"
+)
+eq(I.words([[code "unclosed arg]]), { "code", "unclosed arg" }, "an unclosed quote")
 
 -- viewer_argv: {file} token or path appended.
 eq(I.viewer_argv({ "glow", "-t" }, "/x/a.md"), { "glow", "-t", "/x/a.md" }, "append")
@@ -787,6 +794,19 @@ eq(
     "python script"
 )
 eq(I.agent_in_args("node /srv/app/server.js"), nil, "a script that isn't an agent")
+eq(I.agent_in_args("node server.js --theme codex"), nil, "an agent's name as an argument")
+eq(I.agent_in_args("python3 pi.py"), nil, "a Python script named after a node agent")
+eq(I.agent_in_args("node --no-warnings /usr/local/bin/codex"), "codex", "after node's options")
+eq(I.agent_in_args("python3 -m aider --model y"), "aider", "python -m")
+eq(I.agent_in_args("node /usr/local/bin/npx @google/gemini-cli"), "gemini", "npx")
+eq(I.agent_in_args("npx -y @google/gemini-cli@latest --yolo"), "gemini", "npx with a version")
+eq(I.agent_in_args("npm exec @openai/codex"), "codex", "npm exec")
+eq(I.agent_in_args("npx cowsay codex"), nil, "npx of another package")
+eq(
+    I.agent_in_args("node /opt/lib/node_modules/@anthropic-ai/claude-code/cli.js"),
+    "claude",
+    "a script in an agent's package"
+)
 
 -- format_review: a summary line, then comments: the review's, then by file
 -- and line, file comments before line comments.
@@ -1161,8 +1181,32 @@ local leaf_json = '[{"key":"diff:git:/real/r:working","id":4,"file":"a","side":"
 eq(leaf_tool:before_open("/r", leaf_run(leaf_json)), { leaf_last_id = 6 }, "leaf before_open")
 eq(
     leaf_tool:before_open("/r", function() return false, "", "no store" end),
-    { leaf_last_id = 0 },
+    { leaf_last_id = "unknown" },
     "leaf before_open fails"
+)
+-- Not knowing the newest id at open, it passes no older comment off as new.
+local lunknown = {
+    leaf_tool:result(
+        "/r",
+        { scope = "worktree", leaf_last_id = "unknown" },
+        leaf_run(leaf_json),
+        false
+    ),
+}
+eq(lunknown[1], nil, "leaf result, id unknown")
+assert(
+    tostring(lunknown[2]):find("--all", 1, true),
+    "leaf result, id unknown: " .. tostring(lunknown[2])
+)
+eq(
+    #leaf_tool:result(
+        "/r",
+        { scope = "worktree", leaf_last_id = "unknown" },
+        leaf_run(leaf_json),
+        true
+    ).comments,
+    2,
+    "leaf result, id unknown, all"
 )
 local lgot =
     leaf_tool:result("/r", { scope = "worktree", leaf_last_id = 4 }, leaf_run(leaf_json), false)
@@ -1273,6 +1317,17 @@ do
     local all = I.parse_threads(ndjson)
     eq(ids(all), { "c2", "c1", "o1" }, "parse skips subagents and junk")
     eq(ids(I.parse_threads(ndjson, nil, 2)), { "c2", "c1" }, "parse limit")
+    -- here_first: this folder's first, then cut, so an old one from here stays.
+    local recent = {
+        { atuin_id = "n1", cwd = "/o" },
+        { atuin_id = "n2", cwd = "/o" },
+        { atuin_id = "h1", cwd = "/h" },
+        { atuin_id = "n3", cwd = "/o" },
+        { atuin_id = "h2", cwd = "/h" },
+    }
+    eq(ids(I.here_first(recent, "/h", 3)), { "h1", "h2", "n1" }, "here first, then cut")
+    eq(ids(I.here_first(recent, "/h", 1)), { "h1" }, "cut within here")
+    eq(#I.here_first(recent, "/h"), 5, "no limit")
     eq(
         ids(I.parse_threads(ndjson, function(l) return l:find("/other", 1, true) end)),
         { "o1" },

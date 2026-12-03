@@ -41,6 +41,24 @@ err=$(cli wait c 2>&1)
 case $err in *"pane was closed before the command finished"*) ;; *) rp_fail "closed pane: $err" ;; esac
 wait
 
+# A pane gone before rex wait starts (exit 3, not found): a message, not
+# a silent 3. A stand-in rex reports that; everything else is the real one.
+mkdir -p "$RP_TMP/gone"
+cat >"$RP_TMP/gone/rex" <<EOF
+#!/bin/sh
+case "\$1 \$2" in
+    "wait block:"*) exit 3 ;;
+    "block inspect") exit 1 ;;
+esac
+exec "$(command -v rex)" "\$@"
+EOF
+chmod +x "$RP_TMP/gone/rex"
+cli run -k g -- sleep 30 >/dev/null || rp_fail "g: start"
+err=$(PATH=$RP_TMP/gone:$PATH cli wait g 2>&1)
+[ $? -eq 3 ] || rp_fail "gone pane: exit status"
+case $err in *"g pane was closed before beside could wait for it"*) ;; *) rp_fail "gone pane: '$err'" ;; esac
+cli close --force g
+
 # No such pane.
 err=$(cli wait nope 2>&1) && rp_fail "--wait nope succeeded"
 case $err in *"no pane labelled nope"*) ;; *) rp_fail "--wait nope: $err" ;; esac

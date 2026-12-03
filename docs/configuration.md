@@ -32,7 +32,9 @@ set one to `false`. The README's
 [Agent features](../README.md#agent-features) says what each covers.
 
 The editor isn't a `setup{}` option: `beside edit` uses `$VISUAL`, then
-`$EDITOR`, then `nvim`, then `vi`. Run `beside doctor` after a
+`$EDITOR`, then `nvim`, then `vi`. Their words are split as the shell
+would, quotes and all (`emacsclient -a ''`, a quoted path with spaces),
+but nothing in them is expanded. Run `beside doctor` after a
 `rex config reload` to see the ratio, viewer, editor and review tool it
 picked up.
 
@@ -181,6 +183,10 @@ replaced by the root. It prints the comments as JSON on stdout:
 without doing anything. `reviewed_files` and `files` may be `null`, and a
 comment needs only `body`.
 
+beside passes every comment `comments` prints on to you: `--all` and the
+time the review opened apply to leaf and tuicr only. If your tool keeps
+comments from earlier reviews, `comments` must leave those out itself.
+
 If `comments` exits non-zero or prints anything but this object, the
 comments couldn't be read: `beside` says so with the tool's stderr and
 exits 1. `beside review --json` and `beside review --comments --json` print the same
@@ -188,7 +194,9 @@ shape.
 
 With leaf, beside reads the comments leaf saved on the diff it opened,
 written after the review opened; `--all` adds the earlier ones on the same
-diff. leaf counts no reviewed files, so its result has no
+diff. If leaf's comments couldn't be read as the review opened, beside
+can't tell the new ones from the old: it says so, and `--all` shows them
+all. leaf counts no reviewed files, so its result has no
 `Reviewed N of M files` line.
 
 With tuicr, beside reads the comments of the review it opened. tuicr keeps

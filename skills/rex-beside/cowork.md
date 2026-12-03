@@ -26,6 +26,10 @@ beside next --timeout 90s        # wait for what happens next and print it
   - `full-screen program: PROGRAM`: an editor, pager or `k9s` holds the
     screen; nothing is read until it exits.
   - `cancelled or interrupted`: a line ends in `^C`.
+- `next` prints whatever the shell showed, secrets too (`cat .env`, a
+  token in a deploy log). Never repeat a secret in chat, a file or a
+  command; say only that one was shown, and suggest rotating it if it
+  went somewhere it shouldn't.
 - After each report, say in chat what happened, whether it worked, and
   what you'd do next. Exit status is unknown: judge success from the
   output, and say so when you can't tell. A command line with no output

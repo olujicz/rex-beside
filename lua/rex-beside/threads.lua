@@ -542,12 +542,11 @@ function Threads.resume_thread(ctx, opts)
     return open_thread(ctx, t, to, opts)
 end
 
--- For the palette: the caller's folder's threads first, then the rest.
-function Threads.recent_for_picker(ctx, search_path, limit)
-    local atuin = atuin_path(search_path)
-    local cwd = core.caller_cwd(ctx)
+-- threads with cwd's first, each part in its order, then cut to limit:
+-- an old thread from cwd still comes before newer ones from elsewhere.
+function Threads.here_first(threads, cwd, limit)
     local here, rest = {}, {}
-    for _, t in ipairs(Threads.list_threads(atuin, nil, limit)) do
+    for _, t in ipairs(threads) do
         if t.cwd == cwd then
             here[#here + 1] = t
         else
@@ -555,9 +554,19 @@ function Threads.recent_for_picker(ctx, search_path, limit)
         end
     end
     for _, t in ipairs(rest) do
+        if limit and #here >= limit then break end
         here[#here + 1] = t
     end
+    while limit and #here > limit do
+        here[#here] = nil
+    end
     return here
+end
+
+-- For the palette: the caller's folder's threads first, then the rest.
+function Threads.recent_for_picker(ctx, search_path, limit)
+    local atuin = atuin_path(search_path)
+    return Threads.here_first(Threads.list_threads(atuin), core.caller_cwd(ctx), limit)
 end
 
 return Threads

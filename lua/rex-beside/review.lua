@@ -249,9 +249,13 @@ end
 -- leaf's comments on the review's diff as a result. roots: the
 -- repository's paths, as git prints it and resolved. Comments up to
 -- record.leaf_last_id were written before the review opened and are left
--- out unless all. leaf counts no reviewed files, and closing it without a
+-- out unless all; when that id is "unknown", only all gives comments. leaf counts no reviewed files, and closing it without a
 -- comment is a review with no comments.
 function Review.leaf_result(comments, roots, record, all)
+    if record.leaf_last_id == "unknown" and not all then
+        return nil,
+            "leaf's comments couldn't be read when the review opened, so this review's can't be told from older ones; run beside review --comments --all"
+    end
     local keys = {}
     for _, root in ipairs(roots) do
         keys["diff:git:" .. root .. ":" .. Review.leaf_key_tail(record)] = true
@@ -293,8 +297,11 @@ local leaf = {
 -- also called leaf.
 function leaf.usable(path, probe) return Viewer.is_leaf_reader(path, probe) end
 
+-- When leaf's comments can't be read, the newest id is "unknown", and
+-- leaf_result won't pass older comments off as this review's.
 function leaf.before_open(self, _, run)
-    return { leaf_last_id = Review.leaf_last_id(leaf_comments(self, run)) }
+    local list = leaf_comments(self, run)
+    return { leaf_last_id = list and Review.leaf_last_id(list) or "unknown" }
 end
 
 function leaf.result(self, repo, record, run, all)

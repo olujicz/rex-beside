@@ -137,6 +137,13 @@ rv review -w --timeout 1 --no-focus >/dev/null 2>"$RP_TMP/t.err"
 [ $? -eq 75 ] || rp_fail "--timeout did not exit 75"
 grep -q "the review is still open; run beside review --comments -w to keep waiting" "$RP_TMP/t.err" ||
     rp_fail "--timeout message: $(cat "$RP_TMP/t.err")"
+# --timeout 0 only looks: no rex wait --for 0s, which rex refuses.
+mkdir -p "$RP_TMP/logrex"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s"\nexec "%s" "$@"\n' "$RP_TMP/rex.log" "$(command -v rex)" >"$RP_TMP/logrex/rex"
+chmod +x "$RP_TMP/logrex/rex"
+PATH=$RP_TMP/logrex:$PATH rv review --comments -w --timeout 0 >/dev/null 2>&1
+[ $? -eq 75 ] || rp_fail "--timeout 0 did not exit 75"
+grep -q -- '--for 0s' "$RP_TMP/rex.log" && rp_fail "--timeout 0 ran rex wait --for 0s"
 # review --comments without -w reads what is there so far.
 [ "$(rv review --comments | sed -n 1p)" = "2 comments." ] || rp_fail "--review-comments while open"
 rv review --comments -w >"$RP_TMP/r.out" &

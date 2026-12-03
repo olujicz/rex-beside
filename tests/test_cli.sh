@@ -225,6 +225,22 @@ err=$(cd "$RP_TMP" && VISUAL="sh $RP_TMP/fake-editor" cli edit a.txt:5 2>&1) && 
 printf '%s' "$err" | grep -q "the editor pane is open" || rp_fail "--edit again: $err"
 VISUAL="vi" cli doctor | grep -q "^ok    editor: .*vi (one editor pane)" || rp_fail "--doctor editor line: $(cli doctor)"
 
+# -p as edit's last argument has no value: a usage error, not the first
+# target taken as the place.
+(cd "$RP_TMP" && VISUAL="sh $RP_TMP/fake-editor" cli edit right b.txt -p >/dev/null 2>&1)
+[ $? -eq 2 ] || rp_fail "edit right b.txt -p was accepted"
+
+# Variables only some commands set aren't read from the environment.
+out=$(export th_mode=close; cli status 2>&1) || rp_fail "th_mode from the environment: $out"
+
+# A file in a folder beside can't enter: an error, not a file at /.
+if [ "$(id -u)" != 0 ]; then
+    mkdir -p "$RP_TMP/locked" && chmod 600 "$RP_TMP/locked"
+    err=$(cli show "$RP_TMP/locked/n.md" 2>&1) && rp_fail "show in a folder it can't enter succeeded"
+    case $err in *"cannot enter $RP_TMP/locked"*) ;; *) rp_fail "locked folder: $err" ;; esac
+    chmod 700 "$RP_TMP/locked"
+fi
+
 # review and its comments: bad combinations are usage errors, and so are
 # the internal flags after another command.
 for args in "review --commits" "review --commits X --staged" "review --comments --no-focus" \

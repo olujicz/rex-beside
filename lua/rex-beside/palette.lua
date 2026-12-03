@@ -125,23 +125,46 @@ function Palette.project_files(cwd, glob, search_path)
     return root, files
 end
 
+-- How many files, and bytes of their names, one stat call gets: well
+-- under the system's limit on a command's arguments (ARG_MAX, 256 KiB on
+-- macOS, less the environment).
+Palette.stat_batch = { files = 1000, bytes = 64 * 1024 }
+
 -- When each of files (relative to root) last changed, in seconds since
--- the epoch, by path, from one stat call: GNU's flags, else BSD's. Files
--- that are gone have no time; so has every file when stat fails.
+-- the epoch, by path, from stat calls on batches of them: GNU's flags,
+-- else BSD's. Files that are gone have no time; so has every file when
+-- stat fails.
 function Palette.file_times(root, files)
     local times = {}
-    if #files == 0 then return times end
-    for _, format in ipairs({ { "-c", "%Y %n" }, { "-f", "%m %N" } }) do
-        local argv = { "/usr/bin/stat", format[1], format[2], "--" }
-        for _, f in ipairs(files) do
-            argv[#argv + 1] = f
+    local batches, batch, bytes = {}, {}, 0
+    for _, f in ipairs(files) do
+        if #batch >= Palette.stat_batch.files or bytes + #f + 1 > Palette.stat_batch.bytes then
+            batches[#batches + 1], batch, bytes = batch, {}, 0
         end
-        local result = rex.exec(argv, { cwd = root })
-        for line in (result and result.stdout or ""):gmatch("[^\n]+") do
-            local t, name = line:match("^(%d+) (.+)$")
-            if t then times[name] = tonumber(t) end
+        batch[#batch + 1], bytes = f, bytes + #f + 1
+    end
+    if #batch > 0 then batches[#batches + 1] = batch end
+    local formats = { { "-c", "%Y %n" }, { "-f", "%m %N" } }
+    for _, names in ipairs(batches) do
+        -- Once one format has worked, the others are not tried again.
+        for i, format in ipairs(formats) do
+            local argv = { "/usr/bin/stat", format[1], format[2], "--" }
+            for _, f in ipairs(names) do
+                argv[#argv + 1] = f
+            end
+            local result = rex.exec(argv, { cwd = root })
+            local found = false
+            for line in (result and result.stdout or ""):gmatch("[^\n]+") do
+                local t, name = line:match("^(%d+) (.+)$")
+                if t then
+                    times[name], found = tonumber(t), true
+                end
+            end
+            if found then
+                formats = { formats[i] }
+                break
+            end
         end
-        if next(times) then return times end
     end
     return times
 end
@@ -214,11 +237,12 @@ function Palette.run_prompt(ctx)
         confirm = "Run beside",
     }))
     if not command or not command:match("%S") then return nil end
-    return Panes.open_beside(ctx, {
+    local block_id, note = Panes.open_beside(ctx, {
         label = Palette.label_for(command),
         argv = { "/bin/sh", "-c", command },
         wrap = true,
     })
+    return { block_id = block_id, note = note }
 end
 
 -- Lists the tab's side panes with their state and focuses the chosen one.

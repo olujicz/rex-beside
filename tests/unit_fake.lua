@@ -1042,6 +1042,60 @@ test("next names a full-screen program once", function()
     eq(I.cowork_next(ctx), { ready = "no" }, "once")
 end)
 
+test("next waits while a progress bar redraws in place", function()
+    local ctx = fake:session()
+    local _, b = cowork(ctx)
+    I.cowork_next(ctx)
+    local now, time = 1000000, os.time
+    rawset(os, "time", function(t) return t and time(t) or now end)
+    local ok, err = pcall(function()
+        b.process.foreground = { pid = 99, name = "curl", argv0 = "curl" }
+        b.lines = { "Last login: today", "~ $ curl -O x", " 10%" }
+        eq(I.cowork_next(ctx), { ready = "no" }, "output just came")
+        now = now + 2
+        -- \r redraws the bar: the same length, other text.
+        b.lines[3] = " 50%"
+        eq(I.cowork_next(ctx), { ready = "no" }, "the bar moved")
+        now = now + 2
+        eq(I.cowork_next(ctx), { ready = "no" }, "2s since it moved")
+        now = now + 2
+        eq(I.cowork_next(ctx).output, "~ $ curl -O x\n 50%", "quiet for 3s")
+    end)
+    rawset(os, "time", time)
+    assert(ok, err)
+end)
+
+test("file_times stats files in batches", function()
+    local dir = fake.tmp .. "/many"
+    os.execute("mkdir -p '" .. dir .. "' && cd '" .. dir .. "' && touch f1 f2 f3 f4 f5 f6 f7")
+    local files = { "f1", "f2", "f3", "f4", "f5", "f6", "f7" }
+    local sizes, exec, batch = {}, rex.exec, I.stat_batch
+    rawset(rex, "exec", function(argv, opts)
+        sizes[#sizes + 1] = #argv - 4
+        return exec(argv, opts)
+    end)
+    I.stat_batch.files = 3
+    local ok, times = pcall(I.file_times, dir, files)
+    rawset(rex, "exec", exec)
+    batch.files = 1000
+    assert(ok, times)
+    for _, f in ipairs(files) do
+        assert(times[f], "no time for " .. f)
+    end
+    for _, n in ipairs(sizes) do
+        assert(n <= 3, "a stat call got " .. n .. " files")
+    end
+end)
+
+test("the run prompt returns its block and note as a table", function()
+    local ctx = fake:session()
+    ctx.origin = "palette"
+    rawset(rex.ui, "input", function() return "sleep 60" end)
+    local result = I.run_prompt(ctx)
+    eq(type(result), "table", "result")
+    eq(fake:block(result.block_id) ~= nil, true, "its block")
+end)
+
 test("next reports a running command's output after 3 quiet seconds", function()
     local ctx = fake:session()
     local _, b = cowork(ctx)

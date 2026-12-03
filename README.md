@@ -230,7 +230,8 @@ beside wait build --timeout 5m                  # give up after 5 minutes: exit 
 ```
 
 `wait` reads the pane, so the pane must still be open: start the command
-with `-k` or `-w` (a pane whose command fails stays open anyway).
+with `-k` or `-w` (a pane whose command fails stays open anyway). A pane
+closed before `wait` could start exits 3 and says so.
 
 ### Watch until done
 
