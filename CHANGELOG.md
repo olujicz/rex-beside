@@ -18,8 +18,8 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
   `--progress CHECK` reads `N/M`, `N of M` or `N%` from each round's output
   for the bar, and Rex gets the percentage with the pane's state.
 - `beside view` opens SQLite databases (refreshed as they change) and
-  `postgres://` URLs in leaf 0.20. A URL's password, or your
-  `PGPASSWORD`, never shows in a command line or in `beside status`.
+  `postgres://` URLs in leaf 0.20. Your `PGPASSWORD` never shows in a
+  command line, and `beside status` shows no password.
 
 ## 0.2.0 (2026-12-01)
 

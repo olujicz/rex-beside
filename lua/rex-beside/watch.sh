@@ -89,17 +89,23 @@ run_until_deadline() {
 
 # parse_progress: reads the PROGRESS check's output and sets pct (0 to
 # 100) and steps ("7/13" or empty) from its first line that has a number.
-# Leaves them as they were when there is none.
+# Of several N/M on a line it takes the last with N no more than M, so a
+# date such as 12/03 before the count isn't read as progress. Leaves them
+# as they were when there is none.
 parse_progress() {
     p_got=$(awk '
         /[0-9]/ {
             if (match($0, /[0-9]+(\.[0-9]+)?[ ]*%/)) {
                 v = substr($0, RSTART, RLENGTH); sub(/[ ]*%/, "", v); p = v + 0; s = ""
             } else if (match($0, /[0-9]+[ ]*(\/|of)[ ]*[0-9]+/)) {
-                v = substr($0, RSTART, RLENGTH)
-                n = v; sub(/[^0-9].*/, "", n); m = v; sub(/.*[^0-9]/, "", m)
-                if (m + 0 == 0) next
-                p = n * 100 / m; s = (n + 0) "/" (m + 0)
+                rest = $0; fm = 0
+                while (match(rest, /[0-9]+[ ]*(\/|of)[ ]*[0-9]+/)) {
+                    v = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
+                    n = v; sub(/[^0-9].*/, "", n); m = v; sub(/.*[^0-9]/, "", m)
+                    if (m + 0 > 0 && n + 0 <= m + 0) { fn = n + 0; fm = m + 0 }
+                }
+                if (fm == 0) next
+                p = fn * 100 / fm; s = fn "/" fm
             } else if (match($0, /^[ ]*[0-9]+(\.[0-9]+)?[ ]*$/)) {
                 p = $0 + 0; s = ""
             } else next
@@ -169,19 +175,31 @@ bar() {
 }
 
 # bar_line COLOUR: the label, the bar and how far along, on one line.
-# It stays a column short of the edge, so it never wraps.
+# It stays a column short of the edge, so it never wraps: in a narrow
+# pane the step count goes first, then the label gets shorter.
 bar_line() {
     bl_tail=''
     [ -z "$pct" ] || bl_tail=" $pct%"
-    [ -z "$steps" ] || bl_tail="$bl_tail · $steps"
-    bl_name=$(printf '%s' "$label" | cut -c 1-20)
+    bl_steps=''
+    [ -z "$steps" ] || bl_steps=" · $steps"
+    bl_name=$(clean "$label" 20)
+    [ $((cols - ${#bl_name} - ${#bl_tail} - ${#bl_steps} - 2)) -ge 5 ] || bl_steps=''
+    bl_tail="$bl_tail$bl_steps"
+    bl_room=$((cols - ${#bl_tail} - 2 - 5))
+    [ "$bl_room" -ge 1 ] || bl_room=1
+    [ "${#bl_name}" -le "$bl_room" ] || bl_name=$(clean "$bl_name" "$bl_room")
     bl_w=$((cols - ${#bl_name} - ${#bl_tail} - 2))
-    [ "$bl_w" -ge 5 ] || bl_w=5
+    [ "$bl_w" -ge 1 ] || bl_w=1
     printf '%s %s%s\n' "$bl_name" "$(bar "$bl_w" "$1")" "$bl_tail"
 }
 
-# fit TEXT: TEXT cut to a column short of the pane's width.
-fit() { printf '%s\n' "$1" | cut -c "1-$((cols - 1))"; }
+# fit TEXT: TEXT cut to a column short of the pane's width, counted in
+# bytes so it is the same with every cut, and never halfway through a
+# character.
+fit() {
+    clean "$1" "$((cols - 1))"
+    printf '\n'
+}
 
 # spinner: a frame for tick.
 spinner() {
