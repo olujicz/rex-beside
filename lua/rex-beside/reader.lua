@@ -14,13 +14,17 @@ function Reader.is_database_url(target)
 end
 
 -- A database URL without its password, query and fragment: what beside
--- status may show of it.
+-- status may show of it. A password may hold ?, # and / (and @), so the
+-- user part ends at the last @, found before the query is dropped. That @
+-- only ends a user part when a : (the password) follows a user name
+-- without /, ? or #; else it is in the query ("h/db?u=a@b"). When unsure
+-- it shows less, never part of a password.
 function Reader.redact_database_url(url)
     local scheme, rest = url:match("^(%a+://)(.*)$")
-    rest = rest:gsub("[?#].*$", "")
-    local auth, host = rest:match("^(.*)@(.*)$")
-    if auth then rest = auth:gsub(":.*$", "") .. "@" .. host end
-    return scheme .. rest
+    local auth, host = rest:match("^(.*)@(.-)$")
+    local user = auth and auth:match("^([^:/?#]*):")
+    if user then rest = user .. "@" .. host end
+    return scheme .. rest:gsub("[?#].*$", "")
 end
 
 -- What a viewer pane shows, for beside status: the web address, the

@@ -454,8 +454,8 @@ beside resume --search "dns cutover" # or the best match for some words
 With Atuin capturing threads (`atuin setup --threads`), Codex and Claude Code
 can hand off to each other. A handoff to the same agent forks the thread
 into a new session. Cross-agent handoffs also accept the existing `pi` and
-`opencode` targets. Use `--thread ID` if several conversations match or a
-same-agent fork has no active source thread.
+`opencode` targets. Use `--thread ID` if several conversations match or none changed since
+the agent started.
 
 Use `--brief FILE` to start a fresh Codex or Claude Code session from a local
 Markdown brief. The new session receives the path and reads the brief from

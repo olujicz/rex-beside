@@ -774,6 +774,20 @@ test("next keeps its place when the scrollback drops old lines", function()
     eq(I.cowork_next(ctx).output, "~ $ date\ntoday", "after clear")
 end)
 
+test("next reports a command run again after clear", function()
+    local ctx = fake:session()
+    local _, b = cowork(ctx)
+    b.lines = { "~ $ " }
+    I.cowork_next(ctx)
+    b.lines = { "~ $ ls", "a  b", "~ $ " }
+    eq(I.cowork_next(ctx).output, "~ $ ls\na  b", "first run")
+    b.lines = { "~ $ " }
+    eq(I.cowork_next(ctx), { ready = "no" }, "cleared")
+    b.lines = { "~ $ ls", "a  b", "~ $ " }
+    eq(I.cowork_next(ctx).output, "~ $ ls\na  b", "the same command again")
+    eq(I.cowork_next(ctx), { ready = "no" }, "once")
+end)
+
 test("agents sees a checkout in a repository without commits", function()
     local dir = fake.tmp .. "/unborn"
     os.execute("git init -q " .. dir)

@@ -316,7 +316,11 @@ view of the pane:
   (`terminal.size`). Escapes are stripped and cursor-forward becomes
   blanks; columns count wide characters as two and joiners as none. The
   line is empty when the text before the cursor is the `prompt` the entry
-  remembers, else (not starting with it) when it ends in a prompt
+  remembers. A remembered prompt that changed since (folder, branch,
+  clock) still counts when the line ends in the prompt's last character
+  and blanks and holds that ending as often as the prompt does, so `$ echo
+50% ` isn't taken for an empty `$ `. With no prompt known, the line is
+  empty when it ends in a prompt
   character and a space (not `>` after a space, `>`, a digit or `&`, nor
   alone, not `read>`), and the cursor's cell holds nothing. `prompt` is
   noted at `beside next`'s first look while the shell is idle at an empty
@@ -336,7 +340,11 @@ view of the pane:
   keeps the 256 bytes before `seen`: each look finds `seen` again as the
   end of the last copy of them at or before `seen`, and when they're gone
   (after `clear`) takes all the text as new, or for a tail says earlier
-  lines aren't shown. The text's last line (no newline) is the cursor's:
+  lines aren't shown. When they're gone and nothing new is there yet,
+  `seen` restarts at the cleared screen, so a command run again after
+  `clear`, the same text in the same place, is reported too (as long as a
+  look came between: a `clear` and a rerun that both happen between two
+  looks leave nothing to tell them from the old text). The text's last line (no newline) is the cursor's:
   while the shell is idle it is the prompt, and lines are reported only
   once it is drawn; while something runs it is output, reported once
   nothing new came for 3 seconds (`pending` holds the offset that has to
@@ -378,13 +386,12 @@ the pane's foreground process's, the thread with that session id is the
 one. Other agents say nothing outside themselves, so the candidates are
 the agent's threads in the pane's folder updated since its process
 started (from `ps`), or in the last 15 minutes when that isn't known. One
-is the conversation; none falls back to the newest; several (two agents of
-the same kind in one folder) is refused with their ids, to pass with
-`--thread`.
+is the conversation; none (the newest may be weeks old and another
+agent's) and several (two agents of the same kind in one folder) are
+refused, naming the ids to pass with `--thread`.
 
 Codex and Claude Code use `atuin resume ID --fork` when the destination
-matches the source. It checks for `--fork` support first and requires an
-explicit ID when the pane has no active source thread. Cross-agent handoff
+matches the source. It checks for `--fork` support first. Cross-agent handoff
 uses `--in HARNESS`. Side-pane state
 retains the source thread, destination and fork mode so repeat requests can
 reuse the right pane. Labels are suffixed when another pane already uses the

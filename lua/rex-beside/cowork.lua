@@ -136,11 +136,27 @@ end
 -- is something typed (such as "echo $ "). Else it goes by how the text
 -- ends. Not when ">" follows a space, starts the line, or follows ">", a
 -- digit or "&" (a redirect being typed: >>, 2>, &>; a continuation or
--- heredoc prompt), nor at fish's read prompt.
+-- heredoc prompt), nor at fish's read prompt. A known prompt that has
+-- changed since (its folder, branch or clock) still ends the same way:
+-- the line must end in the prompt's last character and the blanks after
+-- it, and hold that ending as often as the prompt does, so "$ echo 50% "
+-- and "$ ls # " aren't taken for an empty "$ ".
 function Cowork.line_is_empty(before_cursor, prompt)
     if prompt and prompt ~= "" then
         if before_cursor == prompt then return true end
         if before_cursor:sub(1, #prompt) == prompt then return false end
+        local mark = prompt:match("[^\128-\191][\128-\191]* *$")
+        if mark and mark:find("%S") then
+            local function count(s)
+                local n, from = 0, 1
+                while true do
+                    local _, e = s:find(mark, from, true)
+                    if not e then return n end
+                    n, from = n + 1, e + 1
+                end
+            end
+            return before_cursor:sub(-#mark) == mark and count(before_cursor) == count(prompt)
+        end
     end
     local trimmed = before_cursor:gsub(" +$", "")
     if trimmed == before_cursor then return false end
@@ -449,7 +465,7 @@ function Cowork.screen_text(ctx, block_id)
     local reply = core.terminal_call("format", s, block_id, args)
     if not (reply and type(reply.content) == "string") then return nil end
     if not reply.id then return reply.content, 0 end
-    local base = math.max(0, (reply.total_size or #reply.content) - read_cap)
+    local base = math.max(0, (reply.total or #reply.content) - read_cap)
     local parts, offset = {}, base
     for _ = 1, 50 do
         local part = core.terminal_call(
@@ -513,12 +529,20 @@ function Cowork.cowork_next(ctx)
     -- Where the last report ended, found by its text: offsets shift when
     -- the scrollback drops lines. Not there: all of the text is new, or a
     -- tail's earlier lines aren't shown.
-    local from = Cowork.find_seen(text, base, entry.seen, entry.seen_anchor) or 0
+    local found = Cowork.find_seen(text, base, entry.seen, entry.seen_anchor)
+    local from = found or 0
     local lines, seen, skipped, drawn = Cowork.unseen(text, base, from, not idle)
     -- A command reported as still running that ends without more output
     -- still gets its "finished".
     local ended = idle and drawn and entry.ran
     if #lines == 0 and not ended then
+        if not found then
+            -- The reported text is gone (clear) and nothing new is there
+            -- yet: start again from here, so the same command run again
+            -- (the same text in the same place) isn't taken for the old.
+            entry.seen, entry.seen_anchor = base, ""
+            changed = true
+        end
         if changed then State.save_state(ctx, st, { entry }) end
         return { ready = "no" }
     end

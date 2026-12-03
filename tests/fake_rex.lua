@@ -701,7 +701,7 @@ function term.format(self, b, args)
     local cap = args.max_bytes
     if cap and #text > cap then
         b.blob = text
-        return { content = text:sub(1, cap), id = "blob-" .. b.id, total_size = #text }
+        return { content = text:sub(1, cap), id = "blob-" .. b.id, total = #text }
     end
     return { content = text }
 end
