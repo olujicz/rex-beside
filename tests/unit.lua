@@ -180,7 +180,7 @@ eq(
         "cowork\ton\twork with the user in a shared shell for deploys and production changes",
         "files\ton\topen files for the user with beside edit or view",
         "agents\ton\tcheck for other agents before editing; clean up worktrees",
-        "threads\ton\thand a conversation to another agent, or pick up an earlier one (needs atuin)",
+        "threads\ton\thand off a conversation or resume a captured thread",
     }, "\n"),
     "features report"
 )

@@ -35,7 +35,7 @@ Opens panes beside your Rex pane, without taking focus.
   next                          wait for what happens next in the shared shell
   agents [--peek N|BLOCK]       list the other coding agents in Rex, or
                                 print the end of one's screen
-  handoff AGENT                 continue your conversation in another agent
+  handoff AGENT                 continue a conversation in a new agent pane
   resume THREAD                 reopen an earlier agent conversation
   keys [--install|--uninstall]  print, add or remove keys for beside's actions
   doctor [--fix|--features]     check that rex-beside is set up; --fix repairs;
@@ -233,13 +233,15 @@ EOF
             ;;
         handoff)
             cat <<'EOF'
-Usage: beside handoff [-p PLACE] [--no-focus] [--thread ID] AGENT
+Usage: beside handoff [-p PLACE] [--no-focus] [--thread ID | --brief FILE] AGENT
 
-Continues your agent conversation in AGENT (claude, codex, pi or
-opencode) in a pane beside you, with focus there, using the threads Atuin
-captures (atuin 18.25 or later, with threads on). The conversation is the
-newest one your agent has in its folder; --thread ID names another.
-Prints the new pane's block ID, the agent and the conversation's title.
+Opens AGENT (claude, codex, pi or opencode) beside you. Codex and Claude
+Code can hand off in either direction or fork into a new session of
+the same agent.
+Atuin supplies the captured conversation. Use --thread ID to select it.
+Use --brief FILE to start a fresh claude or codex session with a readable
+local brief when a captured conversation is unavailable or unnecessary.
+Prints the new pane's block ID, agent and title.
 EOF
             ;;
         resume)
@@ -478,12 +480,17 @@ case ${1:-} in
                 ;;
             handoff | resume)
                 # Their options are read here; the parser below sees none.
-                th_mode=$sub th_to='' th_thread='' th_query='' th_place='' th_nofocus=''
+                th_mode=$sub th_to='' th_thread='' th_brief='' th_query='' th_place='' th_nofocus=''
                 while [ $# -gt 0 ]; do
                     case $1 in
                         --thread)
-                            { [ $# -ge 2 ] && [ "$sub" = handoff ]; } || bad_usage
+                            { [ $# -ge 2 ] && [ "$sub" = handoff ] && [ -n "$2" ]; } || bad_usage
                             th_thread=$2
+                            shift 2
+                            ;;
+                        --brief)
+                            { [ $# -ge 2 ] && [ "$sub" = handoff ] && [ -n "$2" ]; } || bad_usage
+                            th_brief=$2
                             shift 2
                             ;;
                         --in)
@@ -513,6 +520,8 @@ case ${1:-} in
                 done
                 if [ "$sub" = handoff ]; then
                     [ -n "$th_to" ] || bad_usage
+                    [ -z "$th_brief" ] || [ -z "$th_thread" ] || bad_usage
+                    case $th_brief in '' | /*) ;; *) th_brief=$PWD/$th_brief ;; esac
                 else
                     # Exactly one of THREAD and --search.
                     [ -n "$th_thread$th_query" ] || bad_usage
@@ -1028,8 +1037,37 @@ case $mode in
                 atuin=$(field 10)
                 if [ -n "$atuin" ]; then
                     check ok "atuin: $atuin"
+                    if atuin_probe=$(rex_call beside_atuin_info status detail capture output fork -- search_path="$PATH" 2>&1); then
+                        atuin_field() { printf '%s\n' "$atuin_probe" | sed -n "$1p"; }
+                        case $(atuin_field 1) in
+                            ready) check ok "Atuin thread lookup works" ;;
+                            empty) check WARN "Atuin thread lookup works but found no captured conversations; use beside handoff --brief FILE AGENT" ;;
+                            disabled) check WARN "Atuin thread capture is off; use beside handoff --brief FILE AGENT or enable thread capture" ;;
+                            error)
+                                atuin_detail=$(atuin_field 2)
+                                check WARN "Atuin thread lookup failed: $atuin_detail; check the local Atuin client and daemon, or use beside handoff --brief FILE AGENT"
+                                ;;
+                            *) check WARN "Atuin thread lookup returned an unknown status" ;;
+                        esac
+                        case $(atuin_field 3) in
+                            true | false) ;;
+                            *) check -- "Atuin thread capture setting could not be read" ;;
+                        esac
+                        case $(atuin_field 4) in
+                            true) check ok "Atuin command output capture is enabled" ;;
+                            false) check -- "Atuin command output capture is off; handoff uses thread capture separately" ;;
+                            *) check -- "Atuin command output capture setting could not be read" ;;
+                        esac
+                        case $(atuin_field 5) in
+                            true) check ok "Atuin resume --fork is available" ;;
+                            false) check WARN "Atuin resume --fork is unavailable; use beside handoff --brief FILE AGENT or update Atuin" ;;
+                            *) check -- "Atuin resume --fork availability could not be checked" ;;
+                        esac
+                    else
+                        check WARN "Atuin readiness probe failed: $(printf '%s\n' "$atuin_probe" | sed -n '1p')"
+                    fi
                 else
-                    check WARN "atuin not found (optional; beside handoff and resume need it)"
+                    check WARN "atuin not found; install it for captured threads, or use beside handoff --brief FILE AGENT"
                 fi
             else
                 # Again for its error: its last line on stderr.
@@ -1133,9 +1171,17 @@ case $mode in
         exit 0
         ;;
     handoff | resume)
+        if [ -n "$th_brief" ]; then
+            brief_support=$(rex_call beside_info brief_handoff --) || exit 1
+            if [ "$brief_support" != true ]; then
+                echo "beside: the Rex module does not support --brief; reload or update rex-beside" >&2
+                exit 1
+            fi
+        fi
         set -- search_path="$PATH"
         [ -z "$th_to" ] || set -- "$@" to="$th_to"
         [ -z "$th_thread" ] || set -- "$@" thread="$th_thread"
+        [ -z "$th_brief" ] || set -- "$@" brief="$th_brief"
         [ -z "$th_query" ] || set -- "$@" query="$th_query"
         [ -z "$th_place" ] || set -- "$@" place="$th_place"
         [ -z "$th_nofocus" ] || set -- "$@" focus=0

@@ -1,19 +1,28 @@
 # Hand off or pick up a conversation
 
-Needs atuin with thread capture (`beside doctor` shows it). Use it when the
-user asks, never on your own initiative to switch agents.
+Use handoff only when the user asks to start or switch agents. This includes the brief fallback. Captured-thread
+handoffs and resume need working Atuin thread capture. `beside doctor`
+checks local lookup and reports command output capture separately. Use it
+to check local Atuin after an Atuin MCP error.
 
 ```sh
-beside handoff codex           # "give this to codex": your conversation continues in Codex beside you
+beside handoff codex           # continue in Codex, or fork from Codex
+beside handoff claude          # continue in Claude Code, or fork from Claude Code
+beside handoff --brief NEXT.md codex
 beside resume THREAD-ID        # "where were we" / "that thing from yesterday": reopen it beside you
 beside resume --search "WORDS" # the same, best match for some words
 ```
 
-- `handoff` takes `claude`, `codex`, `pi` or `opencode`. It finds your own
-  conversation: Claude Code's by its session, other agents' as the one
+- Codex and Claude Code hand off in either direction. A handoff to the same
+  agent creates a new session through Atuin's `resume --fork`. Cross-agent
+  handoffs also accept `pi` and `opencode`. For captured threads, the command
+  finds your conversation: Claude Code's by its session, other agents' as the one
   your agent has been busy with in the folder you started in. When
   another agent of your kind works in the same folder it refuses and
   lists the candidates: pass yours with `--thread ID`.
+- If Atuin lookup fails, or the user wants a fresh session from a brief, write
+  the task, ownership, constraints and relevant file paths to a local file.
+  Use `beside handoff --brief FILE AGENT` with `codex` or `claude`.
 - A shortened id must match one conversation only; otherwise it says
   "ambiguous id" and you give more of it.
 - Before `handoff`, finish what you're writing so the other agent gets the
@@ -24,5 +33,5 @@ beside resume --search "WORDS" # the same, best match for some words
   `atuin threads search WORDS`. Read it there when you only need what was
   said; `resume` is for continuing it.
 - Each prints the pane's block ID, the agent and the title.
-  `beside: already open` means it went to the pane that already has it. It
-  refuses to reopen the conversation running in your own pane.
+  `beside: already open` means the captured-thread handoff already has a
+  pane. `resume` refuses to reopen the conversation running in your pane.

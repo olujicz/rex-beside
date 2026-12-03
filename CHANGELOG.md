@@ -5,6 +5,12 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- Codex and Claude Code can hand off to each other or fork into another
+  session of the same agent. `beside handoff --brief FILE AGENT` opens a
+  fresh session from a local brief without requiring Atuin.
+- `beside doctor` tests Atuin thread lookup and reports command output
+  capture separately.
+
 - `beside watch --bar` shows long work (a pipeline, a sync, a rollout, a
   migration) as a progress bar in a small pane (about 5 rows) right below yours, outside
   the stacks: the bar, the times and the output's last line, with the

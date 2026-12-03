@@ -23,6 +23,9 @@ for _, h in ipairs(harnesses) do
 end
 Threads.harnesses = harnesses
 
+-- The harnesses supported for same-agent forks and fresh brief handoffs.
+function Threads.can_fork(harness) return harness == "codex" or harness == "claude-code" end
+
 -- The harness for an agent name (claude, claude-code, codex, ...), or nil.
 function Threads.harness_for(name)
     local h = name and by_name[name]
@@ -90,19 +93,26 @@ function Threads.thread_subtitle(t)
     )
 end
 
--- The command that continues thread id: in its own agent, or in harness to.
--- path is the caller's PATH, so atuin finds the agent where the caller would.
-function Threads.resume_argv(atuin, id, to, path)
-    local argv = {}
-    if path and path ~= "" then argv = { "/usr/bin/env", "PATH=" .. path } end
-    for _, a in ipairs({ atuin, "resume", id }) do
-        argv[#argv + 1] = a
+-- Run the agent or Atuin with the caller's PATH when it is available.
+local function with_path(argv, path)
+    if not path or path == "" then return argv end
+    local command = { "/usr/bin/env", "PATH=" .. path }
+    for _, arg in ipairs(argv) do
+        command[#command + 1] = arg
     end
-    if to then
+    return command
+end
+
+-- Resume the thread in place, fork it into the same agent, or convert it.
+function Threads.resume_argv(atuin, id, to, path, fork)
+    local argv = { atuin, "resume", id }
+    if fork then
+        argv[#argv + 1] = "--fork"
+    elseif to then
         argv[#argv + 1] = "--in"
         argv[#argv + 1] = to
     end
-    return argv
+    return with_path(argv, path)
 end
 
 local function atuin_path(search_path)
@@ -122,6 +132,43 @@ local function run_atuin(atuin, args)
         error("atuin " .. args[1] .. " " .. args[2] .. " failed: " .. err, 0)
     end
     return result.stdout
+end
+
+local function supports_fork(atuin)
+    local ok, result = exec_ok({ atuin, "resume", "--help" }, { timeout = 2 })
+    if not ok then return nil end
+    local help = "\n" .. (result.stdout or "") .. "\n"
+    return help:find("\n[ \t]*%-%-fork[%s=]") ~= nil
+end
+
+-- Readiness checks for doctor. Keep captured titles and command output out
+-- of the report. Each check is bounded and leaves Atuin config alone.
+function Threads.probe_atuin(search_path)
+    local atuin = atuin_path(search_path)
+    local function probe(...) return exec_ok({ atuin, ... }, { timeout = 2 }) end
+    local ok, result = probe("threads", "list", "--style", "ndjson", "--limit", "1")
+    local capture_ok, capture = probe("config", "get", "--resolved", "threads.enabled")
+    local output_ok, output = probe("config", "get", "--resolved", "output.enabled")
+    local status, detail
+    if not ok then
+        status = "error"
+        detail = core.one_line(Threads.squeeze(result and result.stderr or ""), 200)
+        if detail == "" then detail = "thread lookup did not complete" end
+    elseif capture_ok and Threads.squeeze(capture.stdout or "") == "false" then
+        status = "disabled"
+    elseif not (result.stdout or ""):find("%S") then
+        status = "empty"
+    else
+        status = "ready"
+    end
+    local output_state = output_ok and Threads.squeeze(output.stdout or "") or ""
+    return {
+        status = status,
+        detail = detail or "",
+        capture = capture_ok and Threads.squeeze(capture.stdout or "") or "",
+        output = output_state,
+        fork = supports_fork(atuin),
+    }
 end
 
 -- Every thread atuin has, newest first; keep and limit as for parse.
@@ -243,6 +290,9 @@ function Threads.pane_conversation(threads, cwd, harness, pane)
                 table.concat(ids, ", ")
             )
     end
+    if pane.require_active and not active[1] then
+        return nil, "no active source thread for this fork; pass --thread ID or use --brief FILE"
+    end
     return active[1] or candidates[1]
 end
 
@@ -285,7 +335,7 @@ function Threads.squeeze(s) return (s:gsub("%s+", " "):gsub("^ ", ""):gsub(" $",
 -- The thread to continue: id's, else the conversation the caller's agent
 -- has in the caller's folder (see pane_conversation). Returns the thread
 -- and the caller's harness.
-local function caller_thread(ctx, atuin, id)
+local function caller_thread(ctx, atuin, id, destination)
     local process = core.terminal_call("process", ctx.session_id, ctx.block_id)
     local cwd = process and process.foreground and process.foreground.cwd or core.caller_cwd(ctx)
     local harness = Threads.harness_for(Agents.pane_agent(process))
@@ -295,6 +345,7 @@ local function caller_thread(ctx, atuin, id)
         return t, harness
     end
     local pane = Threads.pane_info(process, harness)
+    pane.require_active = destination ~= nil and destination == harness
     local needle = '"cwd":' .. rex.json.encode(cwd)
     if pane.session_id then
         -- A resumed conversation may have started in another folder.
@@ -325,54 +376,133 @@ local function caller_thread_or_nil(ctx, atuin)
     return ok and harness and t or nil
 end
 
--- Opens thread t beside the caller, continued in harness to (its own
--- when nil), with focus there. Returns the action's result.
+-- The caller and existing conversations may already use the base label.
+-- Agent panes never replace the caller or another conversation.
+local function available_label(st, agent)
+    local used = {}
+    for _, block in pairs(st.blocks) do
+        if block.window_id == st.window and block.label then used[block.label] = true end
+    end
+    local label, n = agent, 2
+    while used[label] do
+        label = agent .. " " .. n
+        n = n + 1
+    end
+    return label
+end
+
+local function open_agent(ctx, st, agent, argv, opts)
+    return Panes.open_beside(ctx, {
+        label = available_label(st, agent),
+        argv = argv,
+        cwd = opts.cwd,
+        place = opts.place or "right",
+        focus = opts.focus ~= false,
+        detail = opts.title,
+        fields = opts.fields,
+    })
+end
+
+-- Continued conversations keep the source thread ID for repeat requests.
+-- A same-agent fork is distinct from resuming that ID in place.
 local function open_thread(ctx, t, to, opts)
     local agent = Threads.harness_agent(to or t.harness)
-    -- The same conversation already open beside the caller: go there.
+    local title = Threads.thread_title(t)
+    local fork = opts.fork == true
     local st = State.tab_state(ctx)
     for id, entry in pairs(st.tab) do
         local block = st.blocks[id]
-        if block and block.label == agent and entry.thread == t.atuin_id then
+        local existing_agent = entry.agent_name or (block and block.label)
+        if
+            id ~= ctx.block_id
+            and block
+            and entry.agent
+            and existing_agent == agent
+            and entry.thread == t.atuin_id
+            and (entry.fork == true) == fork
+        then
             if opts.focus ~= false then core.focus_block(ctx, id) end
             return {
                 block_id = id,
                 note = "already open",
                 thread = t.atuin_id,
-                title = Threads.thread_title(t),
+                title = title,
                 agent = agent,
             }
         end
     end
-    local block_id, note = Panes.open_beside(ctx, {
-        label = agent,
-        argv = Threads.resume_argv(opts.atuin, t.atuin_id, to, opts.search_path),
-        cwd = t.cwd,
-        place = opts.place or "right",
-        focus = opts.focus ~= false,
-        detail = Threads.thread_title(t),
-        fields = { agent = true, thread = t.atuin_id },
-    })
-    return {
-        block_id = block_id,
-        note = note,
-        thread = t.atuin_id,
-        title = Threads.thread_title(t),
-        agent = agent,
-    }
+    local block_id, note = open_agent(
+        ctx,
+        st,
+        agent,
+        Threads.resume_argv(opts.atuin, t.atuin_id, to, opts.search_path, fork),
+        {
+            cwd = t.cwd,
+            place = opts.place,
+            focus = opts.focus,
+            title = title,
+            fields = { agent = true, agent_name = agent, thread = t.atuin_id, fork = fork },
+        }
+    )
+    return { block_id = block_id, note = note, thread = t.atuin_id, title = title, agent = agent }
 end
 
--- Continues the caller's agent conversation in another agent beside it.
--- opts: to (an agent name), thread? (its id), search_path?, place?, focus?
+local function open_brief(ctx, to, opts)
+    if not Threads.can_fork(to) then error("--brief requires claude or codex", 0) end
+    local cwd = core.caller_cwd(ctx)
+    if not cwd or cwd == "" then error("could not determine the calling pane's directory", 0) end
+    local path = opts.brief
+    if path == "" then error("--brief requires a file", 0) end
+    if path:sub(1, 1) ~= "/" then path = cwd .. "/" .. path end
+    if
+        not exec_ok({ "/usr/bin/env", "test", "-f", path }, { timeout = 3 })
+        or not exec_ok({ "/usr/bin/env", "test", "-r", path }, { timeout = 3 })
+    then
+        error("handoff brief is not a readable file: " .. path, 0)
+    end
+    local agent = Threads.harness_agent(to)
+    local exe = Viewer.find_executable(agent, opts.search_path)
+    if not exe then error(agent .. " is not on PATH", 0) end
+    local title = core.one_line(path:match("[^/]+$") or path, 70)
+    local prompt = "Read the local handoff brief at "
+        .. rex.json.encode(path)
+        .. " and continue the task described there."
+    local block_id, note =
+        open_agent(ctx, State.tab_state(ctx), agent, with_path({ exe, prompt }, opts.search_path), {
+            cwd = cwd,
+            place = opts.place,
+            focus = opts.focus,
+            title = title,
+            fields = { agent = true, agent_name = agent },
+        })
+    return { block_id = block_id, note = note, title = title, agent = agent }
+end
+
+-- Hands off a captured conversation or starts a fresh agent with a brief.
+-- opts: to, thread? or brief?, search_path?, place?, focus?
 function Threads.handoff(ctx, opts)
     core.require_pane(ctx)
     core.require_local(ctx)
     local to = Threads.harness_for(opts.to)
     if not to then error("to must be claude, codex, pi or opencode", 0) end
+    if opts.brief then
+        if opts.thread then error("--brief and --thread are mutually exclusive", 0) end
+        return open_brief(ctx, to, opts)
+    end
     opts.atuin = atuin_path(opts.search_path)
-    local t = caller_thread(ctx, opts.atuin, opts.thread)
+    local t, caller = caller_thread(ctx, opts.atuin, opts.thread, to)
     if t.harness == to then
-        error("this conversation already runs in " .. Threads.harness_agent(to), 0)
+        if not Threads.can_fork(to) then error("same-agent handoff requires claude or codex", 0) end
+        if caller ~= to and not opts.thread then
+            error(
+                "could not identify the source agent for this fork; pass --thread ID or use --brief FILE",
+                0
+            )
+        end
+        if not supports_fork(opts.atuin) then
+            error("Atuin does not advertise resume --fork; update Atuin or use --brief FILE", 0)
+        end
+        opts.fork = true
     end
     return open_thread(ctx, t, to, opts)
 end

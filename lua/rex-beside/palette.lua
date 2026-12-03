@@ -343,9 +343,10 @@ function Palette.handoff_menu(ctx)
     local mine = Threads.harness_for(Agents.pane_agent(process))
     local items = {}
     for _, h in ipairs(Threads.harnesses) do
-        if h.harness ~= mine then
+        if h.harness ~= mine or Threads.can_fork(mine) then
+            local verb = h.harness == mine and "Fork in " or "Continue in "
             items[#items + 1] =
-                { id = h.name, title = "Continue in " .. h.title, icon = "arrow.right.circle" }
+                { id = h.name, title = verb .. h.title, icon = "arrow.right.circle" }
         end
     end
     local to = Palette.picked(rex.ui.pick({ title = "Hand Off Conversation", items = items }))

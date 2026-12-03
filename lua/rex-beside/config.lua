@@ -22,7 +22,7 @@ local agent_features = {
     { "cowork", "work with the user in a shared shell for deploys and production changes" },
     { "files", "open files for the user with beside edit or view" },
     { "agents", "check for other agents before editing; clean up worktrees" },
-    { "threads", "hand a conversation to another agent, or pick up an earlier one (needs atuin)" },
+    { "threads", "hand off a conversation or resume a captured thread" },
 }
 local known_features = {}
 for _, f in ipairs(agent_features) do
@@ -135,6 +135,7 @@ function Config.info(args)
     return {
         version = M.version,
         protocol = M.protocol,
+        brief_handoff = true,
         ratio = config.ratio,
         review_ratio = config.review_ratio or config.ratio,
         viewer = ok and table.concat(viewer, " ") or ("error: " .. tostring(viewer)),

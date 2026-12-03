@@ -356,14 +356,14 @@ prints the last 20 lines of `Cowork.screen_text`, read-only.
 
 ## Threads
 
-`beside handoff` and `beside resume` read `atuin threads list` and
+Captured-thread handoffs and `beside resume` read `atuin threads list` and
 `search` as ndjson, leaving out subagents' threads (a search asks atuin
 for at least 50, so a subagent's hits don't hide their conversation). A
 thread id matches a whole `atuin_id` or harness session id first, then a
 prefix of exactly one `atuin_id`; an empty id or a prefix of several is
 refused.
 
-Handoff needs the caller's own conversation. Claude Code writes
+A captured-thread handoff uses the caller's conversation or an explicit `--thread`. Claude Code writes
 `~/.claude/sessions/PID.json` with its session id and process start time
 (`procStart`, as `ps -o lstart` prints it in UTC); when that start time is
 the pane's foreground process's, the thread with that session id is the
@@ -373,3 +373,20 @@ started (from `ps`), or in the last 15 minutes when that isn't known. One
 is the conversation; none falls back to the newest; several (two agents of
 the same kind in one folder) is refused with their ids, to pass with
 `--thread`.
+
+Codex and Claude Code use `atuin resume ID --fork` when the destination
+matches the source. It checks for `--fork` support first and requires an
+explicit ID when the pane has no active source thread. Cross-agent handoff
+uses `--in HARNESS`. Side-pane state
+retains the source thread, destination and fork mode so repeat requests can
+reuse the right pane. Labels are suffixed when another pane already uses the
+base label. The caller's pane and other conversations stay open.
+
+`--brief FILE` takes a separate path. It resolves and checks the local file,
+then starts the selected agent with a single prompt argument referencing
+the path. Paths on the CLI resolve against the command's directory.
+The CLI checks that the loaded module supports brief handoffs before
+opening a pane. The brief path skips Atuin entirely. The doctor action probes local thread
+lookup with a one-record limit and separately reads the resolved thread
+and command output capture settings. It prints status and errors without
+printing captured records.
