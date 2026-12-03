@@ -115,6 +115,17 @@ eq(
     "redact drops the password and query"
 )
 eq(I.redact_database_url("postgres://h/db#x"), "postgres://h/db", "redact without a user")
+eq({
+    I.redact_database_url("postgres://bob:s3cr?t@db/app"),
+    I.redact_database_url("postgres://bob:p#ss@db/app?x=1"),
+    I.redact_database_url("postgres://bob:p/ss@db/app"),
+    I.redact_database_url("postgres://h/db?u=a@b"),
+}, {
+    "postgres://bob@db/app",
+    "postgres://bob@db/app",
+    "postgres://bob@db/app",
+    "postgres://h/db",
+}, "redact a password with ?, # or / in it, and an @ after the host")
 eq(I.reader_detail("postgres://u:p@h/db", "/h"), "Showing postgres://u@h/db", "database detail")
 
 -- check_config: bad or unknown options warn and keep their defaults.
@@ -422,6 +433,18 @@ eq({
     I.line_is_empty("~/p $ ls", "~ $ "),
     I.line_is_empty("host1> ", "host1> "),
 }, { true, false, false, true, false, true }, "with the prompt seen before")
+eq(
+    {
+        I.line_is_empty("~/p $ echo 50% ", "~ $ "),
+        I.line_is_empty("[12:01] ~ $ ls # ", "[12:00] ~ $ "),
+        I.line_is_empty("~/p $ echo $ ", "~ $ "),
+        I.line_is_empty("[12:01] ~/p $ ", "[12:00] ~ $ "),
+        I.line_is_empty("~/p (main) ❯ ", "~ ❯ "),
+        I.line_is_empty("~/p ❯ ls ❯ ", "~ ❯ "),
+    },
+    { false, false, false, true, true, false },
+    "a changed prompt: typed text that ends like a prompt"
+)
 eq(I.cursor_ready("$ ", ""), true, "empty line, nothing under the cursor")
 eq(I.cursor_ready("$ ", " "), true, "a blank under the cursor")
 eq(I.cursor_ready("$ ", "k"), false, "the user's text after the cursor")
@@ -1234,9 +1257,9 @@ eq(
 )
 do
     local ndjson = table.concat({
-        '{"atuin_id":"c2","harness":"codex","cwd":"/r"}',
+        '{"atuin_id":"c2","harness":"codex","cwd":"/r","updated_at":"2026-11-30T11:59:00Z"}',
         '{"atuin_id":"s1","harness":"claude-code","cwd":"/r","parent_kind":"subagent"}',
-        '{"atuin_id":"c1","harness":"claude-code","cwd":"/r","session_id":"uuid-1"}',
+        '{"atuin_id":"c1","harness":"claude-code","cwd":"/r","session_id":"uuid-1","updated_at":"2026-11-30T11:58:00Z"}',
         "not json",
         '{"atuin_id":"o1","harness":"claude-code","cwd":"/other"}',
     }, "\n")
@@ -1262,7 +1285,11 @@ do
     )
     local now = I.iso_time("2026-11-30T12:00:00Z")
     eq(I.pane_conversation(all, "/r", "claude-code", { now = now }).atuin_id, "c1", "by harness")
-    eq(I.pane_conversation(all, "/r", nil, { now = now }).atuin_id, "c2", "of any harness")
+    eq(
+        I.pane_conversation(all, "/r", nil, { started = now - 90, now = now }).atuin_id,
+        "c2",
+        "of any harness"
+    )
     eq(I.pane_conversation(all, "/none", nil, { now = now }), nil, "no pane thread")
     eq({
         I.find_thread(all, "c1").atuin_id,
@@ -1329,10 +1356,10 @@ do
         "new",
         "only one updated since the agent started"
     )
-    eq(
-        I.pane_conversation(threads, "/r", "codex", { now = now + 86400 }).atuin_id,
-        "new",
-        "none active: the newest"
+    t, why = I.pane_conversation(threads, "/r", "codex", { now = now + 86400 })
+    assert(
+        t == nil and why:find("no conversation of this pane's agent") and why:find("new"),
+        "none active: refused, naming the newest: " .. tostring(why)
     )
 end
 eq(

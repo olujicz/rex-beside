@@ -18,8 +18,9 @@ beside resume --search "WORDS" # the same, best match for some words
   handoffs also accept `pi` and `opencode`. For captured threads, the command
   finds your conversation: Claude Code's by its session, other agents' as the one
   your agent has been busy with in the folder you started in. When
-  another agent of your kind works in the same folder it refuses and
-  lists the candidates: pass yours with `--thread ID`.
+  another agent of your kind works in the same folder, or none of your
+  agent's conversations changed since it started, it refuses and names the
+  candidates: pass yours with `--thread ID`.
 - If Atuin lookup fails, or the user wants a fresh session from a brief, write
   the task, ownership, constraints and relevant file paths to a local file.
   Use `beside handoff --brief FILE AGENT` with `codex` or `claude`.

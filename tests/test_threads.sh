@@ -103,7 +103,7 @@ rp_wait "grep -q '^resume cdx1 --fork$' '$log'" || rp_fail "Codex fork not run"
 [ "$(label_of "$block")" = codex ] || rp_fail "Codex fork replaced the conversion"
 cp "$RP_TMP/threads.ndjson" "$RP_TMP/threads.fresh"
 sed 's/2099-01-01/2000-01-01/g' "$RP_TMP/threads.fresh" >"$RP_TMP/threads.ndjson"
-from_codex beside_handoff to=codex 2>&1 | grep -q 'no active source thread for this fork' ||
+from_codex beside_handoff to=codex 2>&1 | grep -q 'no conversation of this pane.s agent' ||
     rp_fail "Codex fork chose a stale conversation without an explicit ID"
 mv "$RP_TMP/threads.fresh" "$RP_TMP/threads.ndjson"
 rex block close -s "$RP_SESSION" "$fork_codex" || rp_fail "close Codex fork"

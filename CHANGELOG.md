@@ -5,6 +5,17 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside view` no longer shows part of a database password in `beside
+status` when the password holds `?` or `#`.
+- `beside next` reports a command run again after `clear` instead of
+  taking its output for what it already reported, and reads only the
+  last 900 KB of a long scrollback, as intended, instead of all of it.
+- `beside suggest` no longer types after text the user has started typing
+  when the shell's prompt changed since it was last seen (`$ echo 50% `).
+- `beside handoff` refuses, and names the newest conversation to pass
+  with `--thread`, when none of the agent's conversations changed since it
+  started, instead of handing off an old one that may be another agent's.
+
 - Codex and Claude Code can hand off to each other or fork into another
   session of the same agent. `beside handoff --brief FILE AGENT` opens a
   fresh session from a local brief without requiring Atuin.

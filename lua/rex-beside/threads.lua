@@ -259,7 +259,8 @@ Threads.active_window = 15 * 60
 -- the epoch). Without session_id, the conversations updated since the
 -- agent started (or lately) are the candidates; more than one means other
 -- agents of the same kind work in the same folder, so it gives up rather
--- than guess. Returns the thread, or nil and why.
+-- than guess, as it does with none (an older one needn't be this agent's).
+-- Returns the thread, or nil and why.
 function Threads.pane_conversation(threads, cwd, harness, pane)
     pane = pane or {}
     if pane.session_id then
@@ -290,10 +291,17 @@ function Threads.pane_conversation(threads, cwd, harness, pane)
                 table.concat(ids, ", ")
             )
     end
-    if pane.require_active and not active[1] then
-        return nil, "no active source thread for this fork; pass --thread ID or use --brief FILE"
+    if not active[1] and candidates[1] then
+        -- The newest one may be weeks old and not this agent's at all.
+        local newest = candidates[1]
+        return nil,
+            ("no conversation of this pane's agent in %s changed since it started (the newest, %s, is from %s); pass its id with --thread ID, or use --brief FILE"):format(
+                core.home_short(cwd),
+                newest.atuin_id,
+                tostring(newest.updated_at)
+            )
     end
-    return active[1] or candidates[1]
+    return active[1]
 end
 
 -- What tells the conversation of a pane's agent apart (see
@@ -335,7 +343,7 @@ function Threads.squeeze(s) return (s:gsub("%s+", " "):gsub("^ ", ""):gsub(" $",
 -- The thread to continue: id's, else the conversation the caller's agent
 -- has in the caller's folder (see pane_conversation). Returns the thread
 -- and the caller's harness.
-local function caller_thread(ctx, atuin, id, destination)
+local function caller_thread(ctx, atuin, id)
     local process = core.terminal_call("process", ctx.session_id, ctx.block_id)
     local cwd = process and process.foreground and process.foreground.cwd or core.caller_cwd(ctx)
     local harness = Threads.harness_for(Agents.pane_agent(process))
@@ -345,7 +353,6 @@ local function caller_thread(ctx, atuin, id, destination)
         return t, harness
     end
     local pane = Threads.pane_info(process, harness)
-    pane.require_active = destination ~= nil and destination == harness
     local needle = '"cwd":' .. rex.json.encode(cwd)
     if pane.session_id then
         -- A resumed conversation may have started in another folder.
@@ -490,7 +497,7 @@ function Threads.handoff(ctx, opts)
         return open_brief(ctx, to, opts)
     end
     opts.atuin = atuin_path(opts.search_path)
-    local t, caller = caller_thread(ctx, opts.atuin, opts.thread, to)
+    local t, caller = caller_thread(ctx, opts.atuin, opts.thread)
     if t.harness == to then
         if not Threads.can_fork(to) then error("same-agent handoff requires claude or codex", 0) end
         if caller ~= to and not opts.thread then
