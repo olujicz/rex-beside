@@ -257,11 +257,12 @@ local actions = {
     {
         name = "beside_handoff",
         title = "Hand Off Conversation…",
-        description = "Continues the calling pane's agent conversation in another agent (to: claude, codex, pi or opencode) in a pane beside it, with Atuin; from the palette, asks which agent.",
+        description = "Opens a handoff in a side pane: continue or fork a captured conversation with Atuin, or start Claude Code or Codex with a local brief.",
         keywords = "handoff hand off agent conversation thread atuin claude codex",
         args = {
             to = "string?",
             thread = "string?",
+            brief = "string?",
             search_path = "string?",
             place = "string?",
             focus = "string?",
@@ -274,6 +275,7 @@ local actions = {
             return Threads.handoff(actx, {
                 to = args.to,
                 thread = args.thread,
+                brief = args.brief,
                 search_path = args.search_path,
                 place = args.place,
                 focus = args.focus ~= "0",
@@ -314,6 +316,16 @@ local actions = {
         description = "Reports rex-beside's version, Markdown viewer, file viewer and editor.",
         args = { search_path = "string?", visual = "string?", editor = "string?" },
         run = function(_, args) return Config.info(args) end,
+    },
+    {
+        name = "beside_atuin_info",
+        title = "Atuin Readiness",
+        description = "Checks Atuin's local thread lookup and output capture settings.",
+        args = { search_path = "string?" },
+        run = function(actx, args)
+            core.require_local(actx)
+            return Threads.probe_atuin(args.search_path)
+        end,
     },
 }
 

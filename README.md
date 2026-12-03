@@ -81,8 +81,7 @@ Optional:
   Markdown viewer.
 - [tuicr](https://tuicr.dev/) for `beside review` when leaf isn't installed.
 - `jq` for `install.sh --skills` to add the agent hook.
-- [Atuin](https://atuin.sh) 18.25 or later for `beside handoff` and
-  `beside resume`.
+- [Atuin](https://atuin.sh) 18.25 or later to hand off or resume captured conversations. Same-agent handoffs require an Atuin version with `resume --fork`.
 - For readable `beside watch` panes, agents use these when they are
   installed and fall back to plain commands when not:
   [hwatch](https://github.com/blacknon/hwatch) for any command, and the
@@ -444,24 +443,30 @@ nothing is typed into another agent's pane and focus stays where it is.
 ### Hand off or resume a conversation
 
 ```sh
-beside handoff codex                 # your conversation, continued in Codex beside you
+beside handoff codex                 # convert a Claude Code thread or fork a Codex thread
+beside handoff claude                # convert a Codex thread or fork a Claude Code thread
+beside handoff --brief next.md codex  # fresh session with a local handoff brief
 beside resume 01a22dde2405           # an earlier conversation, by its Atuin id
 beside resume --search "dns cutover" # or the best match for some words
 ```
 
-With [Atuin](https://atuin.sh) 18.25 or later capturing agent threads
-(`atuin setup --threads`), `beside handoff AGENT` opens AGENT (`claude`,
-`codex`, `pi` or `opencode`) beside you with the conversation your pane's
-agent is having, so another agent can take over where it stopped. Claude
-Code says which conversation is its own; for the other agents, when two of
-the same kind have been busy in the same folder, `handoff` can't tell them
-apart and asks for the conversation's id with `--thread ID`.
-`beside resume` reopens an earlier conversation, in its own agent or, with
-`--in AGENT`, in another. An id may be shortened to a prefix only one
-conversation has. Each opens in the right column with focus there
-and prints the pane's block ID, the agent and the conversation's title.
-Running the same one again goes to its open pane; a pane holding a
-conversation is never replaced.
+With Atuin capturing threads (`atuin setup --threads`), Codex and Claude Code
+can hand off to each other. A handoff to the same agent forks the thread
+into a new session. Cross-agent handoffs also accept the existing `pi` and
+`opencode` targets. Use `--thread ID` if several conversations match or a
+same-agent fork has no active source thread.
+
+Use `--brief FILE` to start a fresh Codex or Claude Code session from a local
+Markdown brief. The new session receives the path and reads the brief from
+disk. Each brief opens a fresh pane and works without Atuin. `beside doctor`
+checks the local Atuin executable, thread lookup, output capture and support
+for `resume --fork`. Thread history and command output capture are separate.
+
+`beside resume` reopens an earlier conversation, in its own agent or with
+`--in AGENT` in another. IDs accept unique prefixes. Handoff and resume open a
+pane on the right by default and print the pane ID, agent and title. Repeating
+a captured-thread handoff focuses its existing pane. A new agent pane gets
+an available label and leaves other conversations open.
 
 ### Setup and version
 
@@ -568,7 +573,7 @@ require("rex-beside").setup{
     cowork = true,     -- work with you in a shared shell for deploys and production changes
     files = true,      -- open files for you with beside edit or view
     agents = true,     -- check for other agents before editing; clean up worktrees
-    threads = true,    -- hand a conversation to another agent, or pick up an earlier one (needs atuin)
+    threads = true,    -- hand off a conversation or resume a captured thread
   },
 }
 ```

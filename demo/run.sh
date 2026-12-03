@@ -150,6 +150,15 @@ shown "beside doctor --features"
 "$rp" doctor --features | indent
 pause
 
+step "Hand off a conversation"
+say "Codex and Claude Code can continue each other's captured conversations."
+say "Choosing the same agent opens a fork beside you."
+shown "beside handoff claude"
+say "Use a local brief for a fresh session without Atuin."
+shown "beside handoff --brief NEXT.md codex"
+say "The demo leaves these handoffs for when you have work to pass on."
+pause
+
 step "A shared shell"
 say "For a deploy or a production change, you run the commands; the agent"
 say "suggests and follows. The shared shell opens on the left, your own shell."
