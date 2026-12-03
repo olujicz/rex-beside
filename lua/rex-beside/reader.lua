@@ -1,5 +1,5 @@
--- rex-beside: showing any file or web page beside the caller (beside
--- view), in the leaf reader or setup's file_viewer.
+-- rex-beside: showing any file, web page or database beside the caller
+-- (beside view), in the leaf reader or setup's file_viewer.
 local core = require("rex-beside.core")
 local M = core.M
 local Markdown = core.module("markdown")
@@ -9,10 +9,27 @@ local Viewer = core.module("viewer")
 
 function Reader.is_url(target) return target:match("^https?://") ~= nil end
 
--- What a viewer pane shows, for beside status: the web address, or the file
--- with ~ for the home folder.
+function Reader.is_database_url(target)
+    return target:match("^postgres://") ~= nil or target:match("^postgresql://") ~= nil
+end
+
+-- A database URL without its password, query and fragment: what beside
+-- status may show of it.
+function Reader.redact_database_url(url)
+    local scheme, rest = url:match("^(%a+://)(.*)$")
+    rest = rest:gsub("[?#].*$", "")
+    local auth, host = rest:match("^(.*)@(.*)$")
+    if auth then rest = auth:gsub(":.*$", "") .. "@" .. host end
+    return scheme .. rest
+end
+
+-- What a viewer pane shows, for beside status: the web address, the
+-- database without its password, or the file with ~ for the home folder.
 function Reader.reader_detail(target, home)
     if Reader.is_url(target) then return "Showing " .. target end
+    if Reader.is_database_url(target) then
+        return "Showing " .. Reader.redact_database_url(target)
+    end
     return "Showing " .. core.home_short(target, home)
 end
 
@@ -24,13 +41,64 @@ local function resolve(args)
     )
 end
 
--- Shows a file or web page beside the caller, in the pane labelled viewer.
--- args: target (an absolute path or an http(s) address), cwd? (the
--- caller's, for web addresses), search_path?, place?
+-- A new file, readable only by you, holding url and password (or an empty
+-- line) for database.sh, which deletes it once read.
+local function database_file(url, password)
+    local tmp = (os.getenv("TMPDIR") or "/tmp"):gsub("/$", "")
+    local ok, result = core.exec_ok({ "/usr/bin/mktemp", tmp .. "/beside-database.XXXXXX" })
+    if not ok then error("couldn't create a file for the database URL", 0) end
+    local path = (result.stdout:gsub("\n$", ""))
+    -- mktemp created it readable only by you; writing keeps that.
+    local file = io.open(path, "w")
+    if not file then
+        os.remove(path)
+        error("couldn't write " .. path, 0)
+    end
+    file:write(url, "\n", password or "", "\n")
+    file:close()
+    return path
+end
+
+-- Opens a PostgreSQL URL in the leaf reader. The URL (and the caller's
+-- PGPASSWORD) reach leaf through a file database.sh reads and deletes,
+-- never in a command's arguments, and beside status shows it without the
+-- password.
+function Reader.view_database(ctx, args)
+    local target = args.target
+    if target:find("[\r\n]") then error("a database URL is one line", 0) end
+    if (M.config or {}).file_viewer then
+        error("database URLs need the leaf reader, and setup sets file_viewer", 0)
+    end
+    local ok, reader = resolve(args)
+    if not ok then error(reader, 0) end
+    local help = Viewer.probe_help(reader[1]) or ""
+    if not help:find("database-url", 1, true) then
+        error("database URLs need leaf 0.20 or later (leaf upgrade)", 0)
+    end
+    local file = database_file(target, args.pgpassword)
+    local opened, block_id, note = pcall(Panes.open_beside, ctx, {
+        label = "viewer",
+        detail = Reader.reader_detail(target),
+        argv = { "/bin/sh", core.database_script, file, reader[1] },
+        cwd = args.cwd or core.caller_cwd(ctx),
+        place = args.place,
+    })
+    if not opened then
+        os.remove(file)
+        error(block_id, 0)
+    end
+    return { block_id = block_id, note = note }
+end
+
+-- Shows a file, web page or database beside the caller, in the pane
+-- labelled viewer. args: target (an absolute path, an http(s) address or
+-- a postgres(ql) URL), cwd? (the caller's, for web addresses), pgpassword?
+-- (the caller's, for a database), search_path?, place?
 -- Without the reader, Markdown still opens in the Markdown pane.
 function Reader.view(ctx, args)
     core.require_local(ctx)
     local target = args.target
+    if Reader.is_database_url(target) then return Reader.view_database(ctx, args) end
     local url = Reader.is_url(target)
     if not url then
         if not target:match("^/") then

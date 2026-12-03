@@ -103,6 +103,20 @@ eq(
     "is_url"
 )
 
+eq({
+    I.is_database_url("postgres://a/b"),
+    I.is_database_url("postgresql://a/b"),
+    I.is_database_url("postgresl://a"),
+    I.is_database_url("/db.sqlite"),
+}, { true, true, false, false }, "is_database_url")
+eq(
+    I.redact_database_url("postgresql://u:p@ss:w@h:5432/db?sslmode=require&password=x"),
+    "postgresql://u@h:5432/db",
+    "redact drops the password and query"
+)
+eq(I.redact_database_url("postgres://h/db#x"), "postgres://h/db", "redact without a user")
+eq(I.reader_detail("postgres://u:p@h/db", "/h"), "Showing postgres://u@h/db", "database detail")
+
 -- check_config: bad or unknown options warn and keep their defaults.
 local function config_of(opts)
     local warnings = {}

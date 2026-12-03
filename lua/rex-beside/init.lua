@@ -102,13 +102,14 @@ local actions = {
     {
         name = "beside_view",
         title = "View File Beside…",
-        description = "Shows a file or web page (PDF, EPUB, Office files, pictures, Markdown, code) in leaf beside the calling pane; from the palette, opens leaf's own picker in your folder.",
-        keywords = "view viewer reader leaf pdf epub document web",
+        description = "Shows a file, web page or database (PDF, EPUB, Office files, CSV, SQLite, PostgreSQL URLs, pictures, Markdown, code) in leaf beside the calling pane; from the palette, opens leaf's own picker in your folder.",
+        keywords = "view viewer reader leaf pdf epub document web database sqlite postgres csv",
         args = {
             target = "string?",
             cwd = "string?",
             search_path = "string?",
             place = "string?",
+            pgpassword = "string?",
         },
         run = function(actx, args)
             if not args.target then
