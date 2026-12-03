@@ -522,6 +522,96 @@ test("a call never removes a lock it no longer owns", function()
     f:close()
 end)
 
+test("a JSON object or an entry with a bad time doesn't stop saving", function()
+    local ctx = fake:session()
+    os.execute("mkdir -p '" .. fake.tmp .. "/state'")
+    local f = assert(io.open(I.state_path(), "w"))
+    f:write('{"session_id":"s","block_id":"b"}')
+    f:close()
+    local _, why = I.read_state()
+    assert(why and why:find("JSON array"), "an object isn't read as no entries: " .. tostring(why))
+    open(ctx, "a")
+    eq(#state_file(), 1, "saved afresh")
+    write_state({ { session_id = "other", block_id = "x", at = "yesterday" } })
+    open(ctx, "b")
+    local at
+    for _, e in ipairs(state_file()) do
+        if e.block_id == "x" then at = e.at end
+    end
+    eq(type(at), "number", "the bad time is replaced")
+end)
+
+test("a .lock.break left by a call that died is removed", function()
+    local ctx = fake:session()
+    local lock = I.state_path() .. ".lock"
+    os.execute("mkdir -p '" .. lock .. ".break' '" .. lock .. "'")
+    local f = assert(io.open(lock .. "/owner", "w"))
+    f:write("dead")
+    f:close()
+    local stale = I.lock_stale
+    I.lock_stale = 1
+    local ok, err = pcall(open, ctx, "a")
+    I.lock_stale = stale
+    assert(ok, err)
+    eq(#state_file(), 1, "saved")
+    eq(io.open(lock .. ".break", "r"), nil, "the leftover break lock is gone")
+end)
+
+test("a call holding the lock says it is still working", function()
+    fake:session()
+    local lock = I.state_path() .. ".lock"
+    local owners = {}
+    local function owner()
+        local f = assert(io.open(lock .. "/owner", "r"))
+        local t = f:read("*a")
+        f:close()
+        return t
+    end
+    I.with_lock(function()
+        owners[1] = owner()
+        I.lock_beat()
+        owners[2] = owner()
+    end)
+    assert(owners[1] ~= owners[2], "the owner file changes: " .. owners[1])
+    eq(owners[2]:sub(1, #owners[1]), owners[1], "and keeps the token")
+    eq(io.open(lock, "r"), nil, "the lock is still removed after beats")
+end)
+
+test("a failure after the split never leaves an unrecorded pane", function()
+    local ctx = fake:session()
+    local close_blocks = I.close_blocks
+    I.close_blocks = function() error("listing failed", 0) end
+    fails(function() open(ctx, "a") end, "listing failed", "open")
+    I.close_blocks = close_blocks
+    eq(#rex.call("session.list_blocks", ctx).blocks, 1, "the new pane was closed again")
+    eq(state_file(), {}, "nothing recorded")
+end)
+
+test("evening out failing doesn't fail an action that took place", function()
+    local ctx = fake:session()
+    local balance_now = I.balance_now
+    I.balance_now = function() error("no view", 0) end
+    local ok, id = pcall(open, ctx, "a")
+    I.balance_now = balance_now
+    assert(ok, id)
+    eq(state_file()[1].block_id, id, "recorded")
+    local warned = false
+    for _, log in ipairs(fake.logs) do
+        if log[1] == "warn" and log[2]:find("no view", 1, true) then warned = true end
+    end
+    assert(warned, "logged")
+end)
+
+test("status lines keep four fields when a detail has tabs, newlines or escapes", function()
+    local ctx = fake:session()
+    local id = open(ctx, "a")
+    fake:block(id).records = { { state = "working", msg = "a\tb\nc\27]52;c;eA==\7" } }
+    local line = I.status(ctx)
+    eq(select(2, line:gsub("\t", "")), 3, "three tabs: " .. line)
+    assert(not line:find("[\n\27\7]"), "no newline or control: " .. line)
+    eq(line:match("[^\t]+$"), id, "the block ID last")
+end)
+
 test("a pane Rex can't close stays recorded", function()
     local ctx = fake:session()
     local a = open(ctx, "a")

@@ -5,6 +5,23 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside keys` and `install.sh` replace Rex's config and the agents'
+  settings whole (a temporary file renamed over the target, keeping its
+  mode and links), so a full disk or an interrupt never leaves them cut
+  short. A Rex config reload that fails after the edit is a note, not a
+  failure, so uninstalling no longer asks you to remove a block it removed.
+- An action no longer reports an error for a pane it opened: evening out
+  the stack can fail without failing the action, and `beside edit` with
+  several files says in a note when Neovim doesn't answer.
+- The state file's lock survives a slow call (the holder says it is still
+  working) and a call that died while breaking a stale lock. A state file
+  holding a JSON object, or an entry with a bad time, is set aside or
+  mended instead of blocking every save.
+- `beside status`, `beside agents` and thread titles drop control
+  characters, so another pane's message or a conversation title can't
+  send escape sequences to your terminal or shift `beside wait`'s fields.
+- `beside watch` keeps its files in a private folder.
+
 - `beside view` no longer shows part of a database password in `beside
 status` when the password holds `?` or `#`.
 - `beside next` reports a command run again after `clear` instead of

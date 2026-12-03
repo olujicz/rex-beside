@@ -380,13 +380,42 @@ keys_reload() {
     if rex config reload >/dev/null; then echo "reloaded Rex's config"; else return 1; fi
 }
 
+# keys_reload_after_edit: reloads after the keys block changed. The edit
+# took place either way, so a reload that fails (Rex isn't running, or
+# the config can't load) is a note, not a failure.
+keys_reload_after_edit() {
+    keys_reload 2>/dev/null || echo "Rex's config wasn't reloaded; run: rex config reload"
+}
+
+# link_target FILE: the file FILE leads to through links (FILE itself
+# when it is none), so a link such as a dotfile manager's stays a link.
+# Fails for a loop.
+link_target() {
+    lt_file=$1 lt_n=0
+    while [ -L "$lt_file" ]; do
+        # A link loop fails instead of going round for ever.
+        lt_n=$((lt_n + 1))
+        [ "$lt_n" -le 40 ] || return 1
+        lt_to=$(readlink "$lt_file") || return 1
+        case $lt_to in
+            /*) lt_file=$lt_to ;;
+            *) lt_file=$(dirname -- "$lt_file")/$lt_to ;;
+        esac
+    done
+    printf '%s\n' "$lt_file"
+}
+
 # keys_edit CONFIG PRODUCER: writes PRODUCER's whole output to a temporary
-# file, then, only if it succeeded, into CONFIG (through a link, as
-# install.sh's settings_edit does), so CONFIG is never left half written.
+# file next to the file CONFIG leads to, with its mode, then, only if it
+# succeeded, renames it over that file, so CONFIG is never left half
+# written (as install.sh's settings_edit does).
 keys_edit() {
-    ke_tmp=$(mktemp "${TMPDIR:-/tmp}/beside-keys.XXXXXX") || return 1
-    if "$2" "$1" >"$ke_tmp" && cat "$ke_tmp" >"$1"; then
-        rm -f "$ke_tmp"
+    if ! ke_dst=$(link_target "$1") || ! ke_tmp=$(mktemp "$ke_dst.XXXXXX"); then
+        echo "beside: couldn't write $1" >&2
+        return 1
+    fi
+    if { [ ! -e "$ke_dst" ] || cp -p "$ke_dst" "$ke_tmp"; } &&
+        "$2" "$1" >"$ke_tmp" && mv -f "$ke_tmp" "$ke_dst"; then
         return 0
     fi
     rm -f "$ke_tmp"
@@ -432,7 +461,7 @@ keys_install() {
     fi
     mkdir -p "$(dirname -- "$ki_cfg")" && keys_edit "$ki_cfg" keys_appended || return 1
     echo "added the rex-beside keys to $ki_cfg"
-    keys_reload
+    keys_reload_after_edit
 }
 
 keys_uninstall() {
@@ -447,7 +476,7 @@ keys_uninstall() {
     esac
     keys_edit "$ku_cfg" keys_removed || return 1
     echo "removed the rex-beside keys from $ku_cfg"
-    keys_reload
+    keys_reload_after_edit
 }
 
 # Commands: COMMAND [ARGS...] becomes the internal flags the loop below

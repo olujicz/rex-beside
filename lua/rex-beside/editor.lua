@@ -228,7 +228,14 @@ local function edit_nvim(ctx, editor, targets, focus, place, cwd)
             end
             rex.exec({ "/bin/sleep", "0.1" })
         end
-        if not started then error("Neovim started but doesn't answer on " .. socket, 0) end
+        -- The pane is open and recorded: say what went wrong in a note,
+        -- not an error that would hide it.
+        if not started then
+            local why = "Neovim started but doesn't answer on "
+                .. socket
+                .. ", so only the first file is open"
+            return { block_id }, note and (note .. "; " .. why) or why
+        end
         nvim_open_all(nvim, socket, targets)
     end
     return { block_id }, note

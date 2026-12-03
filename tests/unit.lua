@@ -1391,6 +1391,7 @@ eq(I.epoch("yesterday"), nil, "not a time")
 eq(I.one_line("a\tb\n c", 60), "a b c", "one line")
 eq(I.one_line(string.rep("é", 61), 60), string.rep("é", 59) .. "…", "cut between characters")
 eq(I.one_line(string.rep("x", 60), 60), string.rep("x", 60), "60 fit")
+eq(I.one_line("a\27]0;title\7b\194\155c\127", 60), "a]0;titlebc", "no control characters")
 
 -- since: how long ago a status was reported, in its largest whole unit.
 local t0 = 1796131880

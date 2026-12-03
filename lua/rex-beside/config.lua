@@ -132,7 +132,7 @@ function Config.info(args)
         editor_text = table.concat(editor.argv, " ")
             .. (editor.nvim and " (shared Neovim)" or " (one editor pane)")
     end
-    return {
+    local info = {
         version = M.version,
         protocol = M.protocol,
         brief_handoff = true,
@@ -140,7 +140,7 @@ function Config.info(args)
         review_ratio = config.review_ratio or config.ratio,
         viewer = ok and table.concat(viewer, " ") or ("error: " .. tostring(viewer)),
         editor = editor_text or ("error: " .. tostring(editor)),
-        review = ok_review and (review.name .. " (" .. review.path .. ")")
+        review = ok_review and (tostring(review.name or review.path) .. " (" .. review.path .. ")")
             or ("error: " .. tostring(review)),
         state = State.state_path(),
         state_error = State.state_error() or "",
@@ -150,6 +150,13 @@ function Config.info(args)
         atuin = find("atuin") or "",
         reader = ok_reader and table.concat(reader, " ") or ("error: " .. tostring(reader)),
     }
+    -- bin/beside reads these as one line each, by position: a newline in
+    -- one (an error message, a path) would shift every field after it.
+    -- features is the one meant to span lines.
+    for k, v in pairs(info) do
+        if type(v) == "string" and k ~= "features" then info[k] = core.printable(v) end
+    end
+    return info
 end
 
 return Config

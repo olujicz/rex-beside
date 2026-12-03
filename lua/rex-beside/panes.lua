@@ -277,7 +277,13 @@ function Panes.open_beside(ctx, opts)
     })
     local block_id = created.block_ids and created.block_ids[1]
     if not block_id then error("Rex created no pane", 0) end
-    local _, still_open = State.close_blocks(ctx, st, replace)
+    -- The new pane isn't recorded yet: if anything below fails before it
+    -- is, it is closed again, so it never stays open unrecorded.
+    local listed, closed_or_err, still_open = pcall(State.close_blocks, ctx, st, replace)
+    if not listed then
+        rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
+        error(closed_or_err, 0)
+    end
     if #still_open > 0 then
         -- Two panes with one label would be ambiguous; keep the old one.
         rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
@@ -377,7 +383,13 @@ end
 function Panes.status(ctx, label)
     local lines = {}
     for _, p in ipairs(Panes.pane_list(ctx, label)) do
-        lines[#lines + 1] = table.concat({ p.label, p.state, p.detail, p.id }, "\t")
+        -- A tab or newline in a detail (a file name, a program's status)
+        -- would move the fields bin/beside cuts out of each line.
+        local cells = {}
+        for i, v in ipairs({ p.label, p.state, p.detail, p.id }) do
+            cells[i] = core.printable(tostring(v or ""))
+        end
+        lines[#lines + 1] = table.concat(cells, "\t")
     end
     return table.concat(lines, "\n")
 end

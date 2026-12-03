@@ -71,7 +71,10 @@ the module that owns it.
    [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status),
    runs the command, then reports `done`, `error` or `idle`.
 5. The action records the pane in the state file, evens out the stack and
-   returns the block ID, which the client prints.
+   returns the block ID, which the client prints. Evening out is only for
+   looks: when it fails, Rex's log says so and the action still succeeds.
+   Anything that fails between the split and the record closes the new
+   pane again, so no pane stays open that the state file doesn't hold.
 
 `setup` stamps every action's result with the module's version and
 protocol. When the protocol isn't the one in `bin/beside`, or is missing (a
@@ -125,16 +128,20 @@ action reads the file to work out the caller's tab (`State.tab_state`), and
 saves its changes with `State.save_state`, which:
 
 - takes a lock: the folder `panes.json.lock`, made with `mkdir` (atomic),
-  holding an `owner` file with a token of the call that holds it. A waiter
-  that sees the same token for 5 seconds takes the lock as left behind by
+  holding an `owner` file with a token of the call that holds it. The
+  holder rewrites it (token and a count, `State.lock_beat`) between the
+  Rex calls it makes, so a slow call isn't taken for a dead one. A waiter
+  that sees the same owner text for 5 seconds takes the lock as left behind by
   a call that died and breaks it, holding a second lock
   (`panes.json.lock.break`) and checking the token again first, so two
-  waiters never both break it. A call removes the lock only while it holds
+  waiters never both break it; a `.lock.break` that stays 5 seconds was
+  left by a call that died while breaking, and is removed. A call removes
+  the lock only while it holds
   its own token, and gives up after waiting 15 seconds in all;
 - reads the file again, lists the session's panes again, and merges in the
   action's changes (`State.merge_state`): entries it added or changed, and
-  ones it removed (`st.removed`). A file that can't be read or decoded is
-  never written over: it is moved to `panes.json.bad.TIME`, with a warning
+  ones it removed (`st.removed`). A file that can't be read or decoded, or
+  holds a JSON object instead of an array, is never written over: it is moved to `panes.json.bad.TIME`, with a warning
   in Rex's log, and the save starts afresh;
 - when it records a new pane, closes another pane of the session with the
   same label in that tab, recorded by a call that ran at the same time

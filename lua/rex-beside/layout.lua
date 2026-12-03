@@ -191,7 +191,15 @@ function Layout.bar_split(rows, bar_rows)
 end
 
 -- Evens out each of the tab's stacks.
+-- Evening out is only for looks: it runs after panes were opened or closed
+-- and recorded, so a failure there is logged, never raised to the caller,
+-- who would be told an action failed that took place.
 function Layout.balance(ctx, st)
+    local ok, err = pcall(Layout.balance_now, ctx, st)
+    if not ok then rex.log("warn", "beside: couldn't even out the panes: " .. tostring(err)) end
+end
+
+function Layout.balance_now(ctx, st)
     local tree, rects = Layout.window_layout(ctx)
     if not tree then return end
     for _, place in ipairs({ "right", "below" }) do
