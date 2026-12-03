@@ -4,7 +4,7 @@ local core = require("rex-beside.core")
 local Agents = core.module("agents")
 local Viewer = core.module("viewer")
 local Cowork = core.module("cowork")
-local exec_ok, terminal = core.exec_ok, core.terminal
+local terminal = core.terminal
 
 local agent_programs =
     { claude = true, codex = true, opencode = true, pi = true, gemini = true, aider = true }
@@ -117,7 +117,7 @@ function Agents.pane_agent(process)
     if name or not (fg and fg.pid) then return name end
     local program = program_name(fg):gsub("[%d.]+$", "")
     if not interpreters[program:lower()] then return nil end
-    local ok, result = exec_ok({ "/bin/ps", "-o", "args=", "-p", tostring(fg.pid) })
+    local ok, result = core.exec_ok({ "/bin/ps", "-o", "args=", "-p", tostring(fg.pid) })
     return ok and Agents.agent_in_args(result.stdout) or nil
 end
 
@@ -136,7 +136,7 @@ end
 -- commits yet: that checkout is still one.
 function Agents.git_info(dir, search_path)
     local git = Viewer.git(search_path)
-    local ok, result = exec_ok({
+    local ok, result = core.exec_ok({
         git,
         "-C",
         dir,
@@ -149,7 +149,7 @@ function Agents.git_info(dir, search_path)
     local top, common = result.stdout:match("^([^\n]*)\n([^\n]*)")
     if not top then return nil end
     local branch
-    local named, head = exec_ok({ git, "-C", dir, "symbolic-ref", "--short", "-q", "HEAD" }, {
+    local named, head = core.exec_ok({ git, "-C", dir, "symbolic-ref", "--short", "-q", "HEAD" }, {
         timeout = 5,
     })
     if named then

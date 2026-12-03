@@ -5,7 +5,6 @@ local Markdown = core.module("markdown")
 local Palette = core.module("palette")
 local Panes = core.module("panes")
 local Viewer = core.module("viewer")
-local exec_ok = core.exec_ok
 
 -- What a Markdown pane shows, for beside status: the file, with ~ for the home
 -- folder, or "piped Markdown" for text piped to the command.
@@ -26,7 +25,9 @@ function Markdown.show_markdown(ctx, args)
     -- A file that exists only needs to be readable.
     local file = io.open(path, "r") or io.open(path, "a")
     if not file then
-        if not exec_ok({ "/bin/test", "-d", dir }) then error("no such directory: " .. dir, 0) end
+        if not core.exec_ok({ "/bin/test", "-d", dir }) then
+            error("no such directory: " .. dir, 0)
+        end
         error("cannot create " .. path, 0)
     end
     file:close()

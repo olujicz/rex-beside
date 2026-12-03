@@ -31,7 +31,10 @@ table before and after the module is loaded, so modules use each other
 without `require` cycles; `init.lua` loads them all before any action runs.
 Tests reach every module's functions through one view,
 `require("rex-beside")._internal`; setting a function there replaces it in
-the module that owns it.
+the module that owns it. So that the replacement reaches every caller,
+modules call another module's functions and core's helpers (`core.call`,
+`core.exec_ok`, `core.list_blocks`, …) through the table when they run,
+never through a local copy made when the module loads.
 
 | Module     | Concern                                                                                   |
 | ---------- | ----------------------------------------------------------------------------------------- |

@@ -2,13 +2,12 @@
 -- viewer and file viewer to use.
 local core = require("rex-beside.core")
 local Viewer = core.module("viewer")
-local exec_ok = core.exec_ok
 
 -- Absolute path of an installed program, looked up on search_path (the
 -- caller's PATH, which bin/beside sends) when given, else the server's.
 function Viewer.find_executable(name, search_path)
     local dirs = (search_path or os.getenv("PATH") or "") .. ":/usr/bin:/bin"
-    local ok, result = exec_ok({ "/usr/bin/which", name }, { env = { PATH = dirs } })
+    local ok, result = core.exec_ok({ "/usr/bin/which", name }, { env = { PATH = dirs } })
     if ok then return (result.stdout:gsub("\n$", "")) end
 end
 
@@ -28,7 +27,7 @@ end
 -- PDFs, EPUBs, Office files, pictures, web pages, Markdown and code and
 -- reloads on its own. The reader's usage starts "leaf [open]".
 function Viewer.probe_help(path)
-    local ok, result = exec_ok({ path, "--help" })
+    local ok, result = core.exec_ok({ path, "--help" })
     if ok then return result.stdout end
 end
 

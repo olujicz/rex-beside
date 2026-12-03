@@ -134,14 +134,17 @@ end
 
 local terminal = "com.superlogical.terminal"
 
-local function call(method, params)
+-- Modules call these, and exec_ok below, as core.call and so on when they
+-- run, never through a local copy, so a test's override in _internal
+-- reaches them.
+function C.call(method, params)
     local result, err = rex.call(method, params)
     if not result then error(method .. ": " .. tostring(err), 0) end
     return result
 end
 
-local function list_blocks(session_id)
-    return call("session.list_blocks", { session_id = session_id }).blocks or {}
+function C.list_blocks(session_id)
+    return C.call("session.list_blocks", { session_id = session_id }).blocks or {}
 end
 
 function C.caller_window(ctx, blocks)
@@ -254,7 +257,7 @@ function C.one_line(text, max)
 end
 
 function C.focus_block(ctx, block_id)
-    call("session.focus_block", { session_id = ctx.session_id, block_id = block_id })
+    C.call("session.focus_block", { session_id = ctx.session_id, block_id = block_id })
 end
 
 function C.file_exists(path)
@@ -273,9 +276,9 @@ function C.home_short(path, home)
     return path
 end
 
-local function truthy(v) return v == true or v == "1" or v == "true" end
+function C.truthy(v) return v == true or v == "1" or v == "true" end
 
-local function exec_ok(argv, opts)
+function C.exec_ok(argv, opts)
     local result = rex.exec(argv, opts)
     return result and result.ok, result
 end
@@ -289,10 +292,6 @@ C.watch_script = dir .. "/watch.sh"
 C.database_script = dir .. "/database.sh"
 
 C.M = M
-C.call = call
-C.list_blocks = list_blocks
-C.truthy = truthy
-C.exec_ok = exec_ok
 C.terminal = terminal
 
 return C

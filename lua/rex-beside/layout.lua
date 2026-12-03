@@ -5,7 +5,6 @@
 -- caller's size.
 local core = require("rex-beside.core")
 local Layout = core.module("layout")
-local call = core.call
 
 -- Where a tab's first side pane goes, for a caller of cols x rows cells of
 -- cw x ch pixels: by the caller's shape on screen, not its cell count, so
@@ -82,7 +81,7 @@ end
 -- The caller's layout tree, its leaf rects, and whether the caller is
 -- zoomed to fill the window.
 function Layout.window_layout(ctx)
-    local view = call("session.view", { session_id = ctx.session_id })
+    local view = core.call("session.view", { session_id = ctx.session_id })
     for _, w in ipairs(view.windows or {}) do
         for _, layer in ipairs(w.layers or {}) do
             if layer.layout then

@@ -7,7 +7,6 @@ local Panes = core.module("panes")
 local State = core.module("state")
 local Threads = core.module("threads")
 local Viewer = core.module("viewer")
-local exec_ok = core.exec_ok
 
 -- Agent names (a pane's program, or what the user types) and the Atuin
 -- harness each one is, in the order the picker offers them.
@@ -126,7 +125,7 @@ local function run_atuin(atuin, args)
     for _, a in ipairs(args) do
         argv[#argv + 1] = a
     end
-    local ok, result = exec_ok(argv, { timeout = 20 })
+    local ok, result = core.exec_ok(argv, { timeout = 20 })
     if not ok then
         local err = result and (result.stderr or ""):gsub("%s+$", "") or "did not run"
         error("atuin " .. args[1] .. " " .. args[2] .. " failed: " .. err, 0)
@@ -135,7 +134,7 @@ local function run_atuin(atuin, args)
 end
 
 local function supports_fork(atuin)
-    local ok, result = exec_ok({ atuin, "resume", "--help" }, { timeout = 2 })
+    local ok, result = core.exec_ok({ atuin, "resume", "--help" }, { timeout = 2 })
     if not ok then return nil end
     local help = "\n" .. (result.stdout or "") .. "\n"
     return help:find("\n[ \t]*%-%-fork[%s=]") ~= nil
@@ -145,7 +144,7 @@ end
 -- of the report. Each check is bounded and leaves Atuin config alone.
 function Threads.probe_atuin(search_path)
     local atuin = atuin_path(search_path)
-    local function probe(...) return exec_ok({ atuin, ... }, { timeout = 2 }) end
+    local function probe(...) return core.exec_ok({ atuin, ... }, { timeout = 2 }) end
     local ok, result = probe("threads", "list", "--style", "ndjson", "--limit", "1")
     local capture_ok, capture = probe("config", "get", "--resolved", "threads.enabled")
     local output_ok, output = probe("config", "get", "--resolved", "output.enabled")
@@ -289,7 +288,7 @@ function Threads.pane_info(process, harness)
     if not (fg and fg.pid) then return info end
     local ps = { "/usr/bin/env", "TZ=UTC", "LC_ALL=C", "/bin/ps", "-o", "lstart=", "-p" }
     ps[#ps + 1] = tostring(fg.pid)
-    local ok, result = exec_ok(ps, { timeout = 5 })
+    local ok, result = core.exec_ok(ps, { timeout = 5 })
     local lstart = ok and Threads.squeeze(result.stdout) or nil
     info.started = Threads.lstart_time(lstart)
     local home = process.home or os.getenv("HOME")
@@ -436,8 +435,8 @@ local function open_brief(ctx, to, opts)
     if path == "" then error("--brief requires a file", 0) end
     if path:sub(1, 1) ~= "/" then path = cwd .. "/" .. path end
     if
-        not exec_ok({ "/usr/bin/env", "test", "-f", path }, { timeout = 3 })
-        or not exec_ok({ "/usr/bin/env", "test", "-r", path }, { timeout = 3 })
+        not core.exec_ok({ "/usr/bin/env", "test", "-f", path }, { timeout = 3 })
+        or not core.exec_ok({ "/usr/bin/env", "test", "-r", path }, { timeout = 3 })
     then
         error("handoff brief is not a readable file: " .. path, 0)
     end

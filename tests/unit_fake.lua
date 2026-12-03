@@ -577,6 +577,31 @@ test("a call holding the lock says it is still working", function()
     eq(io.open(lock, "r"), nil, "the lock is still removed after beats")
 end)
 
+test("_internal overrides of call, exec_ok and list_blocks reach every module", function()
+    local ctx = fake:session()
+    local call, exec_ok, list_blocks = I.call, I.exec_ok, I.list_blocks
+    local seen = {}
+    I.call = function(...)
+        seen.call = true
+        return call(...)
+    end
+    I.exec_ok = function(...)
+        seen.exec_ok = true
+        return exec_ok(...)
+    end
+    I.list_blocks = function(...)
+        seen.list_blocks = true
+        return list_blocks(...)
+    end
+    local ok, err = pcall(function()
+        open(ctx, "a") -- panes and layout: call; state: list_blocks
+        I.find_executable("sh", "/bin") -- viewer: exec_ok
+    end)
+    I.call, I.exec_ok, I.list_blocks = call, exec_ok, list_blocks
+    assert(ok, err)
+    eq(seen, { call = true, exec_ok = true, list_blocks = true }, "overrides seen")
+end)
+
 test("a failure after the split never leaves an unrecorded pane", function()
     local ctx = fake:session()
     local close_blocks = I.close_blocks

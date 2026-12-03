@@ -5,7 +5,6 @@
 local core = require("rex-beside.core")
 local M = core.M
 local State = core.module("state")
-local list_blocks = core.list_blocks
 
 function State.state_path()
     local ctx = M.ctx
@@ -284,7 +283,7 @@ end
 function State.save_state(ctx, st, changed, settle)
     State.with_lock(function(path)
         local live, blocks = {}, {}
-        for _, block in ipairs(list_blocks(ctx.session_id)) do
+        for _, block in ipairs(core.list_blocks(ctx.session_id)) do
             live[block.block_id] = true
             blocks[block.block_id] = block
         end
@@ -332,7 +331,7 @@ end
 -- the file only through save_state.
 function State.tab_state(ctx)
     core.require_pane(ctx)
-    local blocks = list_blocks(ctx.session_id)
+    local blocks = core.list_blocks(ctx.session_id)
     local live, window = {}, core.caller_window(ctx, blocks)
     for _, block in ipairs(blocks) do
         live[block.block_id] = block
@@ -372,7 +371,7 @@ function State.close_blocks(ctx, st, ids)
     local still_open = {}
     if #failed > 0 then
         local listed = {}
-        for _, block in ipairs(list_blocks(ctx.session_id)) do
+        for _, block in ipairs(core.list_blocks(ctx.session_id)) do
             listed[block.block_id] = true
         end
         for _, id in ipairs(failed) do

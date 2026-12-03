@@ -8,7 +8,7 @@ local Cowork = core.module("cowork")
 local Editor = core.module("editor")
 local Layout = core.module("layout")
 local State = core.module("state")
-local call, terminal = core.call, core.terminal
+local terminal = core.terminal
 
 -- argv wrapped in run.sh, which reports its state to Rex, with message
 -- as what it shows while it runs, when given. With path (the caller's
@@ -262,7 +262,7 @@ function Panes.open_beside(ctx, opts)
     if opts.wrap then argv = Panes.wrap_command(opts.label, opts.argv, opts.message, opts.path) end
     local options = { command = argv, cwd = opts.cwd or core.caller_cwd(ctx) }
     if opts.keep then options.exit = { on_completion = false } end
-    local created = call("session.new_split", {
+    local created = core.call("session.new_split", {
         session_id = ctx.session_id,
         anchor_id = anchor,
         direction = split.direction,

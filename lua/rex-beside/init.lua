@@ -12,7 +12,6 @@ local Panes = core.module("panes")
 local Reader = core.module("reader")
 local Review = core.module("review")
 local Threads = core.module("threads")
-local truthy = core.truthy
 for _, part in ipairs({
     "state",
     "layout",
@@ -66,8 +65,8 @@ local actions = {
                 error("label and argv are required", 0)
             end
             if not args.label or args.label == "" then error("label is required", 0) end
-            local argv, keep, message = core.decode_argv(args.argv), truthy(args.keep), nil
-            if truthy(args.watch) then
+            local argv, keep, message = core.decode_argv(args.argv), core.truthy(args.keep), nil
+            if core.truthy(args.watch) then
                 argv, message = Panes.watch_argv(args.label, argv, args)
                 keep = true
             end
@@ -76,12 +75,13 @@ local actions = {
                 argv = argv,
                 message = message,
                 path = args.search_path,
-                force = truthy(args.force),
+                force = core.truthy(args.force),
                 keep = keep,
                 wrap = true,
                 cwd = args.cwd,
                 place = args.place,
-                bar_rows = truthy(args.watch) and truthy(args.bar) and Panes.bar_rows or nil,
+                bar_rows = core.truthy(args.watch) and core.truthy(args.bar) and Panes.bar_rows
+                    or nil,
             })
             return { block_id = block_id, note = note }
         end,
@@ -191,7 +191,7 @@ local actions = {
             if not args.label and not args.force and Palette.interactive(actx) then
                 return Palette.close_menu(actx)
             end
-            return { closed = Panes.close_side_panes(actx, args.label, truthy(args.force)) }
+            return { closed = Panes.close_side_panes(actx, args.label, core.truthy(args.force)) }
         end,
     },
     {
@@ -233,7 +233,7 @@ local actions = {
         args = { focus = "string?", shell = "string?" },
         run = function(actx, args)
             local focus = Palette.interactive(actx)
-            if args.focus then focus = truthy(args.focus) end
+            if args.focus then focus = core.truthy(args.focus) end
             local block_id = Cowork.open_cowork(actx, {
                 focus = focus,
                 shell = args.shell and core.decode_argv(args.shell),
