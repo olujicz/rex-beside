@@ -218,6 +218,13 @@ test("a progress bar is a short row below the caller, outside the stacks", funct
     eq(fake:geometry(b2), "0 92 55 8", "a new bar below the caller")
 end)
 
+test("a pane that replaces a progress bar picks its own place", function()
+    local ctx = fake:session()
+    I.open_beside(ctx, { label = "ci", argv = { "sleep", "60" }, bar_rows = 4 })
+    local a = open(ctx, "ci")
+    eq(fake:geometry(a), "55 0 45 100", "a column beside the caller, not the bar's slot")
+end)
+
 test("later panes join the stack and share it evenly", function()
     local ctx = fake:session()
     local a, b, c = open(ctx, "a"), open(ctx, "b"), open(ctx, "c")

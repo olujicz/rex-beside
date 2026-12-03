@@ -192,8 +192,11 @@ function Panes.open_beside(ctx, opts)
 
     -- Which stack: the one asked for, else the replaced pane's, else the
     -- one the tab used last, else the one that suits the caller's size.
+    -- A replaced progress bar is no stack: the new pane picks its own.
     local replaced = replace[1] and st.tab[replace[1]]
-    local replaced_place = replaced and Layout.valid_place(replaced.place or "right")
+    local replaced_place = replaced
+        and not replaced.bar
+        and Layout.valid_place(replaced.place or "right")
     local _, rects, zoomed = Layout.window_layout(ctx)
     local caller = rects[ctx.block_id]
     -- The window in cells: the caller's cells over its share of the window,

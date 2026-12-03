@@ -50,7 +50,7 @@ M.version = "0.2.0"
 
 -- Keep in step with protocol in bin/beside: raise both when the actions
 -- change in a way an older script or module can't handle.
-M.protocol = 1
+M.protocol = 2
 
 local places = {
     right = { direction = "horizontal", side = "after" },
