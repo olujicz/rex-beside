@@ -68,12 +68,15 @@ never through a local copy made when the module loads.
    stderr. Rex fills in the caller's pane from `REX_BLOCK`. No JSON is read
    or written in sh, and `rex do` never types the arguments, so they arrive
    exactly as given.
-3. The `beside_run` action reads the tab's state, picks a place, splits a
-   pane there and starts `run.sh tests npm test` in it.
+3. The `beside_run` action calls `Panes.open_beside`, which reads the
+   tab's state, finds the panes the new one replaces (`replace_ids`),
+   picks a place and the pane to split (`plan_split`), splits it and
+   starts `run.sh tests npm test` in the new pane (`split_pane`).
 4. `run.sh` reports `working` with the
    [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status),
    runs the command, then reports `done`, `error` or `idle`.
-5. The action records the pane in the state file, evens out the stack and
+5. The action closes the panes it replaces (`close_replaced`), records
+   the new pane in the state file (`record_pane`), evens out the stack and
    returns the block ID, which the client prints. Evening out is only for
    looks: when it fails, Rex's log says so and the action still succeeds.
    Anything that fails between the split and the record closes the new

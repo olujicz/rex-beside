@@ -82,16 +82,39 @@ function Panes.check_not_running(ctx, st, block_id, label, force)
     )
 end
 
+-- The kinds of pane rex-beside opened that a new pane never replaces, in
+-- the order they are checked: the field its state entry has, and why.
+-- A review is replaced by a new review only (its comments are unsent).
+local kept = {
+    {
+        field = "editor",
+        why = "the %s pane is an editor, which rex-beside never replaces; use another label",
+    },
+    {
+        field = "review",
+        why = "the %s pane is a review, which only a new review replaces; use another label",
+        unless_review = true,
+    },
+    {
+        field = "agent",
+        why = "the %s pane holds an agent conversation, which rex-beside never replaces; close it first",
+    },
+    {
+        field = "cowork",
+        why = "the %s pane is the shared shell, which rex-beside never replaces; use another label",
+    },
+}
+
 -- The panes a new pane labelled label replaces: only ones rex-beside
--- opened, never one the user labelled, the pane the caller runs in, or an
--- editor (it may hold unsaved changes), or a review unless review (only a
--- new review replaces one: its comments are unsent). Raises when there is
--- such a pane.
+-- opened, never one the user labelled, the pane the caller runs in, or one
+-- of the kinds above (an editor may hold unsaved changes). Raises when
+-- there is such a pane.
 function Panes.replace_ids(st, label, review)
     local replace = {}
     for _, block in pairs(st.blocks) do
         if block.window_id == st.window and block.label == label then
-            if not st.tab[block.block_id] then
+            local entry = st.tab[block.block_id]
+            if not entry then
                 error(
                     ("a pane labelled %q that rex-beside can't replace is already in this tab"):format(
                         label
@@ -100,37 +123,10 @@ function Panes.replace_ids(st, label, review)
                     0
                 )
             end
-            if st.tab[block.block_id].editor then
-                error(
-                    ("the %s pane is an editor, which rex-beside never replaces; use another label"):format(
-                        label
-                    ),
-                    0
-                )
-            end
-            if st.tab[block.block_id].review and not review then
-                error(
-                    ("the %s pane is a review, which only a new review replaces; use another label"):format(
-                        label
-                    ),
-                    0
-                )
-            end
-            if st.tab[block.block_id].agent then
-                error(
-                    ("the %s pane holds an agent conversation, which rex-beside never replaces;"):format(
-                        label
-                    ) .. " close it first",
-                    0
-                )
-            end
-            if st.tab[block.block_id].cowork then
-                error(
-                    ("the %s pane is the shared shell, which rex-beside never replaces; use another label"):format(
-                        label
-                    ),
-                    0
-                )
+            for _, kind in ipairs(kept) do
+                if entry[kind.field] and not (kind.unless_review and review) then
+                    error(kind.why:format(label), 0)
+                end
             end
             replace[#replace + 1] = block.block_id
         end
@@ -171,25 +167,12 @@ function Panes.settle_label(ctx, window, label, block_id, force, review, entries
     return other.removed
 end
 
--- Opens argv in a new pane beside the caller and returns its block ID.
--- opts: label, argv (list), place? (right or below), keep? (boolean),
--- wrap? (report status), message? (what it reports while it runs), path?
--- (the caller's PATH, with wrap), force? (replace a pane whose command
--- still runs), cwd?, focus? (move focus to it), detail?, fields?
--- (merged into its state entry), ratio? (percent of the caller a new
--- stack takes, instead of setup's ratio), bar_rows? (a progress bar: a
--- pane this many rows high right below the caller, outside the stacks).
--- Returns the block ID and, when the pane
--- went elsewhere for lack of room, a note saying so.
-function Panes.open_beside(ctx, opts)
+-- Where a new pane goes. replace: the panes it replaces (see
+-- replace_ids). Returns a plan: place (right or below), note (why it went
+-- elsewhere, or nil), anchor (the pane to split) and split (direction,
+-- side, ratio).
+function Panes.plan_split(ctx, st, opts, replace)
     local config = M.config or {}
-    local st = State.tab_state(ctx)
-    local review = opts.fields ~= nil and opts.fields.review ~= nil
-    local replace = Panes.replace_ids(st, opts.label, review)
-    for _, id in ipairs(replace) do
-        Panes.check_not_running(ctx, st, id, opts.label, opts.force)
-    end
-
     -- Which stack: the one asked for, else the replaced pane's, else the
     -- one the tab used last, else the one that suits the caller's size.
     -- A replaced progress bar is no stack: the new pane picks its own.
@@ -257,17 +240,22 @@ function Panes.open_beside(ctx, opts)
     else
         split = core.split_params(place, pct)
     end
+    return { place = place, note = note, anchor = anchor, split = split }
+end
 
+-- Splits the pane the plan names and starts opts.argv in the new pane;
+-- returns its block ID.
+function Panes.split_pane(ctx, plan, opts)
     local argv = opts.argv
     if opts.wrap then argv = Panes.wrap_command(opts.label, opts.argv, opts.message, opts.path) end
     local options = { command = argv, cwd = opts.cwd or core.caller_cwd(ctx) }
     if opts.keep then options.exit = { on_completion = false } end
     local created = core.call("session.new_split", {
         session_id = ctx.session_id,
-        anchor_id = anchor,
-        direction = split.direction,
-        side = split.side,
-        ratio = split.ratio,
+        anchor_id = plan.anchor,
+        direction = plan.split.direction,
+        side = plan.split.side,
+        ratio = plan.split.ratio,
         focus = opts.focus == true,
         layout = rex.layout.block({
             flavor = terminal .. ".shell",
@@ -277,23 +265,33 @@ function Panes.open_beside(ctx, opts)
     })
     local block_id = created.block_ids and created.block_ids[1]
     if not block_id then error("Rex created no pane", 0) end
-    -- The new pane isn't recorded yet: if anything below fails before it
-    -- is, it is closed again, so it never stays open unrecorded.
+    return block_id
+end
+
+-- Closes the new pane block_id again and raises err: it isn't recorded,
+-- and a pane missing from the state file is one rex-beside would never
+-- touch again.
+local function undo_split(ctx, block_id, err)
+    rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
+    error(err, 0)
+end
+
+-- Closes the panes the new pane block_id replaces. When that fails, closes
+-- the new pane again and raises.
+function Panes.close_replaced(ctx, st, replace, block_id, label)
     local listed, closed_or_err, still_open = pcall(State.close_blocks, ctx, st, replace)
-    if not listed then
-        rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
-        error(closed_or_err, 0)
-    end
+    if not listed then undo_split(ctx, block_id, closed_or_err) end
     if #still_open > 0 then
         -- Two panes with one label would be ambiguous; keep the old one.
         rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
         pcall(State.save_state, ctx, st)
-        error(
-            ("Rex couldn't close the %s pane to replace it; it is still open"):format(opts.label),
-            0
-        )
+        error(("Rex couldn't close the %s pane to replace it; it is still open"):format(label), 0)
     end
+end
 
+-- Records the new pane block_id, at place, in the state file. When that
+-- fails, closes the pane again and raises.
+function Panes.record_pane(ctx, st, block_id, place, opts, review)
     local entry = {
         session_id = ctx.session_id,
         block_id = block_id,
@@ -307,8 +305,6 @@ function Panes.open_beside(ctx, opts)
     end
     st.entries[#st.entries + 1] = entry
     st.tab[block_id] = entry
-    -- A pane missing from the state file is one rex-beside would never
-    -- touch again, so it doesn't stay open when it can't be recorded.
     local saved, err = pcall(
         State.save_state,
         ctx,
@@ -327,12 +323,34 @@ function Panes.open_beside(ctx, opts)
             )
         end
     )
-    if not saved then
-        rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
-        error(err, 0)
+    if not saved then undo_split(ctx, block_id, err) end
+end
+
+-- Opens argv in a new pane beside the caller and returns its block ID.
+-- opts: label, argv (list), place? (right or below), keep? (boolean),
+-- wrap? (report status), message? (what it reports while it runs), path?
+-- (the caller's PATH, with wrap), force? (replace a pane whose command
+-- still runs), cwd?, focus? (move focus to it), detail?, fields?
+-- (merged into its state entry), ratio? (percent of the caller a new
+-- stack takes, instead of setup's ratio), bar_rows? (a progress bar: a
+-- pane this many rows high right below the caller, outside the stacks).
+-- Returns the block ID and, when the pane
+-- went elsewhere for lack of room, a note saying so.
+function Panes.open_beside(ctx, opts)
+    local st = State.tab_state(ctx)
+    local review = opts.fields ~= nil and opts.fields.review ~= nil
+    local replace = Panes.replace_ids(st, opts.label, review)
+    for _, id in ipairs(replace) do
+        Panes.check_not_running(ctx, st, id, opts.label, opts.force)
     end
+    local plan = Panes.plan_split(ctx, st, opts, replace)
+    local block_id = Panes.split_pane(ctx, plan, opts)
+    -- The new pane isn't recorded yet: if anything below fails before it
+    -- is, it is closed again, so it never stays open unrecorded.
+    Panes.close_replaced(ctx, st, replace, block_id, opts.label)
+    Panes.record_pane(ctx, st, block_id, plan.place, opts, review)
     Layout.balance(ctx, st)
-    return block_id, note
+    return block_id, plan.note
 end
 
 -- One pane's state: from the status its wrapper reported, else from its

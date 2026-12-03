@@ -332,6 +332,36 @@ test("panes rex-beside didn't open are never replaced", function()
     eq(#state_file(), 4, "only rex-beside's panes recorded")
 end)
 
+test("replace_ids says why it refuses each kind of pane", function()
+    local function refusal(entry, review)
+        local st = {
+            window = "w",
+            blocks = { b = { block_id = "b", window_id = "w", label = "x" } },
+            tab = { b = entry },
+        }
+        local ok, err = pcall(I.replace_ids, st, "x", review)
+        return ok and "replaced" or err
+    end
+    eq({
+        refusal(nil),
+        refusal({ editor = "nvim" }),
+        refusal({ review = {} }),
+        refusal({ review = {} }, true),
+        refusal({ agent = "codex" }),
+        refusal({ cowork = true }),
+        refusal({}),
+    }, {
+        'a pane labelled "x" that rex-beside can\'t replace is already in this tab'
+            .. " (one it didn't open, or the one you're running in); use another label",
+        "the x pane is an editor, which rex-beside never replaces; use another label",
+        "the x pane is a review, which only a new review replaces; use another label",
+        "replaced",
+        "the x pane holds an agent conversation, which rex-beside never replaces; close it first",
+        "the x pane is the shared shell, which rex-beside never replaces; use another label",
+        "replaced",
+    }, "refusals")
+end)
+
 test("a pane that can't be recorded is closed again", function()
     local ctx = fake:session()
     local before = #fake:calls_of("session.new_split")
