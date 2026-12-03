@@ -101,6 +101,26 @@ pane's text and exits with the command's status.
 Outside Rex (no `REX_BLOCK`), `bin/beside` runs a `-- CMD` in the current
 terminal; everything else says it needs Rex.
 
+## When an action fails
+
+Whether a failure raises depends on whether the action has changed
+anything yet:
+
+- **Before anything changes** (bad arguments, a pane it may not replace,
+  a Rex call that fails), the action raises. `core.call` raises for a
+  failed Rex call; the client prints the error as `beside: …` and exits 1.
+- **Between opening a pane and recording it**, the action closes the new
+  pane again (`core.undo_split`) and raises the error that stopped it,
+  never the error of that close, so no pane stays open unrecorded.
+- **After the action took place**, it doesn't raise: the caller would be
+  told it failed. What the user should know (the pane went elsewhere)
+  goes in the result's `note`, which the client prints on stderr; what is
+  only for looks (evening out the stacks, `Layout.balance`) is logged with
+  `rex.log("warn", …)`.
+- **Questions that may have no answer** (a pane's process, size, status or
+  screen through `core.terminal_call`, the sessions to look at for
+  `agents`) return nil, and the caller takes nil as "not known".
+
 ## The state file
 
 rex-beside only touches panes it opened. It records them in

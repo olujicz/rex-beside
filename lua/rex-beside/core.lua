@@ -143,6 +143,14 @@ function C.call(method, params)
     return result
 end
 
+-- Closes block_id, a pane just opened that couldn't be recorded, and
+-- raises err. A pane missing from the state file is one rex-beside would
+-- never touch again. When closing fails too, err still says why.
+function C.undo_split(ctx, block_id, err)
+    rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
+    error(err, 0)
+end
+
 function C.list_blocks(session_id)
     return C.call("session.list_blocks", { session_id = session_id }).blocks or {}
 end

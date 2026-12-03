@@ -729,6 +729,8 @@ end
 
 function Fake:call(method, params)
     self.calls[#self.calls + 1] = { method = method, params = params }
+    -- Set refuse[METHOD] to an error message to make every call of it fail.
+    if self.refuse and self.refuse[method] then return nil, self.refuse[method] end
     local name = method:match("^" .. terminal:gsub("%.", "%%.") .. "%.(.+)$")
     if name then
         local fn = term[name]

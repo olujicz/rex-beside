@@ -268,19 +268,11 @@ function Panes.split_pane(ctx, plan, opts)
     return block_id
 end
 
--- Closes the new pane block_id again and raises err: it isn't recorded,
--- and a pane missing from the state file is one rex-beside would never
--- touch again.
-local function undo_split(ctx, block_id, err)
-    rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
-    error(err, 0)
-end
-
 -- Closes the panes the new pane block_id replaces. When that fails, closes
 -- the new pane again and raises.
 function Panes.close_replaced(ctx, st, replace, block_id, label)
     local listed, closed_or_err, still_open = pcall(State.close_blocks, ctx, st, replace)
-    if not listed then undo_split(ctx, block_id, closed_or_err) end
+    if not listed then core.undo_split(ctx, block_id, closed_or_err) end
     if #still_open > 0 then
         -- Two panes with one label would be ambiguous; keep the old one.
         rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
@@ -323,7 +315,7 @@ function Panes.record_pane(ctx, st, block_id, place, opts, review)
             )
         end
     )
-    if not saved then undo_split(ctx, block_id, err) end
+    if not saved then core.undo_split(ctx, block_id, err) end
 end
 
 -- Opens argv in a new pane beside the caller and returns its block ID.

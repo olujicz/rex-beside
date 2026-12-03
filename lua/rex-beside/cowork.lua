@@ -329,10 +329,7 @@ function Cowork.open_cowork(ctx, opts)
         cowork = true,
     }
     local saved, err = pcall(State.save_state, ctx, st, { entry })
-    if not saved then
-        core.call("block.close", { session_id = ctx.session_id, block_id = block_id })
-        error(err, 0)
-    end
+    if not saved then core.undo_split(ctx, block_id, err) end
     return block_id, true
 end
 

@@ -205,7 +205,7 @@ function Layout.balance_now(ctx, st)
         local direction = Layout.stack_direction(place)
         local members = Layout.stack_members(st, rects, place)
         for _, step in ipairs(Layout.balance_steps(tree, members, direction)) do
-            rex.call("session.resize_pane", {
+            core.call("session.resize_pane", {
                 session_id = ctx.session_id,
                 direction = direction,
                 before_block_id = step.before,

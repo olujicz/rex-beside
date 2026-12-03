@@ -657,6 +657,33 @@ test("evening out failing doesn't fail an action that took place", function()
     assert(warned, "logged")
 end)
 
+test("a cowork shell that can't be recorded fails with why, even when it won't close", function()
+    local ctx = fake:session()
+    local save = I.save_state
+    I.save_state = function(_, _, changed)
+        fake:block(changed[1].block_id).refuse_close = true
+        error("disk full", 0)
+    end
+    local ok, err = pcall(I.open_cowork, ctx, {})
+    I.save_state = save
+    eq({ ok, err }, { false, "disk full" }, "the save's error")
+end)
+
+test("a resize Rex refuses while evening out is logged", function()
+    local ctx = fake:session()
+    open(ctx, "a")
+    open(ctx, "b")
+    fake.refuse = { ["session.resize_pane"] = "refused" }
+    local ok, err = pcall(open, ctx, "c")
+    fake.refuse = nil
+    assert(ok, err)
+    local warned = false
+    for _, log in ipairs(fake.logs) do
+        if log[1] == "warn" and log[2]:find("refused", 1, true) then warned = true end
+    end
+    assert(warned, "logged")
+end)
+
 test("status lines keep four fields when a detail has tabs, newlines or escapes", function()
     local ctx = fake:session()
     local id = open(ctx, "a")
