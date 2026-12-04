@@ -297,6 +297,41 @@ end
 
 local function has_leaf(node, id) return find_leaf(node, id) ~= nil end
 
+-- Takes the leaf for id out of w's tiled layout, collapsing its parent
+-- split. Returns false (changing nothing) when it is the only leaf.
+local function detach_leaf(w, id)
+    local leaf, parent = find_leaf(w.root, id)
+    if not (leaf and parent) then return false end
+    local keep = parent.before == leaf and parent.after or parent.before
+    for k in pairs(parent) do
+        parent[k] = nil
+    end
+    for k, v in pairs(keep) do
+        parent[k] = v
+    end
+    return true
+end
+
+-- Splits the leaf for anchor_id so block_id sits on side of it.
+local function insert_leaf(w, anchor_id, block_id, direction, side, ratio)
+    local leaf = find_leaf(w.root, anchor_id)
+    local old, new = { block = anchor_id }, { block = block_id }
+    leaf.block = nil
+    leaf.direction, leaf.ratio = direction, ratio
+    if side == "after" then
+        leaf.before, leaf.after = old, new
+    else
+        leaf.before, leaf.after = new, old
+    end
+end
+
+-- The floating layer of w holding block_id, and its index.
+local function layer_in(w, block_id)
+    for i, layer in ipairs(w.layers or {}) do
+        if layer.block == block_id then return layer, i end
+    end
+end
+
 -- Calls fn(node, rect) for every node, with its rect as fractions.
 local function walk(node, rect, fn)
     fn(node, rect)
@@ -426,6 +461,12 @@ function Fake:geometry(block_id)
     return table.concat(parts, " ")
 end
 
+-- The floating layer holding block_id, or nil.
+function Fake:layer_of(block_id)
+    local b = self:block(block_id)
+    return b and (layer_in(b.window, block_id))
+end
+
 -- The live block with this label in the caller's window, or nil.
 function Fake:labelled(ctx, label)
     local w = self:block(ctx.block_id).window
@@ -535,10 +576,20 @@ function api.session_view(self, p)
                 blocks[#blocks + 1] = { block_id = node.block, label = s.blocks[node.block].label }
             end
         end)
+        local layers = { { layout = view_node(w.root, { 0, 0, 1, 1 }), blocks = blocks } }
+        for _, layer in ipairs(w.layers or {}) do
+            layers[#layers + 1] = {
+                layer_id = layer.id,
+                kind = "floating",
+                state = layer.state == "minimized" and "minimized" or nil,
+                bounds = layer.bounds,
+                blocks = { { block_id = layer.block, label = s.blocks[layer.block].label } },
+            }
+        end
         windows[#windows + 1] = {
             window_id = w.id,
             zoomed_block_id = w.zoomed_block_id,
-            layers = { { layout = view_node(w.root, { 0, 0, 1, 1 }), blocks = blocks } },
+            layers = layers,
         }
     end
     return { session_id = s.id, windows = windows }
@@ -558,15 +609,7 @@ function Fake:new_split(p)
     local spec = (p.layout and p.layout.block) or {}
     local s, w = anchor.session, anchor.window
     local b = self:new_block(s, w, spec)
-    local leaf = find_leaf(w.root, anchor.id)
-    local old, new = { block = anchor.id }, { block = b.id }
-    leaf.block = nil
-    leaf.direction, leaf.ratio = p.direction, ratio
-    if p.side == "after" then
-        leaf.before, leaf.after = old, new
-    else
-        leaf.before, leaf.after = new, old
-    end
+    insert_leaf(w, anchor.id, b.id, p.direction, p.side, ratio)
     if p.focus then s.focused = b.id end
     return { block_ids = { b.id } }
 end
@@ -579,25 +622,117 @@ function api.block_close(self, p)
     -- Set refuse_close on a block to make closing it fail.
     if b.refuse_close then return nil, "refused to close " .. b.id end
     local s, w = b.session, b.window
-    local leaf, parent = find_leaf(w.root, b.id)
-    if not parent then
+    local _, layer_at = layer_in(w, b.id)
+    if layer_at then
+        table.remove(w.layers, layer_at)
+    elseif not detach_leaf(w, b.id) then
         -- The tab's last pane: the tab goes too.
         for i, x in ipairs(s.windows) do
             if x == w then table.remove(s.windows, i) end
-        end
-    else
-        local keep = parent.before == leaf and parent.after or parent.before
-        for k in pairs(parent) do
-            parent[k] = nil
-        end
-        for k, v in pairs(keep) do
-            parent[k] = v
         end
     end
     if w.zoomed_block_id == b.id then w.zoomed_block_id = nil end
     s.blocks[b.id] = nil
     b.closed = true
     return { closed = true }
+end
+
+local function window_of(s, id)
+    for _, w in ipairs(s.windows) do
+        if w.id == id then return w end
+    end
+end
+
+function api.session_new_layer(self, p)
+    local s, err = session_of(self, p)
+    if not s then return nil, err end
+    local w = window_of(s, p.window_id)
+    if not w then return nil, "no such window: " .. tostring(p.window_id) end
+    local spec = (p.layout and p.layout.block) or {}
+    local b = self:new_block(s, w, spec)
+    local layer = { id = self:next_id("layer"), bounds = p.bounds, state = "normal", block = b.id }
+    w.layers = w.layers or {}
+    w.layers[#w.layers + 1] = layer
+    if p.focus then s.focused = b.id end
+    return { layer_id = layer.id, block_ids = { b.id } }
+end
+
+-- The layer with this ID in s, and its window and index.
+local function find_layer(s, id)
+    for _, w in ipairs(s.windows) do
+        for i, layer in ipairs(w.layers or {}) do
+            if layer.id == id then return layer, w, i end
+        end
+    end
+end
+
+function api.session_set_layer_state(self, p)
+    local s, err = session_of(self, p)
+    if not s then return nil, err end
+    local layer = find_layer(s, p.layer_id)
+    if not layer then return nil, "no such layer: " .. tostring(p.layer_id) end
+    if p.state ~= "normal" and p.state ~= "minimized" then
+        return nil, "bad state: " .. tostring(p.state)
+    end
+    layer.state = p.state
+    if p.focus then s.focused = layer.block end
+    return {}
+end
+
+function api.session_close_layer(self, p)
+    local s, err = session_of(self, p)
+    if not s then return nil, err end
+    local layer, w, i = find_layer(s, p.layer_id)
+    if not layer then return nil, "no such layer: " .. tostring(p.layer_id) end
+    table.remove(w.layers, i)
+    local b = s.blocks[layer.block]
+    s.blocks[layer.block] = nil
+    if b then b.closed = true end
+    return {}
+end
+
+function api.session_float_block(self, p)
+    local b, err = block_of(self, p)
+    if not b then return nil, err end
+    local w = b.window
+    if layer_in(w, b.id) then return nil, "block is already floating: " .. b.id end
+    if not detach_leaf(w, b.id) then return nil, "cannot float a tab's only pane" end
+    if w.zoomed_block_id == b.id then w.zoomed_block_id = nil end
+    local layer = { id = self:next_id("layer"), bounds = p.bounds, state = "normal", block = b.id }
+    w.layers = w.layers or {}
+    w.layers[#w.layers + 1] = layer
+    return { layer_id = layer.id }
+end
+
+function api.session_move_block(self, p)
+    local b, err = block_of(self, p)
+    if not b then return nil, err end
+    local anchor
+    anchor, err = block_of(self, { session_id = p.session_id, block_id = p.anchor_block_id })
+    if not anchor then return nil, err end
+    local w = b.window
+    if anchor.window ~= w then return nil, "anchor is in another tab" end
+    if anchor.id == b.id then return nil, "cannot anchor a block to itself" end
+    if p.direction ~= "horizontal" and p.direction ~= "vertical" then
+        return nil, "bad direction: " .. tostring(p.direction)
+    end
+    if p.side ~= "before" and p.side ~= "after" then
+        return nil, "bad side: " .. tostring(p.side)
+    end
+    local ratio = p.ratio or 0.5
+    if ratio <= 0 or ratio >= 1 then return nil, "bad ratio: " .. tostring(ratio) end
+    if not has_leaf(w.root, anchor.id) then return nil, "anchor is not tiled: " .. anchor.id end
+    local layer, layer_at = layer_in(w, b.id)
+    -- Rex moves only a block it shows: restore a minimized float first.
+    if layer and layer.state == "minimized" then return nil, "block is not visible: " .. b.id end
+    if layer_at then
+        -- Leaving a floating layer empties it, so the layer goes.
+        table.remove(w.layers, layer_at)
+    elseif not detach_leaf(w, b.id) then
+        return nil, "cannot move a tab's only pane"
+    end
+    insert_leaf(w, anchor.id, b.id, p.direction, p.side, ratio)
+    return {}
 end
 
 function api.session_resize_pane(self, p)

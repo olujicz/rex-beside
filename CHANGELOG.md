@@ -5,6 +5,28 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- New agent feature `hidden` (on by default; `setup{ agent = { hidden = false } }`
+  turns it off): agents run background work only they read in a hidden
+  pane, and say when a failure brings one into view.
+- `beside run` and `beside watch` take `-p hidden`: the pane opens in a
+  minimized floating layer of your tab, out of sight. It closes when its
+  command succeeds (or a watch settles, or either is stopped); when the
+  command fails, it comes into view by itself without taking focus. `-k`
+  keeps a succeeded one, still hidden; `-w` reads its output, then closes
+  it. `beside status` marks such panes `[hidden]`. `--bar` can't be hidden.
+- `beside move LABEL -p PLACE` brings a pane started with `-p hidden` into
+  view (`-p right` or `-p below`) or hides it again (`-p hidden`), keeping
+  its command running. Panes started visible can't be moved.
+- The palette's Show Hidden Panes… (`beside_show_hidden`) lists the tab's
+  hidden panes and brings the one you pick into view with the cursor, with
+  no key of its own.
+- The help and README no longer say Rex keeps a pane open whenever its
+  command fails: it keeps one only after a failure within a quarter of a
+  second.
+- The module's protocol is 3: status lines gained the pane's place and
+  whether it was started hidden, `beside_run` takes `place=hidden`, and
+  there is a new `beside_move` action. Run `rex config reload` after
+  updating.
 - `beside play FILE|URL|WORDS...` plays an audio file, a YouTube,
   SoundCloud, Bandcamp or Spotify link, or the best match for some words
   in leaf, in a `music` pane just big enough for the player's controls:

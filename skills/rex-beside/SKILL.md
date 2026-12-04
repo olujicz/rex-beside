@@ -32,7 +32,8 @@ report; `-p below` (a row under you) for output they glance at, and for
 wide output. Open the right-hand pane first. When there is no room,
 beside opens the pane in the other place and says so on stderr: accept
 that, and close finished panes rather than adding more. Running a label
-again with another `-p` moves its pane.
+again with another `-p` moves its pane. `run` and `watch` also take
+`-p hidden`; see Background work below.
 
 ## Run a command (`output`)
 
@@ -79,6 +80,27 @@ succeeded and leave failed ones open.
 Read [slow-work.md](slow-work.md) before you run or watch slow work: how to
 collect results within your time limit, exit codes, and recipes for
 Terraform, Kubernetes, CI and others.
+
+## Background work (`hidden`)
+
+Work only you read goes in a minimized float: a test run you check, a
+build, a dev server for your own checks, a log tail, a port forward. When
+`hidden` is on, use `-p hidden` instead of `-p below` for such work.
+
+```sh
+beside run tests -p hidden -w -- npm test
+```
+
+- Never hide what the user should follow: slow infrastructure work,
+  deploys, Terraform, the shared shell, plans, files or reviews.
+- A failure brings the pane into view by itself, without taking focus: tell
+  the user what failed, then `beside close LABEL` or `beside move LABEL -p
+hidden` unless they want to look at it. A success closes it.
+- A hidden pane still running after `-w --timeout` (exit 75) stays hidden:
+  collect it with `beside wait LABEL`.
+- When the user asks to see a hidden pane: `beside move LABEL -p right`;
+  `-p hidden` puts it back. The process keeps running. Only panes started
+  hidden can be moved.
 
 ## Shared shell (`cowork`)
 

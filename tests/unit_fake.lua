@@ -54,10 +54,16 @@ local function open(ctx, label, opts)
         force = opts.force,
         fields = opts.fields,
         detail = opts.detail,
+        keep = opts.keep,
+        hideable = opts.hideable,
+        bar_rows = opts.bar_rows,
+        hidden_keep = opts.hidden_keep,
     })
 end
 
 local tests, names = {}, {}
+-- The registered actions: setup registers them once, with the first fake.
+local actions
 local function test(name, fn)
     names[#names + 1] = name
     tests[name] = fn
@@ -118,6 +124,79 @@ test("fake splits, resizes and closes like Rex", function()
     eq(fake:geometry(b.id), "60 0 40 100", "collapsed")
     local _, err = rex.call("block.close", { session_id = ctx.session_id, block_id = a.id })
     assert(err, "closing twice fails")
+end)
+
+local function floating_layers(session_id)
+    local view = assert(rex.call("session.view", { session_id = session_id }))
+    local out = {}
+    for _, layer in ipairs(view.windows[1].layers) do
+        if layer.kind == "floating" then out[#out + 1] = layer end
+    end
+    return out
+end
+
+test("fake floats a new layer, minimizes and closes it", function()
+    local ctx = fake:session()
+    local reply = assert(rex.call("session.new_layer", {
+        session_id = ctx.session_id,
+        window_id = fake:block(ctx.block_id).window.id,
+        bounds = { 0.1, 0.1, 0.5, 0.5 },
+        focus = false,
+        layout = { block = { label = "hid" } },
+    }))
+    local id = reply.block_ids[1]
+    assert(reply.layer_id and id, "layer and block")
+    eq(fake:block(id).label, "hid", "label")
+    eq(fake:layer_of(id).id, reply.layer_id, "layer_of")
+    local layers = floating_layers(ctx.session_id)
+    eq(#layers, 1, "one layer")
+    eq(
+        { layers[1].layer_id, layers[1].kind, layers[1].state, layers[1].layout },
+        { reply.layer_id, "floating", nil, nil },
+        "floating"
+    )
+    eq(layers[1].blocks, { { block_id = id, label = "hid" } }, "blocks")
+    assert(rex.call("session.set_layer_state", {
+        session_id = ctx.session_id,
+        layer_id = reply.layer_id,
+        state = "minimized",
+    }))
+    eq(floating_layers(ctx.session_id)[1].state, "minimized", "minimized")
+    local listed
+    for _, b in ipairs(rex.call("session.list_blocks", { session_id = ctx.session_id }).blocks) do
+        if b.block_id == id then listed = b end
+    end
+    eq(listed and listed.window_id, fake:block(ctx.block_id).window.id, "listed")
+    assert(rex.call("block.close", { session_id = ctx.session_id, block_id = id }))
+    eq(#floating_layers(ctx.session_id), 0, "layer gone")
+    eq(fake:layer_of(id), nil, "no layer_of")
+    assert(fake:block(ctx.block_id), "caller survives")
+end)
+
+test("fake moves a block into a float and back", function()
+    local ctx = fake:session()
+    local a = fake:split(ctx.block_id, { label = "a" })
+    local reply = assert(rex.call("session.float_block", {
+        session_id = ctx.session_id,
+        block_id = a.id,
+        bounds = { 0.2, 0.2, 0.4, 0.4 },
+    }))
+    assert(reply.layer_id, "layer_id")
+    eq(fake:rects(ctx.block_id)[a.id], nil, "left the tiled layout")
+    eq(fake:geometry(ctx.block_id), "0 0 100 100", "caller fills the tab")
+    eq(#floating_layers(ctx.session_id), 1, "floating")
+    assert(rex.call("session.move_block", {
+        session_id = ctx.session_id,
+        block_id = a.id,
+        anchor_block_id = ctx.block_id,
+        direction = "horizontal",
+        side = "after",
+        ratio = 0.5,
+    }))
+    assert(fake:rects(ctx.block_id)[a.id], "back in the tiled layout")
+    eq(fake:geometry(a.id), "50 0 50 100", "right half")
+    eq(#floating_layers(ctx.session_id), 0, "empty layer removed")
+    eq(fake:layer_of(a.id), nil, "no layer_of")
 end)
 
 ---------------------------------------------------------------------------
@@ -470,7 +549,10 @@ test("status lists the tab's panes in reading order", function()
     fake:split(ctx.block_id, { label = "user" })
     eq(
         I.status(ctx),
-        table.concat({ "a\tworking\tbuilding\t" .. a, "b\texited\texit 2\t" .. b }, "\n"),
+        table.concat({
+            "a\tworking\tbuilding\t" .. a .. "\tright\t",
+            "b\texited\texit 2\t" .. b .. "\tright\t",
+        }, "\n"),
         "status"
     )
     fake:block(b).process = { last_exit = { error = "signal: killed" } }
@@ -478,6 +560,219 @@ test("status lists the tab's panes in reading order", function()
     fake:block(a).records = {}
     eq(I.pane_list(ctx, "a")[1].state, "running", "running from its process")
     eq(I.pane_list(ctx, "a")[1].detail, "Running a", "detail")
+end)
+
+---------------------------------------------------------------------------
+-- Hidden panes: minimized floats.
+
+local function has(list, value)
+    for _, v in ipairs(list) do
+        if v == value then return true end
+    end
+    return false
+end
+
+test("a hidden pane opens in a minimized float, out of the stacks", function()
+    local ctx = fake:session()
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    local layer = fake:layer_of(id)
+    assert(layer, "in a float")
+    eq(layer.state, "minimized", "minimized")
+    eq(fake:rects(ctx.block_id)[id], nil, "not in the tiled layout")
+    eq(fake:geometry(ctx.block_id), "0 0 100 100", "caller keeps the tab")
+    local call = fake:calls_of("session.new_layer")[1]
+    eq(
+        { call.focus, call.bounds, call.window_id },
+        { false, I.hidden_bounds, fake:block(ctx.block_id).window.id },
+        "new_layer"
+    )
+    eq(call.layout.block.options.exit, { on_completion = false }, "Rex keeps it after exit")
+    local command = fake:block(id).options.command
+    eq(command[1], "/usr/bin/env", "env first")
+    assert(has(command, "BESIDE_HIDDEN=1"), "BESIDE_HIDDEN: " .. json.encode(command))
+    assert(has(command, "BESIDE_SESSION=" .. ctx.session_id), "BESIDE_SESSION")
+    assert(has(command, "BESIDE_KEEP="), "BESIDE_KEEP empty")
+    local saved = state_file()
+    eq(#saved, 1, "one entry")
+    eq(
+        { saved[1].block_id, saved[1].place, saved[1].hidden, saved[1].layer_id },
+        { id, "hidden", true, layer.id },
+        "entry"
+    )
+    eq(#fake:calls_of("session.resize_pane"), 0, "nothing evened out")
+end)
+
+test("a kept hidden pane tells run.sh so", function()
+    local ctx = fake:session()
+    local id = open(ctx, "build", { place = "hidden", hideable = true, hidden_keep = true })
+    assert(has(fake:block(id).options.command, "BESIDE_KEEP=1"), "BESIDE_KEEP=1")
+end)
+
+test("the next pane still picks its stack after a hidden one", function()
+    local ctx = fake:session()
+    open(ctx, "build", { place = "hidden", hideable = true })
+    local id = open(ctx, "logs")
+    eq(fake:geometry(id), "55 0 45 100", "as in a fresh tab")
+    eq(state_file()[2].place, "right", "place")
+end)
+
+test("replacing a hidden pane by label keeps it hidden", function()
+    local ctx = fake:session()
+    local old = open(ctx, "build", { place = "hidden", hideable = true })
+    local id = open(ctx, "build", { hideable = true, force = true })
+    assert(id ~= old, "a new pane")
+    assert(fake:block(old) == nil, "the old one closed")
+    eq(fake:layer_of(id) and fake:layer_of(id).state, "minimized", "in a minimized float")
+    local saved = state_file()
+    eq(#saved, 1, "one build entry")
+    eq({ saved[1].block_id, saved[1].place }, { id, "hidden" }, "entry")
+end)
+
+test("only run and watch can be hidden", function()
+    local ctx = fake:session()
+    fails(
+        function() open(ctx, "x", { place = "hidden" }) end,
+        "only run and watch can be hidden",
+        "not hideable"
+    )
+    fails(
+        function() open(ctx, "x", { place = "hidden", hideable = true, bar_rows = 4 }) end,
+        "a progress bar can't be hidden",
+        "bar"
+    )
+    eq(#fake:calls_of("session.new_layer"), 0, "nothing opened")
+    eq(state_file(), {}, "nothing recorded")
+end)
+
+test("a hidden pane that can't be minimized is closed again", function()
+    local ctx = fake:session()
+    fake.refuse = { ["session.set_layer_state"] = "refused" }
+    local ok, err = pcall(open, ctx, "build", { place = "hidden", hideable = true })
+    fake.refuse = nil
+    assert(not ok, "fails")
+    assert(tostring(err):find("refused", 1, true), tostring(err))
+    eq(#fake:calls_of("session.close_layer"), 1, "layer closed")
+    eq(fake:labelled(ctx, "build"), nil, "no pane left")
+    eq(state_file(), {}, "nothing recorded")
+end)
+
+test("status reports a hidden pane's place", function()
+    local ctx = fake:session()
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    local line = I.status(ctx)
+    local suffix = "\t" .. id .. "\thidden\thidden"
+    eq(line:sub(-#suffix), suffix, "ends in the place and started hidden")
+    -- Moved into view, it is still a pane started hidden.
+    I.move_pane(ctx, "build", "right")
+    suffix = "\t" .. id .. "\tright\thidden"
+    eq(I.status(ctx):sub(-#suffix), suffix, "in view, started hidden")
+end)
+
+test("move brings a hidden pane into view and hides it again", function()
+    local ctx = fake:session()
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    local moved, note = I.move_pane(ctx, "build", "right")
+    eq({ moved, note }, { id }, "the same pane, no note")
+    assert(fake:rects(ctx.block_id)[id], "in the tiled layout")
+    eq(fake:geometry(id), "55 0 45 100", "on the right")
+    eq(fake:layer_of(id), nil, "no float left")
+    local saved = state_file()
+    eq(#saved, 1, "one entry")
+    eq(
+        { saved[1].block_id, saved[1].place, saved[1].hidden, saved[1].layer_id },
+        { id, "right", true },
+        "entry in view"
+    )
+    -- Already there: nothing changes.
+    eq(I.move_pane(ctx, "build", "right"), id, "already right")
+    eq(#fake:calls_of("session.move_block"), 1, "moved once")
+    eq(I.move_pane(ctx, "build", "hidden"), id, "hidden again")
+    local layer = fake:layer_of(id)
+    assert(layer, "in a float")
+    eq(layer.state, "minimized", "minimized")
+    eq(layer.bounds, I.hidden_bounds, "bounds")
+    eq(fake:rects(ctx.block_id)[id], nil, "out of the tiled layout")
+    eq(fake:geometry(ctx.block_id), "0 0 100 100", "caller has the tab back")
+    saved = state_file()
+    eq(
+        { saved[1].block_id, saved[1].place, saved[1].hidden, saved[1].layer_id },
+        { id, "hidden", true, layer.id },
+        "entry hidden"
+    )
+    eq(I.move_pane(ctx, "build", "hidden"), id, "already hidden")
+    eq(#fake:calls_of("session.float_block"), 1, "floated once")
+    -- Into view again from the minimized float.
+    eq(I.move_pane(ctx, "build", "below"), id, "below")
+    eq(fake:geometry(id), "0 55 100 45", "below")
+    eq(state_file()[1].place, "below", "entry below")
+end)
+
+test("a moved pane Rex can't minimize stays recorded as hidden, with a note", function()
+    local ctx = fake:session()
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    I.move_pane(ctx, "build", "right")
+    fake.refuse = { ["session.set_layer_state"] = "refused" }
+    local ok, moved, note = pcall(I.move_pane, ctx, "build", "hidden")
+    fake.refuse = nil
+    assert(ok, "doesn't raise: " .. tostring(moved))
+    eq(moved, id, "the block")
+    eq(note, "Rex couldn't minimize the build pane; it floats in view", "note")
+    local layer = fake:layer_of(id)
+    assert(layer, "in a float")
+    eq(layer.state, "normal", "in view")
+    local saved = state_file()[1]
+    eq({ saved.place, saved.layer_id }, { "hidden", layer.id }, "recorded hidden")
+end)
+
+test("move hides a hidden pane that came into view after a failure", function()
+    local ctx = fake:session()
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    -- What reveal.lua does: the float in view, the state file untouched.
+    fake:layer_of(id).state = "normal"
+    eq({ I.move_pane(ctx, "build", "hidden") }, { id }, "the block, no note")
+    eq(fake:layer_of(id).state, "minimized", "minimized again")
+    eq(#fake:calls_of("session.float_block"), 0, "the same float")
+    eq(state_file()[1].place, "hidden", "still hidden")
+end)
+
+test("move refuses panes not started hidden", function()
+    local ctx = fake:session()
+    open(ctx, "logs")
+    for _, place in ipairs({ "hidden", "below" }) do
+        fails(
+            function() I.move_pane(ctx, "logs", place) end,
+            "only panes started with -p hidden can be moved",
+            place
+        )
+    end
+    eq(#fake:calls_of("session.float_block"), 0, "not floated")
+    eq(#fake:calls_of("session.move_block"), 0, "not moved")
+end)
+
+test("move to a full place goes to the other with a note", function()
+    -- 50 columns: 45% of them is too narrow for a pane on the right.
+    local ctx = fake:session({ cols = 50, rows = 60 })
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    local moved, note = I.move_pane(ctx, "build", "right")
+    eq(moved, id, "same pane")
+    eq(note, "not enough room on the right; opened build below", "note")
+    eq(fake:geometry(id), "0 55 100 45", "below")
+    eq(state_file()[1].place, "below", "recorded place")
+end)
+
+test("move of a pane that isn't there", function()
+    local ctx = fake:session()
+    fails(
+        function() I.move_pane(ctx, "nope", "right") end,
+        "no pane labelled nope that rex-beside opened in this tab",
+        "unknown"
+    )
+    open(ctx, "build", { place = "hidden", hideable = true })
+    fails(
+        function() I.move_pane(ctx, "build", "left") end,
+        "place must be right, below or hidden",
+        "bad place"
+    )
 end)
 
 ---------------------------------------------------------------------------
@@ -763,14 +1058,16 @@ test("doctor_report compares the command with the module and counts failures", f
     eq(other_failed, failed + 1, "counted")
 end)
 
-test("status lines keep four fields when a detail has tabs, newlines or escapes", function()
+test("status lines keep six fields when a detail has tabs, newlines or escapes", function()
     local ctx = fake:session()
     local id = open(ctx, "a")
     fake:block(id).records = { { state = "working", msg = "a\tb\nc\27]52;c;eA==\7" } }
     local line = I.status(ctx)
-    eq(select(2, line:gsub("\t", "")), 3, "three tabs: " .. line)
+    eq(select(2, line:gsub("\t", "")), 5, "five tabs: " .. line)
     assert(not line:find("[\n\27\7]"), "no newline or control: " .. line)
-    eq(line:match("[^\t]+$"), id, "the block ID last")
+    eq(line:match("([^\t]+)\t[^\t]+\t$"), id, "the block ID fourth")
+    eq(line:match("([^\t]+)\t$"), "right", "the place fifth")
+    eq(line:sub(-1), "\t", "not started hidden: the sixth field empty")
 end)
 
 test("a pane Rex can't close stays recorded", function()
@@ -1331,6 +1628,47 @@ test("file_times stats files in batches", function()
     end
 end)
 
+test("hidden_items lists the tab's hidden panes", function()
+    local ctx = fake:session()
+    local a = open(ctx, "build", { place = "hidden", hideable = true })
+    local b = open(ctx, "tests", { place = "hidden", hideable = true })
+    open(ctx, "logs", { place = "right" })
+    local items = I.hidden_items(ctx)
+    eq(#items, 2, "two hidden")
+    local titles, ids = {}, {}
+    for _, item in ipairs(items) do
+        titles[item.title], ids[item.id] = true, true
+    end
+    eq({ titles.build, titles.tests, ids[a], ids[b] }, { true, true, true, true }, "labels, ids")
+end)
+
+test("showing a hidden pane restores and focuses its float", function()
+    local ctx = fake:session()
+    ctx.origin = "palette"
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    eq(fake:layer_of(id).state, "minimized", "minimized first")
+    local pick = rex.ui.pick
+    rawset(rex.ui, "pick", function(spec) return spec.items[1].id end)
+    local ok, err = pcall(I.hidden_menu, ctx)
+    rawset(rex.ui, "pick", pick)
+    assert(ok, err)
+    eq(fake:layer_of(id).state, "normal", "restored")
+    eq(fake.sessions[ctx.session_id].focused, id, "focused")
+end)
+
+test("show hidden with none", function()
+    local ctx = fake:session()
+    open(ctx, "logs", { place = "right" })
+    fails(function() I.hidden_menu(ctx) end, "no hidden panes in this tab", "none")
+end)
+
+test("show hidden outside the palette says to use the palette", function()
+    local ctx = fake:session()
+    open(ctx, "build", { place = "hidden", hideable = true })
+    local action = actions.beside_show_hidden
+    fails(function() action.run(ctx, {}) end, "run it from the palette", "rex do")
+end)
+
 test("the run prompt returns its block and note as a table", function()
     local ctx = fake:session()
     ctx.origin = "palette"
@@ -1372,6 +1710,7 @@ local failures = {}
 for _, name in ipairs(names) do
     fake = Fake.new()
     M.setup({}, { data_dir = fake.tmp .. "/state" })
+    actions = actions or fake.actions
     local ok, err = pcall(tests[name])
     if not ok then failures[#failures + 1] = name .. ": " .. tostring(err) end
     fake:cleanup()

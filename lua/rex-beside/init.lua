@@ -66,6 +66,9 @@ local actions = {
             end
             if not args.label or args.label == "" then error("label is required", 0) end
             local argv, keep, message = core.decode_argv(args.argv), core.truthy(args.keep), nil
+            -- A hidden pane is kept only when asked: a watch that settles
+            -- closes, as a run that succeeds does.
+            local hidden_keep = keep
             if core.truthy(args.watch) then
                 argv, message = Panes.watch_argv(args.label, argv, args)
                 keep = true
@@ -77,6 +80,8 @@ local actions = {
                 path = args.search_path,
                 force = core.truthy(args.force),
                 keep = keep,
+                hidden_keep = hidden_keep,
+                hideable = true,
                 wrap = true,
                 cwd = args.cwd,
                 place = args.place,
@@ -211,6 +216,31 @@ local actions = {
                 return Palette.close_menu(actx)
             end
             return { closed = Panes.close_side_panes(actx, args.label, core.truthy(args.force)) }
+        end,
+    },
+    {
+        name = "beside_move",
+        title = "Move Side Pane",
+        description = "Moves a pane started hidden into view (place right or below) or back into its minimized float (place hidden), keeping its command running.",
+        keywords = "move hidden show hide float minimized",
+        args = { label = "string?", place = "string?" },
+        run = function(actx, args)
+            if not args.label or args.label == "" then error("label is required", 0) end
+            if not args.place or args.place == "" then error("place is required", 0) end
+            local block_id, note = Panes.move_pane(actx, args.label, args.place)
+            return { block_id = block_id, note = note }
+        end,
+    },
+    {
+        name = "beside_show_hidden",
+        title = "Show Hidden Panes…",
+        description = "Asks which hidden pane (started with -p hidden) to show, and brings its float into view with the cursor.",
+        keywords = "show hidden float minimized restore",
+        run = function(actx)
+            if not Palette.interactive(actx) then
+                error("beside_show_hidden asks which pane to show: run it from the palette", 0)
+            end
+            return Palette.hidden_menu(actx)
         end,
     },
     {

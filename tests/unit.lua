@@ -189,12 +189,13 @@ eq(
     "agent not a table"
 )
 eq(
-    I.features_report({ agent = { slow_work = false } }),
+    I.features_report({ agent = { hidden = false } }),
     table.concat({
         "changes\ton\tshow your changes and diffs with beside review",
         "plans\ton\tplans and reports you write in the Markdown pane",
         "output\ton\tdev servers, tests and logs in a pane to watch",
-        "slow_work\toff\ta pane for work that takes a while (-w --timeout, beside watch)",
+        "slow_work\ton\ta pane for work that takes a while (-w --timeout, beside watch)",
+        "hidden\toff\tbackground work only you read, in a minimized float (-p hidden)",
         "cowork\ton\twork with the user in a shared shell for deploys and production changes",
         "files\ton\topen files for the user with beside edit or view",
         "agents\ton\tcheck for other agents before editing; clean up worktrees",

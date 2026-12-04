@@ -12,7 +12,7 @@ version=0.3.0
 # What this script and the module loaded in Rex must agree on: the actions,
 # their arguments and results. Raise it, with M.protocol in core.lua, when
 # they change in a way an older module or script can't handle.
-protocol=2
+protocol=3
 # Set by some commands only; never taken from the environment.
 pgpassword=''
 
@@ -33,6 +33,7 @@ Opens panes beside your Rex pane, without taking focus.
                                 print the last review's comments
   status [LABEL]                list this tab's side panes
   close LABEL|--finished|--all  close a pane, the finished ones, or all
+  move LABEL -p PLACE           bring a hidden pane into view, or hide it again
   cowork                        open a shared shell on the right
   suggest TEXT                  type TEXT at the shared shell's prompt
   next                          wait for what happens next in the shared shell
@@ -65,20 +66,25 @@ command has ended. Commands run with your PATH but Rex's other variables:
 put any in CMD (env VAR=x CMD). For pipes or shell syntax use sh -c '...'.
 The pane reports working, done, error or idle to Rex's indicators.
 
-  -p PLACE    right (a column beside you) or below (a row under you).
+  -p PLACE    right (a column beside you), below (a row under you) or
+              hidden (a minimized float in this tab, out of sight).
               Default: where the pane with this LABEL is, else where the
               last pane went, else right when your pane is at least 1.5
               times as wide as tall, else below. When a new pane there
               would be under 30x6 cells and the other place has room, it
               goes there and beside says so on stderr. The first pane in a
               place takes setup's ratio (45%) of your pane; later ones
-              share that space evenly
+              share that space evenly. A hidden pane closes when CMD
+              succeeds or is stopped; when CMD fails, it comes into view
+              (without taking focus) and stays
   -k          keep the pane open after CMD exits (Rex keeps it anyway when
-              CMD fails)
+              CMD fails within a quarter of a second); a hidden one stays
+              hidden
   -w          wait for CMD to exit, print what the pane shows and exit with
-              CMD's status; the pane stays open. With --timeout DUR, give
-              up after DUR while CMD still runs and exit 75 (collect it
-              later with beside wait LABEL)
+              CMD's status; the pane stays open (a hidden one only when CMD
+              fails or with -k). With --timeout DUR, give up after DUR
+              while CMD still runs and exit 75 (collect it later with
+              beside wait LABEL)
   --force     replace a pane whose command still runs, stopping it
 EOF
             ;;
@@ -95,12 +101,14 @@ that reads the output on stdin) succeeds, --fail matches (exit 1) or
 runs out (exit 124). Prints the block ID and exits 0; with -w, waits and
 prints the last output and a closing line, then exits with the result.
 Ctrl+C in the pane stops it (exit 130). -p and --force are as for
-beside run.
+beside run. With -p hidden, a watch that settles or is stopped closes;
+one whose --fail matches or that times out comes into view and stays.
 
 --progress CHECK reads each round's output on stdin and prints how far
 along the work is: N/M, N of M or N% (the first line with one). It adds a
 progress bar to the pane and passes the percentage to Rex. --bar opens a
-small pane (about 5 rows) right below yours instead (-p doesn't apply) with the compact
+small pane (about 5 rows) right below yours instead (-p doesn't apply, and it
+can't be hidden) with the compact
 view: the bar (a sliding one without --progress), the times and the
 output's last line, redrawn every second; the whole output only when the
 watch fails or times out.
@@ -112,7 +120,8 @@ Usage: beside wait LABEL [--timeout DUR]
 
 Waits for the command in the pane labelled LABEL, prints what the pane
 shows and exits with the command's status. With --timeout, exits 75 when
-it still runs after DUR. Ask as often as you like.
+it still runs after DUR. Ask as often as you like, except that a hidden
+pane (-p hidden) whose command succeeded is closed once it was read.
 EOF
             ;;
         show)
@@ -189,7 +198,7 @@ EOF
 Usage: beside status [LABEL]
 
 Lists this tab's side panes: label, state, block ID and what each is
-doing or how it ended.
+doing or how it ended, after [hidden] for a pane in a minimized float.
 EOF
             ;;
         close)
@@ -202,6 +211,19 @@ Closes the pane labelled LABEL (--force: even while its command runs).
 editor, the shared shell and commands still running; --all closes the
 running ones too. Closing the editor refuses while Neovim has unsaved
 changes, and always for other editors.
+EOF
+            ;;
+        move)
+            cat <<'EOF'
+Usage: beside move LABEL -p PLACE
+
+Moves the pane labelled LABEL, which must have been started with -p hidden,
+and keeps its command running: -p right or -p below brings it into view in
+that stack (or in the other, saying so on stderr, when there is no room),
+-p hidden puts it back into its minimized float. Prints its block ID. It
+keeps a hidden pane's behaviour: it closes when its command succeeds and
+stays when it fails. A pane started visible can't be moved: Rex decides
+when a pane opens whether it closes when its command ends.
 EOF
             ;;
         cowork)
@@ -308,7 +330,13 @@ bad_usage() { usage >&2; exit 2; }
 set_place() { # set_place -p PLACE ...
     case ${2:-} in
         right | below) place=$2 ;;
-        *) echo "beside: -p takes right or below" >&2; exit 2 ;;
+        hidden)
+            case $sub in
+                run | watch | move) place=$2 ;;
+                *) echo "beside: only run and watch take -p hidden" >&2; exit 2 ;;
+            esac
+            ;;
+        *) echo "beside: -p takes right or below (run, watch and move also hidden)" >&2; exit 2 ;;
     esac
 }
 
@@ -511,7 +539,7 @@ keys_uninstall() {
 # are gone; only --features stays, for session-start hooks of 0.1.0.
 sub=''
 case ${1:-} in
-    run | watch | wait | show | view | play | edit | review | status | close | cowork | suggest | next | agents | handoff | resume | keys | doctor | version | help)
+    run | watch | wait | show | view | play | edit | review | status | close | move | cowork | suggest | next | agents | handoff | resume | keys | doctor | version | help)
         sub=$1
         shift
         case ${1:-} in
@@ -661,7 +689,7 @@ while [ $n -gt 0 ]; do
             mode=${1#--}
             shift; n=$((n - 1))
             ;;
-        --close | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --view | --play | --review | --review-comments)
+        --close | --move | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --view | --play | --review | --review-comments)
             { [ -z "$mode" ] && [ -n "$sub" ] && [ "$sub" != run ] && [ "$sub" != show ]; } || bad_usage
             mode=${1#--}
             shift; n=$((n - 1))
@@ -722,10 +750,11 @@ if [ -n "$mode" ]; then
     [ -z "$run$kflag$watch$every$until_cmd$fail_cmd$progress_cmd$bar" ] || bad_usage
     case $mode in handoff | resume) ;; *) [ "$pos" != - ] || bad_usage ;; esac
     [ -z "$wait" ] || [ -n "$review" ] || bad_usage
-    case $mode in edit | review | view | play | handoff | resume) ;; *) [ -z "$place" ] || bad_usage ;; esac
+    case $mode in edit | review | view | play | handoff | resume | move) ;; *) [ -z "$place" ] || bad_usage ;; esac
     case $mode in
         close | status | edit | handoff | resume) ;;
         wait | view | play) [ -n "$pos" ] || bad_usage ;;
+        move) { [ -n "$pos" ] && [ -n "$place" ]; } || bad_usage ;;
         *) [ -z "$pos" ] || bad_usage ;;
     esac
     label=$pos
@@ -734,6 +763,10 @@ elif [ -n "$run" ]; then
     # A watch keeps its pane anyway; its options need --watch.
     [ -z "$watch" ] || [ -z "$kflag" ] || bad_usage
     [ -n "$watch" ] || [ -z "$every$until_cmd$fail_cmd$progress_cmd$bar" ] || bad_usage
+    if [ -n "$bar" ] && [ "$place" = hidden ]; then
+        echo "beside: a progress bar (--bar) can't be hidden" >&2
+        exit 2
+    fi
     label=$pos
 else
     [ -z "$watch$every$until_cmd$fail_cmd$progress_cmd$bar" ] || bad_usage
@@ -849,14 +882,17 @@ end
 '
 
 # pane_line LABEL: the status line ("label TAB state TAB detail TAB block
-# ID") of this tab's pane labelled LABEL, or nothing.
+# ID TAB place TAB started") of this tab's pane labelled LABEL, or nothing.
 pane_line() {
     rex_call beside_status report -- label="$1" | sed -n 1p
 }
 
 # wait_pane LABEL BLOCK: waits for the command in BLOCK (at most $tmo
 # seconds when set), prints what the pane shows and exits with the
-# command's status; exits 75 when it still runs after $tmo.
+# command's status; exits 75 when it still runs after $tmo. A pane started
+# hidden (even one moved into view since) whose command succeeded is
+# closed after that (unless -k), so hidden runs don't pile up; a failed one
+# stays, in view.
 wait_pane() {
     wp_status=''
     if [ -n "$tmo" ]; then
@@ -911,6 +947,10 @@ wait_pane() {
         wp_i=$((wp_i + 1))
     done
     [ -z "$wp_prev" ] || printf '%s\n' "$wp_prev"
+    if [ "$wp_status" = 0 ] && [ -z "$kflag" ] &&
+        [ "$(pane_line "$1" | awk -F '\t' -v b="$2" '$4 == b { print $6 }')" = hidden ]; then
+        rex block close "$2" >/dev/null 2>&1
+    fi
     exit "$wp_status"
 }
 
@@ -1254,8 +1294,12 @@ case $mode in
             echo "no side panes in this tab"
             exit 0
         fi
-        printf '%s\n' "$report" | awk -F '\t' '{ printf "%-14s %-8s %s %s\n", $1, $2, $4, $3 }'
+        printf '%s\n' "$report" | awk -F '\t' '{ printf "%-14s %-8s %s %s%s\n", $1, $2, $4, ($5 == "hidden" ? "[hidden] " : ""), $3 }'
         exit 0
+        ;;
+    move)
+        rex_call beside_move block_id -- label="$label" place="$place"
+        exit
         ;;
     close)
         # A label, --finished or --all: never a bare close, which used to

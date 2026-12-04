@@ -210,7 +210,9 @@ beside run logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
 
 `run` prints the new pane's block ID and returns at once. `-w` waits for the
 command, prints what the pane shows and exits with its status; `-k` keeps
-the pane open after the command exits. The command runs in your folder with
+the pane open after the command exits. Without them the pane closes when
+the command exits, unless it failed within a quarter of a second (Rex
+keeps those so you see why). The command runs in your folder with
 your `PATH` but Rex's other environment variables, so put any you need in
 the command (`env AWS_PROFILE=prod make deploy`).
 
@@ -218,6 +220,32 @@ There is one pane per label per tab: running a label again replaces its
 pane. rex-beside only replaces panes it opened, and won't replace one whose
 command still runs unless you pass `--force` (as when you restart a dev
 server).
+
+`-p hidden` (for `run` and `watch`) runs the command out of sight, in a
+minimized floating layer of your tab, for work you don't need to watch:
+
+```sh
+beside run tests -p hidden -w -- npm test   # output and status; the pane closes on success
+beside run check -p hidden -- make lint     # closes on success, comes into view on failure
+```
+
+A hidden pane closes when its command succeeds or is stopped (with `-k` it
+stays, still hidden). When the command fails, the float comes into view by
+itself, without taking focus, and stays. A watch closes when it settles
+and comes into view when `--fail` matches or it times out. `-w` reads a
+hidden pane's output before closing it. Running the label again without
+`-p` keeps it hidden. `--bar` can't be hidden.
+
+To look at a hidden pane, move it into view; its command keeps running:
+
+```sh
+beside move devserver -p right    # into the right-hand stack (or below, saying so, when it's full)
+beside move devserver -p hidden   # back into its minimized float
+```
+
+Only panes started with `-p hidden` can be moved: Rex decides when a pane
+opens whether it closes when its command ends. One moved into view keeps
+that behaviour: it closes when its command succeeds and stays when it fails.
 
 ### Slow commands
 
@@ -232,7 +260,9 @@ beside wait build --timeout 5m                  # give up after 5 minutes: exit 
 ```
 
 `wait` reads the pane, so the pane must still be open: start the command
-with `-k` or `-w` (a pane whose command fails stays open anyway). A pane
+with `-k` or `-w` (only a failure within a quarter of a second keeps a pane
+open without them; a hidden pane stays open after any failure). After a
+hidden command succeeded, `wait` closes its pane once it has read it. A pane
 closed before `wait` could start exits 3 and says so.
 
 ### Watch until done
@@ -366,7 +396,7 @@ comments from earlier reviews of the same changes.
 ### Status and closing
 
 ```sh
-beside status                            # label, state, block ID, detail
+beside status                            # label, state, block ID, detail ([hidden] first for a hidden pane)
 rex capture -b BLOCK-ID --trim --unwrap  # a pane's text
 beside close tests                       # close one pane, even while it runs
 beside close --finished                  # close the finished ones
@@ -389,7 +419,9 @@ their pane.
 
 A tab has two places for side panes: a column on the right and a row below
 your pane. `-p right` or `-p below` picks one, for `run`, `watch`, `show`,
-`edit` and `review`.
+`edit` and `review`. `run` and `watch` also take `-p hidden`, a minimized
+float outside both places, and `beside move` moves such a pane between it
+and the stacks (see Run a command).
 
 ```sh
 beside show -p right PLAN.md                    # the document: full height
@@ -519,6 +551,9 @@ beside keys --install     # add it to your Rex config and reload it
 beside keys --uninstall   # take it out again
 ```
 
+Show Hidden Panes… (palette only, no key) lists panes started with
+`-p hidden` and brings the one you pick into view.
+
 `--install` appends the block, marked `-- >>> rex-beside keys >>>`, to
 `$REX_CONFIG` or `~/.config/rex/init.lua` unless it's there, and changes
 no other line. Change a key by editing its line in the block. See also
@@ -591,6 +626,7 @@ require("rex-beside").setup{
     plans = true,      -- plans and reports they write in the Markdown pane
     output = true,     -- dev servers, tests and logs in a pane to watch
     slow_work = true,  -- a pane for work that takes a while (-w --timeout, beside watch)
+    hidden = true,     -- background work only they read, in a minimized float (-p hidden)
     cowork = true,     -- work with you in a shared shell for deploys and production changes
     files = true,      -- open files for you with beside edit or view
     agents = true,     -- check for other agents before editing; clean up worktrees

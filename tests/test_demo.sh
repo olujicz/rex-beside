@@ -18,12 +18,12 @@ out=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$harness TMPDIR=$RP_TMP VISUAL="sh $
     rp_fail "demo failed: $out"
 for want in "1. A plan beside you" "Other agents" "beside handoff --brief NEXT.md codex" "A shared shell" "nothing runs until you press Enter" "ERROR add() returned the wrong total" "tests failed" \
     "exit status: 1" "all tests passed" "exit status: 0" "Opened add.sh at line 4 (editor)" "Opened public/index.html (viewer)" "Exit 1 after" \
-    "exit status: 75" "deployed v2" "converged after" "Opened a review of the fix (review)" "ctrl+cmd+b>r" "Done. Closing the demo's panes."; do
+    "the hidden pane closed after the success" "Still ticking, out of sight again." "exit status: 75" "deployed v2" "converged after" "Opened a review of the fix (review)" "ctrl+cmd+b>r" "Done. Closing the demo's panes."; do
     printf '%s' "$out" | grep -qF "$want" || rp_fail "demo output lacks '$want': $out"
 done
 
 # Its panes are closed and its project copy is gone; the caller stays.
-for label in markdown viewer devserver logs tests deploy live editor review cowork; do
+for label in markdown viewer devserver logs tests check ticker deploy live editor review cowork; do
     [ "$(rp_count_label "$label")" = 0 ] || rp_fail "demo left a $label pane"
 done
 [ -z "$(find "$RP_TMP" -maxdepth 1 -name 'rex-beside-demo.*')" ] || rp_fail "demo left its project copy"

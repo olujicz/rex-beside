@@ -20,6 +20,7 @@ local agent_features = {
     { "plans", "plans and reports you write in the Markdown pane" },
     { "output", "dev servers, tests and logs in a pane to watch" },
     { "slow_work", "a pane for work that takes a while (-w --timeout, beside watch)" },
+    { "hidden", "background work only you read, in a minimized float (-p hidden)" },
     { "cowork", "work with the user in a shared shell for deploys and production changes" },
     { "files", "open files for the user with beside edit or view" },
     { "agents", "check for other agents before editing; clean up worktrees" },

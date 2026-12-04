@@ -49,6 +49,25 @@ cli close placed
 cli run -p left x -- true 2>/dev/null; [ $? -eq 2 ] || rp_fail "-p left accepted"
 cli run -p 2>/dev/null; [ $? -eq 2 ] || rp_fail "-p without a value accepted"
 cli status -p right 2>/dev/null; [ $? -eq 2 ] || rp_fail "--status took -p"
+# Only run and watch take -p hidden, and a progress bar can't be hidden.
+for args in "show -p hidden x.md" "view -p hidden x.pdf" "edit -p hidden x.txt" "review -p hidden"; do
+    # shellcheck disable=SC2086 # split on purpose
+    err=$(cli $args 2>&1)
+    [ $? -eq 2 ] || rp_fail "$args was accepted"
+    case $err in *"only run and watch take -p hidden"*) ;; *) rp_fail "$args: $err" ;; esac
+done
+err=$(cli watch w -p hidden --bar -- true 2>&1)
+[ $? -eq 2 ] || rp_fail "watch --bar -p hidden was accepted"
+case $err in *"can't be hidden"*) ;; *) rp_fail "watch --bar -p hidden: $err" ;; esac
+# move needs a label and -p; it takes no other options.
+for args in "move" "move x" "move -p right" "move x -p left" "move x -p right --force" "move x -p right -k"; do
+    # shellcheck disable=SC2086 # split on purpose
+    cli $args >/dev/null 2>&1
+    [ $? -eq 2 ] || rp_fail "$args was accepted"
+done
+err=$(cli move nope -p right 2>&1)
+[ $? -eq 1 ] || rp_fail "move of a missing pane: exit status"
+case $err in *"no pane labelled nope that rex-beside opened in this tab"*) ;; *) rp_fail "move nope: $err" ;; esac
 
 # The command finds programs on the caller's PATH.
 mkdir -p "$RP_TMP/pbin"
@@ -190,12 +209,13 @@ rm "$XDG_STATE_HOME/rex-beside/panes.json"
 # doctor --features lists what agents use on their own; setup's agent turns
 # some off, doctor shows each, and the session-start hook passes the list on.
 out=$(cli doctor --features) || rp_fail "doctor --features failed: $out"
-[ "$(printf '%s\n' "$out" | grep -c ' on ')" = 8 ] || rp_fail "doctor --features by default: $out"
-[ "$(cli doctor | grep -c '^ok    feature [a-z_]* *on ')" = 8 ] || rp_fail "doctor features lines: $(cli doctor)"
+[ "$(printf '%s\n' "$out" | grep -c ' on ')" = 9 ] || rp_fail "doctor --features by default: $out"
+[ "$(cli doctor | grep -c '^ok    feature [a-z_]* *on ')" = 9 ] || rp_fail "doctor features lines: $(cli doctor)"
 off=$(rp_harness_with features "{ agent = { slow_work = false, agents = false } }")
 fcli() { REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$off "$RP_REPO/bin/beside" "$@"; }
 out=$(fcli doctor --features) || rp_fail "doctor --features with some off failed: $out"
 printf '%s\n' "$out" | grep -q '^slow_work  off  ' || rp_fail "doctor --features slow_work: $out"
+printf '%s\n' "$out" | grep -q '^hidden     on   ' || rp_fail "doctor --features hidden: $out"
 printf '%s\n' "$out" | grep -q '^changes    on   ' || rp_fail "doctor --features changes: $out"
 fcli doctor | grep -q "^ok    feature slow_work  off  " || rp_fail "doctor slow_work off: $(fcli doctor)"
 [ "$(fcli --features)" = "$(fcli doctor --features)" ] || rp_fail "0.1.0's --features differs"

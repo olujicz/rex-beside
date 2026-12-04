@@ -8,15 +8,16 @@ This is for people changing rex-beside. For using it, see the
 rex-beside has a thin shell client and a Lua module that runs inside the
 Rex server.
 
-| Part                    | Runs in           | Does                                                                    |
-| ----------------------- | ----------------- | ----------------------------------------------------------------------- |
-| `bin/beside`            | the caller's pane | Parses options, reads stdin, `$PWD` and `PATH`, blocks for `-w`, exits. |
-| `lua/rex-beside/*.lua`  | the Rex server    | Decides where panes go, opens and closes them, keeps the state file.    |
-| `lua/rex-beside/run.sh` | a side pane       | Runs a pane's command and reports its state to Rex.                     |
-| `watch.sh`              | a side pane       | Runs a `beside watch` status command until it settles, under `run.sh`.  |
-| `status.sh`             | a side pane       | Sourced by both: the OSC 7501 report of a pane's state and progress.    |
-| `database.sh`           | a side pane       | Reads and deletes a database URL's file, then runs leaf on the URL.     |
-| `skills/rex-beside/`    | the agent         | Tells coding agents when and how to use `beside`.                       |
+| Part                    | Runs in             | Does                                                                    |
+| ----------------------- | ------------------- | ----------------------------------------------------------------------- |
+| `bin/beside`            | the caller's pane   | Parses options, reads stdin, `$PWD` and `PATH`, blocks for `-w`, exits. |
+| `lua/rex-beside/*.lua`  | the Rex server      | Decides where panes go, opens and closes them, keeps the state file.    |
+| `lua/rex-beside/run.sh` | a side pane         | Runs a pane's command and reports its state to Rex.                     |
+| `reveal.lua`            | `rex do`, by run.sh | Brings a hidden pane whose command failed into view.                    |
+| `watch.sh`              | a side pane         | Runs a `beside watch` status command until it settles, under `run.sh`.  |
+| `status.sh`             | a side pane         | Sourced by both: the OSC 7501 report of a pane's state and progress.    |
+| `database.sh`           | a side pane         | Reads and deletes a database URL's file, then runs leaf on the URL.     |
+| `skills/rex-beside/`    | the agent           | Tells coding agents when and how to use `beside`.                       |
 
 The shell side only does what needs the caller's shell. Everything about
 panes is decided in Lua, so the palette actions and `rex do` get the same
@@ -147,7 +148,8 @@ The file is a JSON array with one entry per pane:
 | `session_id`               | The Rex session.                                                        |
 | `block_id`                 | The pane.                                                               |
 | `window_id`                | The tab it was opened in.                                               |
-| `place`                    | `right` or `below` (`right` for the cowork shell too).                  |
+| `place`                    | `right`, `below` or `hidden` (`right` for the cowork shell too).        |
+| `hidden`, `layer_id`       | A pane started hidden (kept); the float holding it while hidden.        |
 | `detail`                   | What `beside status` shows while the pane has no status.                |
 | `editor`                   | `nvim` or `plain` for an editor pane.                                   |
 | `socket`, `nvim`           | The Neovim socket and program, for a Neovim pane.                       |
@@ -270,6 +272,44 @@ pane needs at least 30 columns and 6 rows. When it would get less, it goes
 in the other stack if that one has room, and the action returns a note that
 `bin/beside` prints on stderr. A replaced pane keeps its place.
 
+A hidden pane (`-p hidden`, only for `run` and `watch`) is no stack
+member either: `Panes.open_hidden` opens it in a new floating layer of the
+caller's tab (`session.new_layer` at `Panes.hidden_bounds`, without focus)
+and minimizes it at once (`session.set_layer_state`); when minimizing fails,
+it closes the layer again and raises. Its entry has `place = "hidden"`,
+`hidden = true` and the float's `layer_id`. `valid_place` doesn't know
+`hidden`, so `tab_place` skips it, and it has no rect in the caller's
+layout, so `stack_members` and evening out skip it too: the next pane picks
+its stack as before. Without `-p`, a `run` or `watch` replacing a hidden pane
+is hidden too (`opts.hideable`, which only `beside_run` sets; any other
+action asking for `hidden` raises, as does a progress bar).
+
+The palette's Show Hidden Panes… (`beside_show_hidden`, `Palette.hidden_menu`)
+lists entries with `place = "hidden"` and a `layer_id` (a float that came
+into view after a failure too), and sets the picked layer `normal` with
+`focus = true`; the state file is untouched.
+
+`beside move LABEL -p PLACE` (action `beside_move`, `Panes.move_pane`)
+moves a pane whose entry has `hidden = true`, keeping its block and
+process; any other pane is refused, since Rex fixed at creation whether it
+closes when its command ends. Into a stack, it restores the float first
+(`session.set_layer_state normal`: Rex moves only a block it shows), plans
+the place with `plan_split` as for a new pane (the other stack, with a
+note, when there is no room), and calls `session.move_block` with the
+plan's anchor and split; Rex removes the emptied float. When the move fails,
+the float is minimized again. The entry gets the new `place` and loses
+`layer_id`. Into hidden, `session.float_block` at `Panes.hidden_bounds`
+gives a new float, whose `layer_id` is recorded, then it is minimized; when
+Rex doesn't minimize it, the move has still taken place, so the entry stays
+`hidden` and the action returns a note (it floats in view) instead of
+raising. Both save the entry and even out the stacks. Moving to the place
+it has does nothing, except that `-p hidden` minimizes the recorded float
+again: `reveal.lua` brings a failed pane's float into view without writing
+the state file, so its entry still says `hidden`. `run.sh` keeps the environment it started with, so a
+pane moved into view still closes on success and stays on failure
+(`reveal.lua` finds no float then and does nothing). `wait_pane` closes it
+after a success too, from the status line's sixth field (below).
+
 A progress bar (`beside watch --bar`, `bar = true` in its entry) is no
 stack member: it splits the caller below at `Panes.bar_rows` rows
 (`Layout.bar_split`), is never evened out and is skipped by `tab_place`
@@ -323,6 +363,30 @@ Any other status is the command's own. Rex can't pass an environment to a
 new terminal, so a command pane gets Rex's: `bin/beside` sends the caller's
 `PATH` as `search_path`, and the pane runs `/usr/bin/env PATH=... run.sh`,
 so the command at least finds programs where the caller does.
+
+Rex closes a pane when its program exits, unless it failed within 250 ms
+(`quick_exit_threshold_ms`) or was started with `exit = { on_completion =
+false }` (`-k`, `-w`, a watch). A hidden pane always gets that option, and
+`run.sh` decides its end itself, from `BESIDE_HIDDEN=1`, `BESIDE_KEEP`,
+`BESIDE_SESSION` and `BESIDE_REVEAL`, which `wrap_command` puts after
+`PATH=` in the `/usr/bin/env` prefix:
+
+- status 0 (unless `BESIDE_KEEP`), 130 or 143: `rex block close
+"$REX_BLOCK"`, which removes the float with it, from a background job
+  0.3 s after `run.sh` exits (closing the block would kill `run.sh`, and
+  `rex wait` would see a closed pane instead of the status);
+- any other status: `rex do "$BESIDE_REVEAL"`. `reveal.lua` finds the
+  floating layer holding `REX_BLOCK` in `session.view` and sets it
+  `normal` with `focus = false`; it does nothing when the layer is gone.
+
+Either call may fail; `run.sh` still exits with the command's status.
+`beside_run` passes the user's `keep` (not a watch's forced one) as
+`hidden_keep`, so a settled hidden watch closes. `-w` sends `keep`, so the
+pane outlives a success; `wait_pane` reads it, then closes it when the
+status is 0 and the status line's sixth field is `hidden` (the entry's
+`hidden`: started hidden, wherever it is now; the fifth field is its
+`place`, which `beside status` marks `[hidden]` while it is in a float),
+unless `-k` was given.
 
 ## Editors
 
