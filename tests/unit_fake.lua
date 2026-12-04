@@ -722,6 +722,17 @@ test("a moved pane Rex can't minimize stays recorded as hidden, with a note", fu
     eq({ saved.place, saved.layer_id }, { "hidden", layer.id }, "recorded hidden")
 end)
 
+test("move hides a hidden pane that came into view after a failure", function()
+    local ctx = fake:session()
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    -- What reveal.lua does: the float in view, the state file untouched.
+    fake:layer_of(id).state = "normal"
+    eq({ I.move_pane(ctx, "build", "hidden") }, { id }, "the block, no note")
+    eq(fake:layer_of(id).state, "minimized", "minimized again")
+    eq(#fake:calls_of("session.float_block"), 0, "the same float")
+    eq(state_file()[1].place, "hidden", "still hidden")
+end)
+
 test("move refuses panes not started hidden", function()
     local ctx = fake:session()
     open(ctx, "logs")

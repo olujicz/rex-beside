@@ -311,7 +311,8 @@ end
 -- place (right, below or hidden), keeping its process: into view it joins
 -- that stack (or the other, with a note, when there is no room), hidden it
 -- goes into a minimized float again. Moving to its own place changes
--- nothing. Returns the block ID and the note, if any.
+-- nothing, except that a hidden pane whose float came into view (after a
+-- failure) is minimized again. Returns the block ID and the note, if any.
 function Panes.move_pane(ctx, label, place)
     local st = State.tab_state(ctx)
     local block_id, entry
@@ -329,8 +330,26 @@ function Panes.move_pane(ctx, label, place)
     -- Rex fixes at creation whether a pane closes when its command ends: a
     -- visible pane hidden later would vanish without trace on a failure.
     if not entry.hidden then error("only panes started with -p hidden can be moved", 0) end
-    if entry.place == place then return block_id end
     local session = ctx.session_id
+    -- A float Rex didn't minimize is a note, not a failure: the pane is
+    -- where it was asked to go.
+    local function minimize(layer_id)
+        local minimized = rex.call("session.set_layer_state", {
+            session_id = session,
+            layer_id = layer_id,
+            state = "minimized",
+        })
+        if not minimized then
+            return block_id, ("Rex couldn't minimize the %s pane; it floats in view"):format(label)
+        end
+        return block_id
+    end
+    if entry.place == place then
+        -- A hidden pane that failed came into view (reveal.lua leaves the
+        -- state file alone): minimize its float again, a no-op otherwise.
+        if place == "hidden" and entry.layer_id then return minimize(entry.layer_id) end
+        return block_id
+    end
     if place == "hidden" then
         local floated = core.call("session.float_block", {
             session_id = session,
@@ -341,16 +360,7 @@ function Panes.move_pane(ctx, label, place)
         -- Recorded first: a float that stays in view is still a float.
         State.save_state(ctx, st, { entry })
         Layout.balance(ctx, st)
-        -- The move took place: a float Rex didn't minimize is a note.
-        local minimized = rex.call("session.set_layer_state", {
-            session_id = session,
-            layer_id = floated.layer_id,
-            state = "minimized",
-        })
-        if not minimized then
-            return block_id, ("Rex couldn't minimize the %s pane; it floats in view"):format(label)
-        end
-        return block_id
+        return minimize(floated.layer_id)
     end
     local plan = Panes.plan_split(ctx, st, { place = place, label = label }, {})
     -- Rex moves only a block it shows: restore a minimized float first,

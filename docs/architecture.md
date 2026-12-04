@@ -298,7 +298,9 @@ gives a new float, whose `layer_id` is recorded, then it is minimized; when
 Rex doesn't minimize it, the move has still taken place, so the entry stays
 `hidden` and the action returns a note (it floats in view) instead of
 raising. Both save the entry and even out the stacks. Moving to the place
-it has does nothing. `run.sh` keeps the environment it started with, so a
+it has does nothing, except that `-p hidden` minimizes the recorded float
+again: `reveal.lua` brings a failed pane's float into view without writing
+the state file, so its entry still says `hidden`. `run.sh` keeps the environment it started with, so a
 pane moved into view still closes on success and stays on failure
 (`reveal.lua` finds no float then and does nothing). `wait_pane` closes it
 after a success too, from the status line's sixth field (below).

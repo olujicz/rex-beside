@@ -34,6 +34,9 @@ bad=$(block_of "$(rp_do beside_run label=bad place=hidden argv='["sh","-c","slee
 rp_wait "[ \"\$(layer_state '$bad')\" = normal ]" 10 || rp_fail "bad: not revealed: $(layer "$bad")"
 exists "$bad" || rp_fail "bad: the pane closed"
 [ "$(focused)" = "$RP_BLOCK" ] || rp_fail "bad: focus moved to $(focused)"
+# beside move hides it again.
+cli move bad -p hidden >/dev/null || rp_fail "bad: move -p hidden failed"
+[ "$(layer_state "$bad")" = minimized ] || rp_fail "bad: move left the float $(layer_state "$bad")"
 
 # A quick failure, which Rex would keep anyway, is revealed the same way.
 quick=$(block_of "$(rp_do beside_run label=quick place=hidden argv='["sh","-c","exit 3"]')")
