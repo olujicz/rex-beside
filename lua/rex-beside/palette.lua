@@ -7,6 +7,7 @@ local Editor = core.module("editor")
 local Panes = core.module("panes")
 local Reader = core.module("reader")
 local Review = core.module("review")
+local State = core.module("state")
 local Threads = core.module("threads")
 local Viewer = core.module("viewer")
 
@@ -391,6 +392,36 @@ function Palette.handoff_menu(ctx)
     local to = Palette.picked(rex.ui.pick({ title = "Hand Off Conversation", items = items }))
     if not to then return nil end
     return Threads.handoff(ctx, { to = to })
+end
+
+-- Picker items for the tab's panes that sit in a floating layer: block
+-- ID, label and state. A pane whose float came into view after a failure
+-- is still in its float and is listed too.
+function Palette.hidden_items(ctx)
+    local st = State.tab_state(ctx)
+    local items = {}
+    for _, p in ipairs(Panes.pane_list(ctx)) do
+        local entry = st.tab[p.id]
+        if entry.place == "hidden" and entry.layer_id then
+            items[#items + 1] = { id = p.id, title = p.label, subtitle = p.state }
+        end
+    end
+    return items
+end
+
+-- Asks which hidden pane to show and brings its float into view with
+-- the cursor. Returns { block_id }.
+function Palette.hidden_menu(ctx)
+    local items = Palette.hidden_items(ctx)
+    if #items == 0 then error("no hidden panes in this tab", 0) end
+    local id = Palette.picked(rex.ui.pick({ title = "Show Hidden Pane", items = items }))
+    if not id then return nil end
+    local layer_id = State.tab_state(ctx).tab[id].layer_id
+    core.call(
+        "session.set_layer_state",
+        { session_id = ctx.session_id, layer_id = layer_id, state = "normal", focus = true }
+    )
+    return { block_id = id }
 end
 
 -- The Close Side Panes choices: the finished panes, all of them, or one.

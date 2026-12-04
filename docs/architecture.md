@@ -284,6 +284,11 @@ its stack as before. Without `-p`, a `run` or `watch` replacing a hidden pane
 is hidden too (`opts.hideable`, which only `beside_run` sets; any other
 action asking for `hidden` raises, as does a progress bar).
 
+The palette's Show Hidden Panes… (`beside_show_hidden`, `Palette.hidden_menu`)
+lists entries with `place = "hidden"` and a `layer_id` (a float that came
+into view after a failure too), and sets the picked layer `normal` with
+`focus = true`; the state file is untouched.
+
 `beside move LABEL -p PLACE` (action `beside_move`, `Panes.move_pane`)
 moves a pane whose entry has `hidden = true`, keeping its block and
 process; any other pane is refused, since Rex fixed at creation whether it

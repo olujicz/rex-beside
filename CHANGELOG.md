@@ -14,6 +14,9 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 - `beside move LABEL -p PLACE` brings a pane started with `-p hidden` into
   view (`-p right` or `-p below`) or hides it again (`-p hidden`), keeping
   its command running. Panes started visible can't be moved.
+- The palette's Show Hidden Panes… (`beside_show_hidden`) lists the tab's
+  hidden panes and brings the one you pick into view with the cursor, with
+  no key of its own.
 - The help and README no longer say Rex keeps a pane open whenever its
   command fails: it keeps one only after a failure within a quarter of a
   second.

@@ -232,6 +232,13 @@ local actions = {
         end,
     },
     {
+        name = "beside_show_hidden",
+        title = "Show Hidden Panes…",
+        description = "Asks which hidden pane (started with -p hidden) to show, and brings its float into view with the cursor.",
+        keywords = "show hidden float minimized restore",
+        run = function(actx) return Palette.hidden_menu(actx) end,
+    },
+    {
         name = "beside_status",
         title = "Side Panes…",
         description = "Lists this tab's side panes with what each is doing or how it ended; from the palette, focuses, zooms or closes one.",

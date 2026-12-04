@@ -211,21 +211,22 @@ from the palette or a key, the ones in this table (all but `beside_info`)
 ask for what they need. The file pickers list the most recently changed
 files first, with how long ago each changed.
 
-| Action            | In the palette                                                                                                         |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `beside_run`      | Run Command Beside…: asks for a command and runs it beside you.                                                        |
-| `beside_markdown` | Show Markdown Beside…: picks a Markdown file in this repository.                                                       |
-| `beside_view`     | View File Beside…: opens leaf's own document picker in your folder.                                                    |
-| `beside_play`     | Play Music Beside…: asks for a song, an artist, a link or a file and plays it in leaf.                                 |
-| `beside_edit`     | Edit File Beside…: picks a file in this repository and opens it in your editor.                                        |
-| `beside_review`   | Review Changes Beside…: asks what to review (uncommitted, staged if your tool can, this branch against main).          |
-| `beside_status`   | Side Panes…: lists the side panes with their state; focuses, zooms or closes one.                                      |
-| `beside_close`    | Close Side Panes…: closes the finished panes, all of them (running ones too), or the one you pick; never editors.      |
-| `beside_cowork`   | Cowork Shell: opens the shared shell on the right and moves focus to it.                                               |
-| `beside_agents`   | Other Agents…: lists the other agents, where they work and whether they share your checkout; focuses the one you pick. |
-| `beside_handoff`  | Hand Off Conversation…: asks which agent should continue this pane's conversation, and opens it beside you.            |
-| `beside_resume`   | Resume Conversation…: picks an earlier agent conversation, this folder's first, and opens it beside you.               |
-| `beside_info`     | Reports the version, Markdown viewer, file viewer and editor.                                                          |
+| Action               | In the palette                                                                                                         |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `beside_run`         | Run Command Beside…: asks for a command and runs it beside you.                                                        |
+| `beside_markdown`    | Show Markdown Beside…: picks a Markdown file in this repository.                                                       |
+| `beside_view`        | View File Beside…: opens leaf's own document picker in your folder.                                                    |
+| `beside_play`        | Play Music Beside…: asks for a song, an artist, a link or a file and plays it in leaf.                                 |
+| `beside_edit`        | Edit File Beside…: picks a file in this repository and opens it in your editor.                                        |
+| `beside_review`      | Review Changes Beside…: asks what to review (uncommitted, staged if your tool can, this branch against main).          |
+| `beside_status`      | Side Panes…: lists the side panes with their state; focuses, zooms or closes one.                                      |
+| `beside_close`       | Close Side Panes…: closes the finished panes, all of them (running ones too), or the one you pick; never editors.      |
+| `beside_cowork`      | Cowork Shell: opens the shared shell on the right and moves focus to it.                                               |
+| `beside_agents`      | Other Agents…: lists the other agents, where they work and whether they share your checkout; focuses the one you pick. |
+| `beside_handoff`     | Hand Off Conversation…: asks which agent should continue this pane's conversation, and opens it beside you.            |
+| `beside_resume`      | Resume Conversation…: picks an earlier agent conversation, this folder's first, and opens it beside you.               |
+| `beside_show_hidden` | Show Hidden Panes…: picks a pane started with `-p hidden` and brings its float into view with the cursor.              |
+| `beside_info`        | Reports the version, Markdown viewer, file viewer and editor.                                                          |
 
 More actions back `beside review --comments`, `beside suggest` and
 `beside next`: `beside_review_comments` (Review Comments),

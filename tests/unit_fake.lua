@@ -1626,6 +1626,40 @@ test("file_times stats files in batches", function()
     end
 end)
 
+test("hidden_items lists the tab's hidden panes", function()
+    local ctx = fake:session()
+    local a = open(ctx, "build", { place = "hidden", hideable = true })
+    local b = open(ctx, "tests", { place = "hidden", hideable = true })
+    open(ctx, "logs", { place = "right" })
+    local items = I.hidden_items(ctx)
+    eq(#items, 2, "two hidden")
+    local titles, ids = {}, {}
+    for _, item in ipairs(items) do
+        titles[item.title], ids[item.id] = true, true
+    end
+    eq({ titles.build, titles.tests, ids[a], ids[b] }, { true, true, true, true }, "labels, ids")
+end)
+
+test("showing a hidden pane restores and focuses its float", function()
+    local ctx = fake:session()
+    ctx.origin = "palette"
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    eq(fake:layer_of(id).state, "minimized", "minimized first")
+    local pick = rex.ui.pick
+    rawset(rex.ui, "pick", function(spec) return spec.items[1].id end)
+    local ok, err = pcall(I.hidden_menu, ctx)
+    rawset(rex.ui, "pick", pick)
+    assert(ok, err)
+    eq(fake:layer_of(id).state, "normal", "restored")
+    eq(fake.sessions[ctx.session_id].focused, id, "focused")
+end)
+
+test("show hidden with none", function()
+    local ctx = fake:session()
+    open(ctx, "logs", { place = "right" })
+    fails(function() I.hidden_menu(ctx) end, "no hidden panes in this tab", "none")
+end)
+
 test("the run prompt returns its block and note as a table", function()
     local ctx = fake:session()
     ctx.origin = "palette"

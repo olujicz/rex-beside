@@ -551,6 +551,9 @@ beside keys --install     # add it to your Rex config and reload it
 beside keys --uninstall   # take it out again
 ```
 
+Show Hidden Panes… (palette only, no key) lists panes started with
+`-p hidden` and brings the one you pick into view.
+
 `--install` appends the block, marked `-- >>> rex-beside keys >>>`, to
 `$REX_CONFIG` or `~/.config/rex/init.lua` unless it's there, and changes
 no other line. Change a key by editing its line in the block. See also
