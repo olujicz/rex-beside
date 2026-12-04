@@ -5,6 +5,10 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- A hidden pane whose command succeeded no longer sometimes stays, minimized
+  and finished, on a busy machine. The job that closes it could die from
+  the pane's hangup before it began to ignore it; the same goes for a
+  review pane closing after a review.
 - A review tool that fails keeps its pane open with the error, however
   long it ran first, and `beside review -w` says it failed. Before, one
   that took longer than a quarter of a second to fail lost its pane, and

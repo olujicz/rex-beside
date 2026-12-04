@@ -33,11 +33,13 @@ case $status in
 esac
 # Closing the pane ends this script, so it closes only after this script
 # has exited (Rex keeps the pane until then): rex wait sees the command's
-# status, not a closed pane. The job ignores the hangup and holds none of
-# the terminal open.
+# status, not a closed pane. The job ignores the hangup when this script
+# exits and holds none of the terminal open. It ignores it from the start:
+# HUP is ignored here before the fork, since a trap set inside the job
+# could come too late on a busy machine, and the hangup would kill it.
 close_later() {
+    trap '' HUP
     (
-        trap '' HUP
         sleep 0.3
         rex block close "$REX_BLOCK"
     ) </dev/null >/dev/null 2>&1 &
