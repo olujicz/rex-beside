@@ -12,10 +12,15 @@ local terminal = core.terminal
 
 -- argv wrapped in run.sh, which reports its state to Rex, with message
 -- as what it shows while it runs, when given. With path (the caller's
--- PATH), run.sh and the command find programs where the caller does.
-function Panes.wrap_command(label, argv, message, path)
+-- PATH), run.sh and the command find programs where the caller does. env:
+-- more NAME=VALUE words for run.sh's environment, after PATH.
+function Panes.wrap_command(label, argv, message, path, env)
     local wrapped = {}
-    if path and path ~= "" then wrapped = { "/usr/bin/env", "PATH=" .. path } end
+    if (path and path ~= "") or (env and env[1]) then wrapped = { "/usr/bin/env" } end
+    if path and path ~= "" then wrapped[#wrapped + 1] = "PATH=" .. path end
+    for _, word in ipairs(env or {}) do
+        wrapped[#wrapped + 1] = word
+    end
     for _, arg in ipairs({ "/bin/sh", core.run_script, label, message or "" }) do
         wrapped[#wrapped + 1] = arg
     end
@@ -251,6 +256,57 @@ function Panes.plan_split(ctx, st, opts, replace)
     return { place = place, note = note, anchor = anchor, split = split }
 end
 
+-- Where a hidden pane's float sits when it comes into view, as [x, y, w,
+-- h] fractions of the tab: centred, 60% by 60%.
+Panes.hidden_bounds = { 0.2, 0.15, 0.6, 0.6 }
+
+-- Opens opts.argv (wrapped in run.sh) in a new floating layer of the
+-- caller's tab, minimized at once, without taking focus. Rex keeps the
+-- pane when its command exits; run.sh closes it after a success (unless
+-- opts.hidden_keep) and brings it into view after a failure. Returns its
+-- block ID and layer ID. When it can't be minimized, closes the layer
+-- again and raises.
+function Panes.open_hidden(ctx, st, opts)
+    local env = {
+        "BESIDE_HIDDEN=1",
+        "BESIDE_KEEP=" .. (opts.hidden_keep and "1" or ""),
+        "BESIDE_SESSION=" .. ctx.session_id,
+        "BESIDE_REVEAL=" .. core.reveal_script,
+    }
+    local created = core.call("session.new_layer", {
+        session_id = ctx.session_id,
+        window_id = st.window,
+        bounds = Panes.hidden_bounds,
+        focus = false,
+        layout = rex.layout.block({
+            flavor = terminal .. ".shell",
+            label = opts.label,
+            options = {
+                command = Panes.wrap_command(opts.label, opts.argv, opts.message, opts.path, env),
+                cwd = opts.cwd or core.caller_cwd(ctx),
+                exit = { on_completion = false },
+            },
+        }),
+    })
+    local block_id, layer_id = created.block_ids and created.block_ids[1], created.layer_id
+    if not (block_id and layer_id) then
+        if layer_id then
+            rex.call("session.close_layer", { session_id = ctx.session_id, layer_id = layer_id })
+        end
+        error("Rex created no pane", 0)
+    end
+    local ok, err = pcall(core.call, "session.set_layer_state", {
+        session_id = ctx.session_id,
+        layer_id = layer_id,
+        state = "minimized",
+    })
+    if not ok then
+        rex.call("session.close_layer", { session_id = ctx.session_id, layer_id = layer_id })
+        error(err, 0)
+    end
+    return block_id, layer_id
+end
+
 -- Splits the pane the plan names and starts opts.argv in the new pane;
 -- returns its block ID.
 function Panes.split_pane(ctx, plan, opts)
@@ -327,22 +383,57 @@ function Panes.record_pane(ctx, st, block_id, place, opts, review)
 end
 
 -- Opens argv in a new pane beside the caller and returns its block ID.
--- opts: label, argv (list), place? (right or below), keep? (boolean),
+-- opts: label, argv (list), place? (right, below or hidden), keep? (boolean),
 -- wrap? (report status), message? (what it reports while it runs), path?
 -- (the caller's PATH, with wrap), force? (replace a pane whose command
 -- still runs), cwd?, focus? (move focus to it), detail?, fields?
 -- (merged into its state entry), ratio? (percent of the caller a new
 -- stack takes, instead of setup's ratio), bar_rows? (a progress bar: a
 -- pane this many rows high right below the caller, outside the stacks),
--- bar_cols? (the same, as a column this many columns wide on its right).
+-- bar_cols? (the same, as a column this many columns wide on its right),
+-- hideable? (true for run and watch, the only panes that may be hidden:
+-- opened in a minimized float, see open_hidden), hidden_keep? (a hidden
+-- pane stays after its command succeeds).
+-- Without a place, a hideable pane replacing a hidden one is hidden too.
 -- Returns the block ID and, when the pane
 -- went elsewhere for lack of room, a note saying so.
 function Panes.open_beside(ctx, opts)
     local st = State.tab_state(ctx)
     local review = opts.fields ~= nil and opts.fields.review ~= nil
     local replace = Panes.replace_ids(st, opts.label, review)
+    local fixed = opts.bar_rows or opts.bar_cols
+    local replaced = replace[1] and st.tab[replace[1]]
+    local hidden = opts.place == "hidden"
+        or (
+            opts.place == nil
+            and opts.hideable
+            and not fixed
+            and replaced ~= nil
+            and replaced.place == "hidden"
+        )
+    if hidden then
+        if not opts.hideable then error("only run and watch can be hidden", 0) end
+        if fixed then error("a progress bar can't be hidden", 0) end
+    end
     for _, id in ipairs(replace) do
         Panes.check_not_running(ctx, st, id, opts.label, opts.force)
+    end
+    if hidden then
+        local block_id, layer_id = Panes.open_hidden(ctx, st, opts)
+        -- As below: closed again when it can't be recorded.
+        Panes.close_replaced(ctx, st, replace, block_id, opts.label)
+        local record = {}
+        for k, v in pairs(opts) do
+            record[k] = v
+        end
+        record.fields = { hidden = true, layer_id = layer_id }
+        for k, v in pairs(opts.fields or {}) do
+            record.fields[k] = v
+        end
+        Panes.record_pane(ctx, st, block_id, "hidden", record, review)
+        -- A float is no stack member, but replacing a visible pane left a gap.
+        if replaced and replaced.place ~= "hidden" then Layout.balance(ctx, st) end
+        return block_id
     end
     local plan = Panes.plan_split(ctx, st, opts, replace)
     local block_id = Panes.split_pane(ctx, plan, opts)
@@ -392,21 +483,27 @@ function Panes.pane_list(ctx, label)
     local panes = {}
     for _, id in ipairs(ids) do
         local state, detail = Panes.pane_state(ctx, id, st.tab[id])
-        panes[#panes + 1] =
-            { label = st.blocks[id].label or "", state = state, detail = detail, id = id }
+        panes[#panes + 1] = {
+            label = st.blocks[id].label or "",
+            state = state,
+            detail = detail,
+            id = id,
+            place = st.tab[id].place,
+        }
     end
     return panes
 end
 
--- The same as lines of "label TAB state TAB detail TAB block ID".
+-- The same as lines of "label TAB state TAB detail TAB block ID TAB
+-- place" (right, below, hidden, or empty when not recorded).
 function Panes.status(ctx, label)
     local lines = {}
     for _, p in ipairs(Panes.pane_list(ctx, label)) do
         -- A tab or newline in a detail (a file name, a program's status)
         -- would move the fields bin/beside cuts out of each line.
-        local cells = {}
-        for i, v in ipairs({ p.label, p.state, p.detail, p.id }) do
-            cells[i] = core.printable(tostring(v or ""))
+        local cells, values = {}, { p.label, p.state, p.detail, p.id, p.place }
+        for i = 1, 5 do
+            cells[i] = core.printable(tostring(values[i] or ""))
         end
         lines[#lines + 1] = table.concat(cells, "\t")
     end

@@ -32,7 +32,10 @@ report; `-p below` (a row under you) for output they glance at, and for
 wide output. Open the right-hand pane first. When there is no room,
 beside opens the pane in the other place and says so on stderr: accept
 that, and close finished panes rather than adding more. Running a label
-again with another `-p` moves its pane.
+again with another `-p` moves its pane. `run` and `watch` also take
+`-p hidden`: a minimized float for work only you read (tests you check,
+builds, your own dev server, log tails); it closes on success and comes
+into view by itself on failure. Never hide work the user should follow.
 
 ## Run a command (`output`)
 

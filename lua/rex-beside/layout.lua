@@ -98,7 +98,8 @@ function Layout.window_layout(ctx)
 end
 
 -- place when it is one rex-beside uses now, else nil (older versions saved
--- others, such as left).
+-- others, such as left). hidden (a minimized float) is no stack, so it is
+-- nil here too: tab_place and plan_split skip hidden panes.
 function Layout.valid_place(place)
     if place == "right" or place == "below" then return place end
 end

@@ -66,6 +66,9 @@ local actions = {
             end
             if not args.label or args.label == "" then error("label is required", 0) end
             local argv, keep, message = core.decode_argv(args.argv), core.truthy(args.keep), nil
+            -- A hidden pane is kept only when asked: a watch that settles
+            -- closes, as a run that succeeds does.
+            local hidden_keep = keep
             if core.truthy(args.watch) then
                 argv, message = Panes.watch_argv(args.label, argv, args)
                 keep = true
@@ -77,6 +80,8 @@ local actions = {
                 path = args.search_path,
                 force = core.truthy(args.force),
                 keep = keep,
+                hidden_keep = hidden_keep,
+                hideable = true,
                 wrap = true,
                 cwd = args.cwd,
                 place = args.place,

@@ -49,6 +49,16 @@ cli close placed
 cli run -p left x -- true 2>/dev/null; [ $? -eq 2 ] || rp_fail "-p left accepted"
 cli run -p 2>/dev/null; [ $? -eq 2 ] || rp_fail "-p without a value accepted"
 cli status -p right 2>/dev/null; [ $? -eq 2 ] || rp_fail "--status took -p"
+# Only run and watch take -p hidden, and a progress bar can't be hidden.
+for args in "show -p hidden x.md" "view -p hidden x.pdf" "edit -p hidden x.txt" "review -p hidden"; do
+    # shellcheck disable=SC2086 # split on purpose
+    err=$(cli $args 2>&1)
+    [ $? -eq 2 ] || rp_fail "$args was accepted"
+    case $err in *"only run and watch take -p hidden"*) ;; *) rp_fail "$args: $err" ;; esac
+done
+err=$(cli watch w -p hidden --bar -- true 2>&1)
+[ $? -eq 2 ] || rp_fail "watch --bar -p hidden was accepted"
+case $err in *"can't be hidden"*) ;; *) rp_fail "watch --bar -p hidden: $err" ;; esac
 
 # The command finds programs on the caller's PATH.
 mkdir -p "$RP_TMP/pbin"

@@ -54,6 +54,10 @@ local function open(ctx, label, opts)
         force = opts.force,
         fields = opts.fields,
         detail = opts.detail,
+        keep = opts.keep,
+        hideable = opts.hideable,
+        bar_rows = opts.bar_rows,
+        hidden_keep = opts.hidden_keep,
     })
 end
 
@@ -543,7 +547,10 @@ test("status lists the tab's panes in reading order", function()
     fake:split(ctx.block_id, { label = "user" })
     eq(
         I.status(ctx),
-        table.concat({ "a\tworking\tbuilding\t" .. a, "b\texited\texit 2\t" .. b }, "\n"),
+        table.concat(
+            { "a\tworking\tbuilding\t" .. a .. "\tright", "b\texited\texit 2\t" .. b .. "\tright" },
+            "\n"
+        ),
         "status"
     )
     fake:block(b).process = { last_exit = { error = "signal: killed" } }
@@ -551,6 +558,108 @@ test("status lists the tab's panes in reading order", function()
     fake:block(a).records = {}
     eq(I.pane_list(ctx, "a")[1].state, "running", "running from its process")
     eq(I.pane_list(ctx, "a")[1].detail, "Running a", "detail")
+end)
+
+---------------------------------------------------------------------------
+-- Hidden panes: minimized floats.
+
+local function has(list, value)
+    for _, v in ipairs(list) do
+        if v == value then return true end
+    end
+    return false
+end
+
+test("a hidden pane opens in a minimized float, out of the stacks", function()
+    local ctx = fake:session()
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    local layer = fake:layer_of(id)
+    assert(layer, "in a float")
+    eq(layer.state, "minimized", "minimized")
+    eq(fake:rects(ctx.block_id)[id], nil, "not in the tiled layout")
+    eq(fake:geometry(ctx.block_id), "0 0 100 100", "caller keeps the tab")
+    local call = fake:calls_of("session.new_layer")[1]
+    eq(
+        { call.focus, call.bounds, call.window_id },
+        { false, I.hidden_bounds, fake:block(ctx.block_id).window.id },
+        "new_layer"
+    )
+    eq(call.layout.block.options.exit, { on_completion = false }, "Rex keeps it after exit")
+    local command = fake:block(id).options.command
+    eq(command[1], "/usr/bin/env", "env first")
+    assert(has(command, "BESIDE_HIDDEN=1"), "BESIDE_HIDDEN: " .. json.encode(command))
+    assert(has(command, "BESIDE_SESSION=" .. ctx.session_id), "BESIDE_SESSION")
+    assert(has(command, "BESIDE_KEEP="), "BESIDE_KEEP empty")
+    local saved = state_file()
+    eq(#saved, 1, "one entry")
+    eq(
+        { saved[1].block_id, saved[1].place, saved[1].hidden, saved[1].layer_id },
+        { id, "hidden", true, layer.id },
+        "entry"
+    )
+    eq(#fake:calls_of("session.resize_pane"), 0, "nothing evened out")
+end)
+
+test("a kept hidden pane tells run.sh so", function()
+    local ctx = fake:session()
+    local id = open(ctx, "build", { place = "hidden", hideable = true, hidden_keep = true })
+    assert(has(fake:block(id).options.command, "BESIDE_KEEP=1"), "BESIDE_KEEP=1")
+end)
+
+test("the next pane still picks its stack after a hidden one", function()
+    local ctx = fake:session()
+    open(ctx, "build", { place = "hidden", hideable = true })
+    local id = open(ctx, "logs")
+    eq(fake:geometry(id), "55 0 45 100", "as in a fresh tab")
+    eq(state_file()[2].place, "right", "place")
+end)
+
+test("replacing a hidden pane by label keeps it hidden", function()
+    local ctx = fake:session()
+    local old = open(ctx, "build", { place = "hidden", hideable = true })
+    local id = open(ctx, "build", { hideable = true, force = true })
+    assert(id ~= old, "a new pane")
+    assert(fake:block(old) == nil, "the old one closed")
+    eq(fake:layer_of(id) and fake:layer_of(id).state, "minimized", "in a minimized float")
+    local saved = state_file()
+    eq(#saved, 1, "one build entry")
+    eq({ saved[1].block_id, saved[1].place }, { id, "hidden" }, "entry")
+end)
+
+test("only run and watch can be hidden", function()
+    local ctx = fake:session()
+    fails(
+        function() open(ctx, "x", { place = "hidden" }) end,
+        "only run and watch can be hidden",
+        "not hideable"
+    )
+    fails(
+        function() open(ctx, "x", { place = "hidden", hideable = true, bar_rows = 4 }) end,
+        "a progress bar can't be hidden",
+        "bar"
+    )
+    eq(#fake:calls_of("session.new_layer"), 0, "nothing opened")
+    eq(state_file(), {}, "nothing recorded")
+end)
+
+test("a hidden pane that can't be minimized is closed again", function()
+    local ctx = fake:session()
+    fake.refuse = { ["session.set_layer_state"] = "refused" }
+    local ok, err = pcall(open, ctx, "build", { place = "hidden", hideable = true })
+    fake.refuse = nil
+    assert(not ok, "fails")
+    assert(tostring(err):find("refused", 1, true), tostring(err))
+    eq(#fake:calls_of("session.close_layer"), 1, "layer closed")
+    eq(fake:labelled(ctx, "build"), nil, "no pane left")
+    eq(state_file(), {}, "nothing recorded")
+end)
+
+test("status reports a hidden pane's place", function()
+    local ctx = fake:session()
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    local line = I.status(ctx)
+    local suffix = "\t" .. id .. "\thidden"
+    eq(line:sub(-#suffix), suffix, "ends in the place")
 end)
 
 ---------------------------------------------------------------------------
@@ -836,14 +945,15 @@ test("doctor_report compares the command with the module and counts failures", f
     eq(other_failed, failed + 1, "counted")
 end)
 
-test("status lines keep four fields when a detail has tabs, newlines or escapes", function()
+test("status lines keep five fields when a detail has tabs, newlines or escapes", function()
     local ctx = fake:session()
     local id = open(ctx, "a")
     fake:block(id).records = { { state = "working", msg = "a\tb\nc\27]52;c;eA==\7" } }
     local line = I.status(ctx)
-    eq(select(2, line:gsub("\t", "")), 3, "three tabs: " .. line)
+    eq(select(2, line:gsub("\t", "")), 4, "four tabs: " .. line)
     assert(not line:find("[\n\27\7]"), "no newline or control: " .. line)
-    eq(line:match("[^\t]+$"), id, "the block ID last")
+    eq(line:match("([^\t]+)\t[^\t]+$"), id, "the block ID fourth")
+    eq(line:match("[^\t]+$"), "right", "the place last")
 end)
 
 test("a pane Rex can't close stays recorded", function()

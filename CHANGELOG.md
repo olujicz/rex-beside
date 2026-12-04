@@ -5,6 +5,18 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside run` and `beside watch` take `-p hidden`: the pane opens in a
+  minimized floating layer of your tab, out of sight. It closes when its
+  command succeeds (or a watch settles, or either is stopped); when the
+  command fails, it comes into view by itself without taking focus. `-k`
+  keeps a succeeded one, still hidden; `-w` reads its output, then closes
+  it. `beside status` marks such panes `[hidden]`. `--bar` can't be hidden.
+- The help and README no longer say Rex keeps a pane open whenever its
+  command fails: it keeps one only after a failure within a quarter of a
+  second.
+- The module's protocol is 3 (status lines gained the pane's place, and
+  `beside_run` takes `place=hidden`): run `rex config reload` after
+  updating.
 - `beside play FILE|URL|WORDS...` plays an audio file, a YouTube,
   SoundCloud, Bandcamp or Spotify link, or the best match for some words
   in leaf, in a `music` pane just big enough for the player's controls:
