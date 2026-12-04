@@ -5,6 +5,10 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- A review tool that fails keeps its pane open with the error, however
+  long it ran first, and `beside review -w` says it failed. Before, one
+  that took longer than a quarter of a second to fail lost its pane, and
+  the review said nothing was reviewed.
 - New agent feature `hidden` (on by default; `setup{ agent = { hidden = false } }`
   turns it off): agents run background work only they read in a hidden
   pane, and say when a failure brings one into view.

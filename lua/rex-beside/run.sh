@@ -12,6 +12,9 @@
 # pane after a success or a stop), BESIDE_SESSION and BESIDE_REVEAL (reveal.lua).
 # Then a success or a stop closes the pane (unless kept), and any other status brings
 # it into view, so a failure is never missed.
+#
+# With BESIDE_CLOSE_UNLESS_FAILED=1 (a visible pane Rex keeps after any
+# exit), a success or a stop closes the pane and a failure leaves it open.
 label=$1 msg=$2
 shift 2
 # shellcheck source=lua/rex-beside/status.sh
@@ -44,5 +47,7 @@ if [ "${BESIDE_HIDDEN:-}" = 1 ]; then
         0 | 130 | 143) [ -n "${BESIDE_KEEP:-}" ] || close_later ;;
         *) rex do "$BESIDE_REVEAL" >/dev/null 2>&1 ;;
     esac
+elif [ "${BESIDE_CLOSE_UNLESS_FAILED:-}" = 1 ]; then
+    case $status in 0 | 130 | 143) close_later ;; esac
 fi
 exit "$status"

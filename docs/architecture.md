@@ -388,6 +388,12 @@ status is 0 and the status line's sixth field is `hidden` (the entry's
 `place`, which `beside status` marks `[hidden]` while it is in a float),
 unless `-k` was given.
 
+A review pane is opened with `keep_failed`: Rex keeps it after any exit
+and `run.sh` gets `BESIDE_CLOSE_UNLESS_FAILED=1`, so it closes the pane
+the same way after a status of 0, 130 or 143 and leaves it open after a
+failure. A tool that fails after the 250 ms then still shows its error,
+and `beside review -w` reports the failure instead of "nothing reviewed".
+
 ## Editors
 
 `beside edit` opens one editor pane per tab, labelled `editor`:

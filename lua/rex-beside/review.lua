@@ -484,6 +484,9 @@ function Review.open_review(ctx, args)
         place = args.place,
         ratio = (core.M.config or {}).review_ratio,
         wrap = true,
+        -- A tool that fails keeps its pane, so the error shows and
+        -- review_comments reports it instead of "nothing reviewed".
+        keep_failed = true,
         detail = ("Reviewing %s changes with %s"):format(scope, tool.name),
         fields = { review = record },
     })
@@ -546,8 +549,8 @@ function Review.review_comments(ctx, args)
         record.tool,
         function(name) return Viewer.find_executable(name, args.search_path) end
     )
-    -- A tool that failed leaves its pane open with the error (Rex keeps a
-    -- failed pane): the user never saw a review, so there is no answer.
+    -- A tool that failed leaves its pane open with the error (opened with
+    -- keep_failed): the user never saw a review, so there is no answer.
     if core.program_state(ctx.session_id, block_id) == "error" then
         error(("%s exited with an error; see the review pane"):format(tool.name), 0)
     end

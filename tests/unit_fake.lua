@@ -58,6 +58,7 @@ local function open(ctx, label, opts)
         hideable = opts.hideable,
         bar_rows = opts.bar_rows,
         hidden_keep = opts.hidden_keep,
+        keep_failed = opts.keep_failed,
     })
 end
 
@@ -571,6 +572,21 @@ local function has(list, value)
     end
     return false
 end
+
+test("keep_failed: Rex keeps the pane and run.sh closes it unless it failed", function()
+    local ctx = fake:session()
+    local id = open(ctx, "review", { keep_failed = true })
+    eq(fake:block(id).options.exit, { on_completion = false }, "Rex keeps it after exit")
+    local command = fake:block(id).options.command
+    eq(command[1], "/usr/bin/env", "env first")
+    assert(has(command, "BESIDE_CLOSE_UNLESS_FAILED=1"), "flag: " .. json.encode(command))
+    -- With keep, the pane stays anyway: run.sh is not told to close it.
+    local kept = open(ctx, "other", { keep_failed = true, keep = true })
+    assert(not has(fake:block(kept).options.command, "BESIDE_CLOSE_UNLESS_FAILED=1"), "kept")
+    -- Without it, nothing changes.
+    local plain = open(ctx, "plain")
+    eq(fake:block(plain).options.exit, nil, "Rex closes a plain pane")
+end)
 
 test("a hidden pane opens in a minimized float, out of the stacks", function()
     local ctx = fake:session()
