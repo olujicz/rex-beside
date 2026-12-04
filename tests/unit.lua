@@ -418,7 +418,13 @@ eq({
     I.line_is_empty("\239\144\178 ls"),
     I.line_is_empty("\239\144\178"),
     I.line_is_empty("é "),
-}, { false, false, false }, "icon prompt with text, no space after it, a non-icon character")
+    I.line_is_empty("\243\176\128 "),
+}, {
+    false,
+    false,
+    false,
+    false,
+}, "icon prompt with text, no space after it, a non-icon character, a cut-off icon")
 eq({
     I.line_is_empty("~/p ❯ ls"),
     I.line_is_empty(""),
@@ -1338,7 +1344,7 @@ do
         { "x1" },
         "search lines"
     )
-    local now = I.iso_time("2026-11-30T12:00:00Z")
+    local now = I.epoch("2026-11-30T12:00:00Z")
     eq(I.pane_conversation(all, "/r", "claude-code", { now = now }).atuin_id, "c1", "by harness")
     eq(
         I.pane_conversation(all, "/r", nil, { started = now - 90, now = now }).atuin_id,
@@ -1388,9 +1394,10 @@ do
             updated_at = "2026-11-29T09:00:00Z",
         },
     }
-    local now = I.iso_time("2026-11-30T12:00:00Z")
-    eq(I.iso_time("1970-01-02T00:00:01Z"), 86401, "iso time")
-    eq(I.iso_time("2026-11-30T12:58:00+01:00"), now - 120, "iso time with an offset")
+    local now = I.epoch("2026-11-30T12:00:00Z")
+    eq(I.epoch("1970-01-02T00:00:01Z"), 86401, "iso time")
+    eq(I.epoch("2026-11-30T12:00:00.313+00:00"), now, "atuin's time with fractions")
+    eq(I.epoch("2026-11-30T12:58:00+01:00"), now - 120, "iso time with an offset")
     eq(I.lstart_time("Mon Nov 30 12:00:00 2026"), now, "ps start time")
     eq(I.lstart_time("Tue Dec  1 00:00:00 2026"), now + 12 * 3600, "padded day")
     eq(I.lstart_time("junk"), nil, "not a start time")

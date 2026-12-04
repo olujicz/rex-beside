@@ -22,6 +22,18 @@ The shell side only does what needs the caller's shell. Everything about
 panes is decided in Lua, so the palette actions and `rex do` get the same
 behaviour as the command.
 
+`bin/beside` reads every command's options in one loop. `edit`, `handoff`
+and `resume` take only a few of them and refuse any other at once; `edit`'s
+files are moved to the end of the arguments as they are read.
+
+`beside doctor` is split the same way. The lines about the module (its
+version, viewers, editor, review tool, features, state file, `setup{}`
+options and Atuin) come from the `beside_doctor` action
+(`Config.doctor_report`). The script checks what needs no Rex server, so
+that the report still helps outside a pane: `rex` itself, the pane, the
+agent skill and session-start hooks in the caller's `CLAUDE_CONFIG_DIR`,
+`CODEX_HOME` and home folder, the keys and `jq`.
+
 ### Lua modules
 
 `init.lua` registers the actions. Each other module holds one concern and
@@ -31,7 +43,10 @@ table before and after the module is loaded, so modules use each other
 without `require` cycles; `init.lua` loads them all before any action runs.
 Tests reach every module's functions through one view,
 `require("rex-beside")._internal`; setting a function there replaces it in
-the module that owns it.
+the module that owns it. So that the replacement reaches every caller,
+modules call another module's functions and core's helpers (`core.call`,
+`core.exec_ok`, `core.list_blocks`, …) through the table when they run,
+never through a local copy made when the module loads.
 
 | Module     | Concern                                                                                   |
 | ---------- | ----------------------------------------------------------------------------------------- |
@@ -65,12 +80,15 @@ the module that owns it.
    stderr. Rex fills in the caller's pane from `REX_BLOCK`. No JSON is read
    or written in sh, and `rex do` never types the arguments, so they arrive
    exactly as given.
-3. The `beside_run` action reads the tab's state, picks a place, splits a
-   pane there and starts `run.sh tests npm test` in it.
+3. The `beside_run` action calls `Panes.open_beside`, which reads the
+   tab's state, finds the panes the new one replaces (`replace_ids`),
+   picks a place and the pane to split (`plan_split`), splits it and
+   starts `run.sh tests npm test` in the new pane (`split_pane`).
 4. `run.sh` reports `working` with the
    [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status),
    runs the command, then reports `done`, `error` or `idle`.
-5. The action records the pane in the state file, evens out the stack and
+5. The action closes the panes it replaces (`close_replaced`), records
+   the new pane in the state file (`record_pane`), evens out the stack and
    returns the block ID, which the client prints. Evening out is only for
    looks: when it fails, Rex's log says so and the action still succeeds.
    Anything that fails between the split and the record closes the new
@@ -94,6 +112,27 @@ pane's text and exits with the command's status.
 
 Outside Rex (no `REX_BLOCK`), `bin/beside` runs a `-- CMD` in the current
 terminal; everything else says it needs Rex.
+
+## When an action fails
+
+Whether a failure raises depends on whether the action has changed
+anything yet:
+
+- **Before anything changes** (bad arguments, a pane it may not replace,
+  a Rex call that fails), the action raises. `core.call` raises for a
+  failed Rex call; the client prints the error as `beside: …` and exits 1.
+- **Between opening a pane and recording it**, the action closes the new
+  pane again (`core.undo_split`) and raises the error that stopped it,
+  never the error of that close, so no pane stays open unrecorded.
+- **After the action took place**, it doesn't raise: the caller would be
+  told it failed. What the user should know (the pane went elsewhere)
+  goes in the result's `note`, which the client prints on stderr; what is
+  only for looks (evening out the stacks, `Layout.balance`: each resize Rex
+  refuses, while the others still run) is logged with
+  `rex.log("warn", …)`.
+- **Questions that may have no answer** (a pane's process, size, status or
+  screen through `core.terminal_call`, the sessions to look at for
+  `agents`) return nil, and the caller takes nil as "not known".
 
 ## The state file
 
@@ -342,9 +381,11 @@ view of the pane:
   doesn't show the text.
 - **`beside next`** polls `beside_cowork_next`, every 0.5 s at first, then
   every 1 s and 2 s while nothing happens. That reads the
-  trimmed `text` format with `max_bytes`, and when the scrollback is longer
-  than one read, its last 900 KB with `blob_read`. `seen` is a byte offset
-  into that text: the end of the lines already reported. The first look
+  trimmed `text` format with `max_bytes` (`Cowork.screen_text`): all of it
+  when it is short, else only its end with `blob_read`, from just before
+  `seen` (16 KB the first time), reading further back, up to its last
+  900 KB, while `seen_anchor` (below) isn't in what it read. `seen` is a
+  byte offset into the text: the end of the lines already reported. The first look
   only sets it. Rex drops a terminal's oldest lines once its scrollback
   (about 64 MiB) is full, which moves every offset back, so `seen_anchor`
   keeps the 256 bytes before `seen`: each look finds `seen` again as the
@@ -382,7 +423,8 @@ message and `updated_at` come from the root record of the pane's
 in the server, so both use the server's clock. The report's columns are
 program, state, session, folder, branch, relation, since and message;
 new ones go at the end. `--peek` finds the row or block the same way and
-prints the last 20 lines of `Cowork.screen_text`, read-only.
+prints the last 20 lines of `Cowork.screen_text`, read-only: it reads
+the last 16 KB, and further back only while that holds 20 lines or fewer.
 
 ## Threads
 

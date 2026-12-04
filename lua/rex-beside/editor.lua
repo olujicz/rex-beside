@@ -6,7 +6,6 @@ local Editor = core.module("editor")
 local Panes = core.module("panes")
 local State = core.module("state")
 local Viewer = core.module("viewer")
-local call, exec_ok = core.call, core.exec_ok
 
 -- A target as typed: FILE, FILE:LINE or FILE:LINE:COL, relative to cwd.
 -- A name that exists as given wins over reading a line from it.
@@ -101,7 +100,10 @@ end
 
 -- Sends a --remote-expr to the Neovim on socket. Returns ok and its output.
 function Editor.nvim_expr(nvim, socket, expr)
-    local ok, result = exec_ok({ nvim, "--server", socket, "--remote-expr", expr }, { timeout = 2 })
+    local ok, result = core.exec_ok(
+        { nvim, "--server", socket, "--remote-expr", expr },
+        { timeout = 2 }
+    )
     return ok, ok and (result.stdout:gsub("\n$", "")) or nil
 end
 
@@ -175,7 +177,7 @@ local function edit_nvim(ctx, editor, targets, focus, place, cwd)
     -- an editor since.
     local socket = new_socket()
     local dir = socket:match("^(.*)/[^/]+$")
-    local ok, listing = exec_ok({ "/bin/ls", dir })
+    local ok, listing = core.exec_ok({ "/bin/ls", dir })
     local names = {}
     for name in (ok and listing.stdout or ""):gmatch("[^\n]+") do
         names[#names + 1] = name

@@ -8,7 +8,6 @@ local Panes = core.module("panes")
 local Review = core.module("review")
 local Threads = core.module("threads")
 local Viewer = core.module("viewer")
-local exec_ok = core.exec_ok
 
 function Palette.interactive(ctx) return ctx and (ctx.origin == "palette" or ctx.origin == "key") end
 
@@ -86,7 +85,7 @@ end
 function Palette.project_files(cwd, glob, search_path)
     local root = cwd
     local git = Viewer.git(search_path)
-    local in_repo, repo = exec_ok({ git, "-C", cwd, "rev-parse", "--show-toplevel" })
+    local in_repo, repo = core.exec_ok({ git, "-C", cwd, "rev-parse", "--show-toplevel" })
     local files = {}
     if in_repo then
         root = repo.stdout:gsub("\n$", "")
@@ -106,7 +105,7 @@ function Palette.project_files(cwd, glob, search_path)
             argv[#argv + 1] = "--"
             argv[#argv + 1] = glob
         end
-        local listed_ok, listed = exec_ok(argv)
+        local listed_ok, listed = core.exec_ok(argv)
         local seen = {}
         for name in (listed_ok and listed.stdout or ""):gmatch("[^%z]+") do
             -- A file with unmerged changes is listed once per stage.
@@ -116,7 +115,7 @@ function Palette.project_files(cwd, glob, search_path)
             end
         end
     else
-        local found_ok, found = exec_ok(Palette.find_argv(cwd, glob))
+        local found_ok, found = core.exec_ok(Palette.find_argv(cwd, glob))
         for line in (found_ok and found.stdout or ""):gmatch("[^\n]+") do
             files[#files + 1] = Palette.relative(cwd, line)
         end
@@ -420,7 +419,7 @@ end
 function Palette.review_base(cwd, search_path)
     local program = Viewer.git(search_path)
     local function git(...)
-        local ok, result = exec_ok({ program, "-C", cwd, ... })
+        local ok, result = core.exec_ok({ program, "-C", cwd, ... })
         return ok and (result.stdout:gsub("\n$", "")) or nil
     end
     local current = git("rev-parse", "--abbrev-ref", "HEAD")

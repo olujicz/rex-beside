@@ -332,6 +332,36 @@ test("panes rex-beside didn't open are never replaced", function()
     eq(#state_file(), 4, "only rex-beside's panes recorded")
 end)
 
+test("replace_ids says why it refuses each kind of pane", function()
+    local function refusal(entry, review)
+        local st = {
+            window = "w",
+            blocks = { b = { block_id = "b", window_id = "w", label = "x" } },
+            tab = { b = entry },
+        }
+        local ok, err = pcall(I.replace_ids, st, "x", review)
+        return ok and "replaced" or err
+    end
+    eq({
+        refusal(nil),
+        refusal({ editor = "nvim" }),
+        refusal({ review = {} }),
+        refusal({ review = {} }, true),
+        refusal({ agent = "codex" }),
+        refusal({ cowork = true }),
+        refusal({}),
+    }, {
+        'a pane labelled "x" that rex-beside can\'t replace is already in this tab'
+            .. " (one it didn't open, or the one you're running in); use another label",
+        "the x pane is an editor, which rex-beside never replaces; use another label",
+        "the x pane is a review, which only a new review replaces; use another label",
+        "replaced",
+        "the x pane holds an agent conversation, which rex-beside never replaces; close it first",
+        "the x pane is the shared shell, which rex-beside never replaces; use another label",
+        "replaced",
+    }, "refusals")
+end)
+
 test("a pane that can't be recorded is closed again", function()
     local ctx = fake:session()
     local before = #fake:calls_of("session.new_split")
@@ -577,6 +607,31 @@ test("a call holding the lock says it is still working", function()
     eq(io.open(lock, "r"), nil, "the lock is still removed after beats")
 end)
 
+test("_internal overrides of call, exec_ok and list_blocks reach every module", function()
+    local ctx = fake:session()
+    local call, exec_ok, list_blocks = I.call, I.exec_ok, I.list_blocks
+    local seen = {}
+    I.call = function(...)
+        seen.call = true
+        return call(...)
+    end
+    I.exec_ok = function(...)
+        seen.exec_ok = true
+        return exec_ok(...)
+    end
+    I.list_blocks = function(...)
+        seen.list_blocks = true
+        return list_blocks(...)
+    end
+    local ok, err = pcall(function()
+        open(ctx, "a") -- panes and layout: call; state: list_blocks
+        I.find_executable("sh", "/bin") -- viewer: exec_ok
+    end)
+    I.call, I.exec_ok, I.list_blocks = call, exec_ok, list_blocks
+    assert(ok, err)
+    eq(seen, { call = true, exec_ok = true, list_blocks = true }, "overrides seen")
+end)
+
 test("a failure after the split never leaves an unrecorded pane", function()
     local ctx = fake:session()
     local close_blocks = I.close_blocks
@@ -600,6 +655,76 @@ test("evening out failing doesn't fail an action that took place", function()
         if log[1] == "warn" and log[2]:find("no view", 1, true) then warned = true end
     end
     assert(warned, "logged")
+end)
+
+test("a cowork shell that can't be recorded fails with why, even when it won't close", function()
+    local ctx = fake:session()
+    local save = I.save_state
+    I.save_state = function(_, _, changed)
+        fake:block(changed[1].block_id).refuse_close = true
+        error("disk full", 0)
+    end
+    local ok, err = pcall(I.open_cowork, ctx, {})
+    I.save_state = save
+    eq({ ok, err }, { false, "disk full" }, "the save's error")
+end)
+
+test("a resize Rex refuses while evening out is logged, and the rest still run", function()
+    local ctx = fake:session()
+    open(ctx, "a")
+    open(ctx, "b")
+    fake.refuse = { ["session.resize_pane"] = "refused" }
+    local before = #fake.calls
+    local ok, err = pcall(open, ctx, "c")
+    fake.refuse = nil
+    assert(ok, err)
+    local resizes = 0
+    for i = before + 1, #fake.calls do
+        if fake.calls[i].method == "session.resize_pane" then resizes = resizes + 1 end
+    end
+    assert(resizes >= 2, "every step tried, not only the first: " .. resizes)
+    local warned = false
+    for _, log in ipairs(fake.logs) do
+        if log[1] == "warn" and log[2]:find("refused", 1, true) then warned = true end
+    end
+    assert(warned, "logged")
+end)
+
+test("doctor_report compares the command with the module and counts failures", function()
+    local function report(script_version, script_protocol)
+        return I.doctor_report({}, {
+            search_path = fake.tmp .. "/empty",
+            script_version = script_version,
+            script_protocol = script_protocol,
+        })
+    end
+    local v, p = M.version, tostring(M.protocol)
+    local lines, failed = report(v, p)
+    eq(lines[1], "ok    module " .. v .. " loaded in Rex", "same version")
+    eq(
+        lines[#lines],
+        "WARN  atuin not found; install it for captured threads, or use beside handoff --brief FILE AGENT",
+        "no atuin"
+    )
+    local fails = 0
+    for _, line in ipairs(lines) do
+        if line:sub(1, 5) == "FAIL " then fails = fails + 1 end
+    end
+    eq(failed, fails, "the count of FAIL lines")
+    eq(
+        report("9.9.9", p)[1],
+        "WARN  module " .. v .. " loaded in Rex, but this command is 9.9.9; fix: rex config reload",
+        "another version"
+    )
+    local other, other_failed = report("9.9.9", "99")
+    eq(
+        other[1],
+        "FAIL  module "
+            .. v
+            .. " loaded in Rex, but this command is 9.9.9; fix: rex config reload, or update the module",
+        "another protocol"
+    )
+    eq(other_failed, failed + 1, "counted")
 end)
 
 test("status lines keep four fields when a detail has tabs, newlines or escapes", function()
@@ -953,6 +1078,71 @@ test("agents in one folder keep their order by block ID", function()
         end
         eq(ids, want, "by block ID")
     end
+end)
+
+-- n lines of filler, about 100 bytes each, then more.
+local function long_screen(n, more)
+    local lines, filler = {}, ("x"):rep(95)
+    for i = 1, n do
+        lines[i] = ("%04d "):format(i % 10000) .. filler
+    end
+    for _, line in ipairs(more) do
+        lines[#lines + 1] = line
+    end
+    return lines
+end
+
+test("next keeps its place in a scrollback longer than one read", function()
+    local ctx = fake:session()
+    local _, b = cowork(ctx)
+    b.lines = long_screen(12000, { "~ $ ls", "a  b", "~ $ " })
+    I.cowork_next(ctx)
+    -- The scrollback is full: the oldest lines go as new ones come.
+    b.lines = long_screen(11000, { "~ $ ls", "a  b", "~ $ pwd", "/home", "~ $ " })
+    for i = 1, 11000 do
+        b.lines[i] = ("%04d "):format((i + 1000) % 10000) .. ("x"):rep(95)
+    end
+    eq(
+        I.cowork_next(ctx),
+        { header = "finished (exit unknown)", output = "~ $ pwd\n/home", ready = "yes" },
+        "only the new lines"
+    )
+    eq(I.cowork_next(ctx), { ready = "no" }, "nothing re-reported")
+    -- clear: a shorter screen without what was reported is all new.
+    b.lines = { "~ $ date", "today", "~ $ " }
+    eq(I.cowork_next(ctx).output, "~ $ date\ntoday", "after clear")
+end)
+
+test("agents --peek reads the end of a scrollback longer than one read", function()
+    local ctx = fake:session()
+    local _, b = two_agents(ctx)
+    local tail = {}
+    for i = 1, 20 do
+        tail[i] = "end " .. i
+    end
+    b.lines = long_screen(12000, tail)
+    b.lines[#b.lines + 1] = ""
+    eq(I.agents_peek(ctx, fake.tmp, nil, b.id), table.concat(tail, "\n"), "the last 20 lines")
+end)
+
+test("next and agents --peek read the end of a long scrollback, not all of one read", function()
+    local ctx = fake:session()
+    local _, shell = cowork(ctx)
+    shell.lines = long_screen(12000, { "~ $ ls", "a  b", "~ $ " })
+    fake.bytes_read = 0
+    I.cowork_next(ctx)
+    assert(fake.bytes_read < 100000, "first look read " .. fake.bytes_read)
+    shell.lines[#shell.lines] = "~ $ pwd"
+    shell.lines[#shell.lines + 1] = "/home"
+    shell.lines[#shell.lines + 1] = "~ $ "
+    fake.bytes_read = 0
+    eq(I.cowork_next(ctx).output, "~ $ pwd\n/home", "reported")
+    assert(fake.bytes_read < 100000, "a look read " .. fake.bytes_read)
+    local _, b = two_agents(ctx)
+    b.lines = long_screen(12000, { "end" })
+    fake.bytes_read = 0
+    I.agents_peek(ctx, fake.tmp, nil, b.id)
+    assert(fake.bytes_read < 100000, "peek read " .. fake.bytes_read)
 end)
 
 test("agents --peek prints the end of an agent's screen, read-only", function()

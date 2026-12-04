@@ -36,7 +36,7 @@ out=$(REX_BLOCK=$other_block rex do "$RP_HARNESS" --action beside_close force=1 
 # setup registers the actions and binds no keys.
 check() { rex config check "$RP_REPO/tests/fixtures/$1" 2>&1; }
 check init_plain.lua | grep -qx 'bindings: 0' || rp_fail "bindings: $(check init_plain.lua | head -5)"
-check init_plain.lua | grep -qx 'actions: 16' || rp_fail "actions: $(check init_plain.lua | head -7)"
+check init_plain.lua | grep -qx 'actions: 17' || rp_fail "actions: $(check init_plain.lua | head -7)"
 # The keys block binds ten chords Rex accepts.
 env -u REX_BLOCK REX_CONFIG=/nonexistent "$RP_REPO/bin/beside" keys | sed 1d >"$RP_TMP/init_keys.lua"
 check() { rex config check "$1" 2>&1; }

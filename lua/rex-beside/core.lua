@@ -134,14 +134,25 @@ end
 
 local terminal = "com.superlogical.terminal"
 
-local function call(method, params)
+-- Modules call these, and exec_ok below, as core.call and so on when they
+-- run, never through a local copy, so a test's override in _internal
+-- reaches them.
+function C.call(method, params)
     local result, err = rex.call(method, params)
     if not result then error(method .. ": " .. tostring(err), 0) end
     return result
 end
 
-local function list_blocks(session_id)
-    return call("session.list_blocks", { session_id = session_id }).blocks or {}
+-- Closes block_id, a pane just opened that couldn't be recorded, and
+-- raises err. A pane missing from the state file is one rex-beside would
+-- never touch again. When closing fails too, err still says why.
+function C.undo_split(ctx, block_id, err)
+    rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
+    error(err, 0)
+end
+
+function C.list_blocks(session_id)
+    return C.call("session.list_blocks", { session_id = session_id }).blocks or {}
 end
 
 function C.caller_window(ctx, blocks)
@@ -200,7 +211,7 @@ function C.program_state(session_id, block_id)
 end
 
 -- Days from 1970-01-01 to a date (Howard Hinnant's days_from_civil).
-local function days_from_civil(y, m, d)
+function C.days_from_civil(y, m, d)
     y = m <= 2 and y - 1 or y
     local era = math.floor(y / 400)
     local yoe = y - era * 400
@@ -218,7 +229,7 @@ function C.epoch(s)
     local y, mo, d, h, mi, sec, rest =
         s:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)[T ](%d%d):(%d%d):(%d%d)[%.%d]*(.*)$")
     if not y then return nil end
-    local t = days_from_civil(tonumber(y), tonumber(mo), tonumber(d)) * 86400
+    local t = C.days_from_civil(tonumber(y), tonumber(mo), tonumber(d)) * 86400
         + tonumber(h) * 3600
         + tonumber(mi) * 60
         + tonumber(sec)
@@ -254,7 +265,7 @@ function C.one_line(text, max)
 end
 
 function C.focus_block(ctx, block_id)
-    call("session.focus_block", { session_id = ctx.session_id, block_id = block_id })
+    C.call("session.focus_block", { session_id = ctx.session_id, block_id = block_id })
 end
 
 function C.file_exists(path)
@@ -273,9 +284,9 @@ function C.home_short(path, home)
     return path
 end
 
-local function truthy(v) return v == true or v == "1" or v == "true" end
+function C.truthy(v) return v == true or v == "1" or v == "true" end
 
-local function exec_ok(argv, opts)
+function C.exec_ok(argv, opts)
     local result = rex.exec(argv, opts)
     return result and result.ok, result
 end
@@ -289,10 +300,6 @@ C.watch_script = dir .. "/watch.sh"
 C.database_script = dir .. "/database.sh"
 
 C.M = M
-C.call = call
-C.list_blocks = list_blocks
-C.truthy = truthy
-C.exec_ok = exec_ok
 C.terminal = terminal
 
 return C

@@ -729,13 +729,21 @@ end
 
 function Fake:call(method, params)
     self.calls[#self.calls + 1] = { method = method, params = params }
+    -- Set refuse[METHOD] to an error message to make every call of it fail.
+    if self.refuse and self.refuse[method] then return nil, self.refuse[method] end
     local name = method:match("^" .. terminal:gsub("%.", "%%.") .. "%.(.+)$")
     if name then
         local fn = term[name]
         if not fn then return nil, "unknown method " .. method end
         local b, err = block_of(self, params)
         if not b then return nil, err end
-        return fn(self, b, params.args or {})
+        local result, why = fn(self, b, params.args or {})
+        -- How much screen text (not vt) the module has read, for tests of
+        -- how much it reads.
+        if result and (params.args or {}).format ~= "vt" then
+            self.bytes_read = (self.bytes_read or 0) + #(result.content or result.data or "")
+        end
+        return result, why
     end
     local fn = api[method:gsub("%.", "_")]
     if not fn then return nil, "unknown method " .. method end

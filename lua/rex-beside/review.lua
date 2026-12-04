@@ -428,12 +428,11 @@ end
 
 -- ---- Opening a review and reading it back ---------------------------------
 
-local exec_ok = core.exec_ok
-
 -- The root of the git repository cwd is in, with git from search_path.
 -- Raises when it isn't in one.
 local function repo_of(cwd, search_path)
-    local ok, root = exec_ok({ Viewer.git(search_path), "-C", cwd, "rev-parse", "--show-toplevel" })
+    local ok, root =
+        core.exec_ok({ Viewer.git(search_path), "-C", cwd, "rev-parse", "--show-toplevel" })
     if not ok then error(cwd .. " is not in a git repository", 0) end
     return (root.stdout:gsub("\n$", ""))
 end

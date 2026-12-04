@@ -5,6 +5,8 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside doctor` reads Atuin's readiness right when `setup{}` has
+  warnings, instead of reporting an unknown status.
 - `beside edit FILE -p` with no place after `-p` is a usage error instead
   of taking the first file as the place.
 - `beside show` and `beside view` say when they can't enter a file's
