@@ -27,7 +27,7 @@ a warning and falls back to the default, so a typo never stops the rest of
 `init.lua` from loading.
 
 `agent` turns off the features agents use on their own: `changes`, `plans`,
-`output`, `slow_work`, `cowork`, `files`, `agents` and `threads`. All are on unless you
+`output`, `slow_work`, `hidden`, `cowork`, `files`, `agents` and `threads`. All are on unless you
 set one to `false`. The README's
 [Agent features](../README.md#agent-features) says what each covers.
 

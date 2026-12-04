@@ -626,6 +626,7 @@ require("rex-beside").setup{
     plans = true,      -- plans and reports they write in the Markdown pane
     output = true,     -- dev servers, tests and logs in a pane to watch
     slow_work = true,  -- a pane for work that takes a while (-w --timeout, beside watch)
+    hidden = true,     -- background work only they read, in a minimized float (-p hidden)
     cowork = true,     -- work with you in a shared shell for deploys and production changes
     files = true,      -- open files for you with beside edit or view
     agents = true,     -- check for other agents before editing; clean up worktrees

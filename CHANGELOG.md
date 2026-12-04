@@ -5,6 +5,9 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- New agent feature `hidden` (on by default; `setup{ agent = { hidden = false } }`
+  turns it off): agents run background work only they read in a hidden
+  pane, and say when a failure brings one into view.
 - `beside run` and `beside watch` take `-p hidden`: the pane opens in a
   minimized floating layer of your tab, out of sight. It closes when its
   command succeeds (or a watch settles, or either is stopped); when the

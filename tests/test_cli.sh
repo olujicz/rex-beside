@@ -209,12 +209,13 @@ rm "$XDG_STATE_HOME/rex-beside/panes.json"
 # doctor --features lists what agents use on their own; setup's agent turns
 # some off, doctor shows each, and the session-start hook passes the list on.
 out=$(cli doctor --features) || rp_fail "doctor --features failed: $out"
-[ "$(printf '%s\n' "$out" | grep -c ' on ')" = 8 ] || rp_fail "doctor --features by default: $out"
-[ "$(cli doctor | grep -c '^ok    feature [a-z_]* *on ')" = 8 ] || rp_fail "doctor features lines: $(cli doctor)"
+[ "$(printf '%s\n' "$out" | grep -c ' on ')" = 9 ] || rp_fail "doctor --features by default: $out"
+[ "$(cli doctor | grep -c '^ok    feature [a-z_]* *on ')" = 9 ] || rp_fail "doctor features lines: $(cli doctor)"
 off=$(rp_harness_with features "{ agent = { slow_work = false, agents = false } }")
 fcli() { REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$off "$RP_REPO/bin/beside" "$@"; }
 out=$(fcli doctor --features) || rp_fail "doctor --features with some off failed: $out"
 printf '%s\n' "$out" | grep -q '^slow_work  off  ' || rp_fail "doctor --features slow_work: $out"
+printf '%s\n' "$out" | grep -q '^hidden     on   ' || rp_fail "doctor --features hidden: $out"
 printf '%s\n' "$out" | grep -q '^changes    on   ' || rp_fail "doctor --features changes: $out"
 fcli doctor | grep -q "^ok    feature slow_work  off  " || rp_fail "doctor slow_work off: $(fcli doctor)"
 [ "$(fcli --features)" = "$(fcli doctor --features)" ] || rp_fail "0.1.0's --features differs"
