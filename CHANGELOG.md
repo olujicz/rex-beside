@@ -7,7 +7,9 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 - `beside play FILE|URL|WORDS...` plays an audio file, a YouTube,
   SoundCloud, Bandcamp or Spotify link, or the best match for some words
-  in leaf, in a `music` pane beside you; another one replaces it. The
+  in leaf, in a `music` pane just big enough for the player's controls:
+  a strip below you or a column beside you, whichever takes less of your
+  pane. Another one replaces it in the same slot. The
   palette's Play Music Beside… asks what to play.
 - `beside agents` finds an agent while it runs another program in its
   pane, such as `git` or a test, and knows the Antigravity CLI (`agy`)

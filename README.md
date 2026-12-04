@@ -328,8 +328,10 @@ beside play daft punk around the world           # the best match on YouTube Mus
 ```
 
 `play` needs a [leaf](https://leaf.dipxsy.app) that plays (`leaf upgrade`).
-There's one music pane per tab, labelled `music`; playing something else
-replaces it. A file that exists is played; other words are searched for,
+There's one music pane per tab, labelled `music`, just big enough for the
+player's controls: a strip about 10 rows high below you or a column about
+30 wide beside you, whichever takes less of your pane (`-p below` or
+`-p right` picks one). Playing something else replaces it. A file that exists is played; other words are searched for,
 except a path starting with `/`, `./` or `../`, which must exist. From the
 palette, Play Music Beside… asks what to play.
 

@@ -191,19 +191,21 @@ function Panes.plan_split(ctx, st, opts, replace)
         win = zoomed and { cols, rows } or { cols / caller[3], rows / caller[4] }
         cols, rows = caller[3] * win[1], caller[4] * win[2]
     end
+    local fixed = opts.bar_rows or opts.bar_cols
     local wanted = opts.bar_rows and "below"
+        or opts.bar_cols and "right"
         or opts.place
         or replaced_place
         or Layout.tab_place(st)
         or Layout.side_place(cols, rows, cw, ch)
     if not Layout.valid_place(wanted) then error("place must be right or below", 0) end
     local pct = opts.ratio or config.ratio or Config.default_ratio
-    local in_place = replaced_place == wanted and not opts.bar_rows
+    local in_place = replaced_place == wanted and not fixed
     local shell, shell_rect = Layout.cowork_beside(st, rects, ctx.block_id)
     -- A new pane goes in the other place when there is no room for a
     -- readable one where it was wanted.
     local place, note = wanted, nil
-    if not in_place and win and not opts.bar_rows then
+    if not in_place and win and not fixed then
         place = Layout.roomy_place(wanted, function(p)
             local members = {}
             for _, id in ipairs(Layout.stack_members(st, rects, p)) do
@@ -223,15 +225,21 @@ function Panes.plan_split(ctx, st, opts, replace)
     -- Where in it: in place of the replaced pane, after the stack's last
     -- pane, or (to start the stack) beside the caller, or on the right
     -- after the cowork shell, so the shell stays next to the caller.
-    -- A progress bar always goes right below the caller, at its own height.
+    -- A progress bar always goes right below the caller, at its own height,
+    -- and a fixed column right beside it, at its own width.
     local members = Layout.stack_members(st, rects, place)
     local anchor, split = ctx.block_id, nil
     if in_place then anchor = replace[1] end
-    if anchor == ctx.block_id and members[1] and not opts.bar_rows then
-        anchor = members[#members]
-    end
-    if opts.bar_rows then
+    if anchor == ctx.block_id and members[1] and not fixed then anchor = members[#members] end
+    if fixed and replaced and replaced.bar and replaced.place == place then
+        -- In the slot of the bar or column it replaces, which closes after:
+        -- the new one takes all of it, so it keeps that size.
+        anchor = replace[1]
+        split = core.split_params(place, 95)
+    elseif opts.bar_rows then
         split = Layout.bar_split(rows, opts.bar_rows)
+    elseif opts.bar_cols then
+        split = Layout.column_split(cols, opts.bar_cols)
     elseif anchor == ctx.block_id and place == "right" and shell then
         anchor = shell
         split = { direction = "horizontal", side = "after", ratio = 0.5 }
@@ -290,7 +298,7 @@ function Panes.record_pane(ctx, st, block_id, place, opts, review)
         place = place,
         window_id = st.window,
         detail = opts.detail,
-        bar = opts.bar_rows and true or nil,
+        bar = (opts.bar_rows or opts.bar_cols) and true or nil,
     }
     for k, v in pairs(opts.fields or {}) do
         entry[k] = v
@@ -325,7 +333,8 @@ end
 -- still runs), cwd?, focus? (move focus to it), detail?, fields?
 -- (merged into its state entry), ratio? (percent of the caller a new
 -- stack takes, instead of setup's ratio), bar_rows? (a progress bar: a
--- pane this many rows high right below the caller, outside the stacks).
+-- pane this many rows high right below the caller, outside the stacks),
+-- bar_cols? (the same, as a column this many columns wide on its right).
 -- Returns the block ID and, when the pane
 -- went elsewhere for lack of room, a note saying so.
 function Panes.open_beside(ctx, opts)

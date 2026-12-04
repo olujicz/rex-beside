@@ -3,6 +3,7 @@
 -- music in leaf (beside play).
 local core = require("rex-beside.core")
 local M = core.M
+local Layout = core.module("layout")
 local Markdown = core.module("markdown")
 local Panes = core.module("panes")
 local Reader = core.module("reader")
@@ -164,10 +165,18 @@ function Reader.play_detail(target, home)
     return "Playing " .. target
 end
 
+-- The music pane's size: leaf's player shows its controls from 9 rows
+-- and 29 columns. Asked for 12 by 33, Rex gives it about 10 by 30: the
+-- split's ratio also covers the panes' borders, and rounds down.
+Reader.music_rows, Reader.music_cols = 12, 33
+
 -- Plays an audio file, a link (YouTube, SoundCloud, Bandcamp, Spotify) or
 -- the best match for some words in leaf, in the pane labelled music; a
--- second one replaces it. args: target (an absolute path, a link or
--- words), cwd? (the caller's), search_path?, place?
+-- second one replaces it. It is a strip music_rows high right below the
+-- caller or a column music_cols wide beside it: the one place asks for,
+-- else the one that takes the smaller share of the caller. An ordinary
+-- pane when the caller is too small for that. args: target (an absolute path, a link or words), cwd?
+-- (the caller's), search_path?, place?
 -- Only the leaf reader plays, whatever setup's file_viewer says.
 function Reader.play(ctx, args)
     core.require_local(ctx)
@@ -191,12 +200,29 @@ function Reader.play(ctx, args)
     if not help:find("leaf play", 1, true) then
         error("playing music needs a newer leaf (leaf upgrade)", 0)
     end
+    local strip, column
+    local cols, rows = core.caller_size(ctx)
+    local fits_column = cols and cols >= Reader.music_cols + Layout.min_cols
+    local fits_strip = rows and rows >= Reader.music_rows + Layout.min_rows
+    local place = args.place
+    if not place and fits_column and fits_strip then
+        place = Reader.music_cols / cols < Reader.music_rows / rows and "right" or "below"
+    end
+    if place == "right" then
+        column = fits_column and Reader.music_cols or nil
+    elseif place == "below" or fits_strip then
+        strip = fits_strip and Reader.music_rows or nil
+    elseif fits_column then
+        column = Reader.music_cols
+    end
     local block_id, note = Panes.open_beside(ctx, {
         label = "music",
         detail = Reader.play_detail(target),
         argv = { leaf, "play", target },
         cwd = cwd,
         place = args.place,
+        bar_rows = strip,
+        bar_cols = column,
     })
     return { block_id = block_id, note = note }
 end

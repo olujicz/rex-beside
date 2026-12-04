@@ -189,6 +189,15 @@ function Layout.bar_split(rows, bar_rows)
     return { direction = "vertical", side = "after", ratio = ratio }
 end
 
+-- The split for a fixed column of bar_cols columns right beside a caller
+-- of cols columns: the caller keeps the rest. Without the size, or when
+-- the caller is too narrow for that, the column takes a fifth.
+function Layout.column_split(cols, bar_cols)
+    local ratio = 0.8
+    if cols and cols >= bar_cols + Layout.min_cols then ratio = 1 - (bar_cols + 0.5) / cols end
+    return { direction = "horizontal", side = "after", ratio = ratio }
+end
+
 -- Evens out each of the tab's stacks.
 -- Evening out is only for looks: it runs after panes were opened or closed
 -- and recorded, so a failure there is logged, never raised to the caller,

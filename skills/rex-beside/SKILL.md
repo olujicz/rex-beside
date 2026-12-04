@@ -123,12 +123,13 @@ beside edit -p right config/server.toml:12
 Only when the user asks for music:
 
 ```sh
-beside play -p below daft punk around the world   # the best match on YouTube Music
-beside play -p below https://youtu.be/…           # YouTube, SoundCloud, Bandcamp, Spotify
-beside play -p below ~/Music/song.mp3             # an audio file
+beside play daft punk around the world   # the best match on YouTube Music
+beside play https://youtu.be/…           # YouTube, SoundCloud, Bandcamp, Spotify
+beside play ~/Music/song.mp3             # an audio file
 ```
 
-There's one `music` pane: playing something else replaces it, and
+It opens just big enough for its controls, as a strip below you or a
+column beside you, whichever takes less room; leave out `-p`. There's one `music` pane: playing something else replaces it, and
 `beside close music` stops it. If it says leaf needs upgrading, tell the
 user to run `leaf upgrade`. Keys to tell them: `space` pause, `←/→` seek,
 `↑/↓` volume, `q` quit.

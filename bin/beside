@@ -146,10 +146,11 @@ Usage: beside play [-p PLACE] FILE|URL|WORDS...
 
 Plays an audio file, a YouTube, SoundCloud, Bandcamp or Spotify link, or
 the best match on YouTube Music for WORDS, with leaf from leaf.dipxsy.app,
-in the pane labelled music. There is one: playing something else replaces
-it. A FILE that exists is played; any other words are searched for, except
+in the pane labelled music, just big enough for the player's controls: a
+strip about 10 rows high below you or a column about 30 wide beside you,
+whichever takes less of your pane (-p below or -p right picks one). There is one: playing something else replaces it. A FILE that exists is played; any other words are searched for, except
 a path starting with /, ./ or ../, which must exist. After -- every
-argument is a word. -p is as for beside run.
+argument is a word.
 EOF
             ;;
         edit)

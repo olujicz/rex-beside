@@ -215,7 +215,43 @@ test("a progress bar is a short row below the caller, outside the stacks", funct
     eq(fake:geometry(b), "0 93 100 7", "the bar is not evened out")
     -- Replaced, it stays as high.
     local b2 = bar("ci")
-    eq(fake:geometry(b2), "0 92 55 8", "a new bar below the caller")
+    eq(fake:geometry(b2), "0 93 100 7", "in the old bar's slot, as high")
+end)
+
+test("music plays in the smaller of a strip below and a column beside", function()
+    local dir = os.tmpname()
+    os.remove(dir)
+    os.execute("mkdir -p " .. dir)
+    local leaf = assert(io.open(dir .. "/leaf", "w"))
+    leaf:write(
+        "#!/bin/sh\necho 'Usage: leaf [open] [file.pdf]'; echo '       leaf play <file | link | words>'\n"
+    )
+    leaf:close()
+    os.execute("chmod +x " .. dir .. "/leaf")
+    local function play(ctx, place)
+        return I.play(ctx, { target = "some song", search_path = dir, place = place }).block_id
+    end
+    -- 300 by 60: 33 columns are a smaller share than 12 rows.
+    local wide = fake:session()
+    eq(fake:geometry(play(wide)), "89 0 11 100", "a 33-column column")
+    eq(fake:geometry(play(wide)), "89 0 11 100", "replaced in its slot, as wide")
+    -- 100 by 60: 12 rows are the smaller share.
+    local tall = fake:session({ cols = 100 })
+    eq(fake:geometry(play(tall)), "0 79 100 21", "a 12-row strip")
+    eq(fake:geometry(play(tall)), "0 79 100 21", "replaced in its slot, as high")
+    eq(fake:geometry(play(fake:session(), "below")), "0 79 100 21", "-p below: the strip")
+    eq(
+        fake:geometry(play(fake:session({ cols = 100 }), "right")),
+        "67 0 34 100",
+        "-p right: the column"
+    )
+    -- Too small for either: an ordinary pane.
+    eq(
+        fake:geometry(play(fake:session({ cols = 60, rows = 15 }))),
+        "0 55 100 45",
+        "an ordinary pane"
+    )
+    os.execute("rm -rf " .. dir)
 end)
 
 test("a pane that replaces a progress bar picks its own place", function()
