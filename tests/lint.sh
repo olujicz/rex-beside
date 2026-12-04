@@ -22,11 +22,16 @@ step() { # NAME CMD...: runs CMD and reports it
     fi
 }
 
+# Prettier reads .gitignore but not .git/info/exclude, so it would check
+# local files git ignores; give it the files git would commit instead.
+prettier_files=$(git ls-files -co --exclude-standard)
+
 shell_files=$(grep -l '^#!/bin/sh' bin/* ./*.sh tests/*.sh .githooks/* demo/*.sh demo/project/*.sh lua/rex-beside/*.sh hooks/*.sh)
 
 if [ -n "$fix" ]; then
     stylua lua tests types
-    prettier --log-level warn --write .
+    # shellcheck disable=SC2086 # file names without spaces
+    prettier --log-level warn --ignore-unknown --write $prettier_files
 fi
 step stylua stylua --check lua tests types
 lls_log=tests/tmp/lls.$$
@@ -34,5 +39,6 @@ step lua-language-server lua-language-server --check . --checklevel=Information 
 rm -rf "$lls_log"
 # shellcheck disable=SC2086 # file names without spaces
 step shellcheck shellcheck $shell_files
-step prettier prettier --check --log-level warn .
+# shellcheck disable=SC2086 # file names without spaces
+step prettier prettier --check --log-level warn --ignore-unknown $prettier_files
 exit $status
