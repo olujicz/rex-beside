@@ -409,8 +409,11 @@ view of the pane:
 ## Agents
 
 `beside agents` attaches to each Rex session to list its panes and reads
-each terminal's foreground process. It matches the program name against
-known agents. It reads the command line with `ps` when an interpreter such
+each terminal's process report: the foreground process, then the
+processes it runs under (`ancestors`, nearest first), so an agent running
+`git` in the foreground still counts (`Agents.pane_agent` returns the
+agent's own process, whose folder and pid the report and handoffs use). It
+matches the program name against known agents. It reads the command line with `ps` when an interpreter such
 as node or python runs the agent: only the script counts (the first word
 after the interpreter's options, or the package after `npx`/`npm exec`),
 named after an agent written for that interpreter or inside its package,

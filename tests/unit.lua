@@ -774,6 +774,31 @@ eq(I.agent_name(proc("-claude")), "claude", "login-style argv0")
 eq(I.agent_name(proc("/Users/x/.local/bin/codex")), "codex", "argv0 with a folder")
 eq(I.agent_name(proc("fish")), nil, "not an agent")
 eq(I.agent_name({}), nil, "no foreground")
+eq(I.agent_name(proc("agy")), "agy", "Antigravity CLI")
+eq(I.agent_name(proc("/x/node_modules/opencode-ai/bin/.opencode")), "opencode", "an alias")
+local login = { argv0 = "login", name = "login" }
+local claude = { argv0 = "claude", name = "2.1.0", cwd = "/r" }
+local _, found = I.pane_agent({
+    foreground = { argv0 = "git" },
+    ancestors = { { argv0 = "-fish" }, claude, login },
+})
+eq(found, claude, "the agent a pane's foreground runs under")
+eq(
+    I.pane_agent({ foreground = { argv0 = "git" }, ancestors = { { argv0 = "-fish" }, claude } }),
+    "claude",
+    "its name"
+)
+eq(
+    I.pane_agent({ foreground = { argv0 = "codex" }, ancestors = { claude } }),
+    "codex",
+    "nearest first"
+)
+eq(
+    I.pane_agent({ foreground = { argv0 = "vim" }, ancestors = { { argv0 = "-zsh" }, login } }),
+    nil,
+    "none"
+)
+eq(I.pane_agent(nil), nil, "no process report")
 local repo_a = { top = "/r", common = "/r/.git" }
 eq(
     I.checkout_relation(repo_a, { top = "/r", common = "/r/.git" }),

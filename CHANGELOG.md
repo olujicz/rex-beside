@@ -3,6 +3,13 @@
 Versions follow [Semantic Versioning](https://semver.org). Releases are
 tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
+## Unreleased
+
+- `beside agents` finds an agent while it runs another program in its
+  pane, such as `git` or a test, and knows the Antigravity CLI (`agy`)
+  and OpenCode started from its npm package. Handoffs find such an
+  agent's conversation too.
+
 ## 0.3.0 (2026-12-04)
 
 - `beside watch --bar` on Linux no longer puts a blank line after each

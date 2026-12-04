@@ -1216,6 +1216,9 @@ test("a Claude Code pane's conversation from its session file", function()
     eq(I.pane_info(process, "codex").session_id, nil, "only Claude Code's")
     session_file("Thu Jan  1 00:00:00 1970")
     eq(I.pane_info(process, "claude-code").session_id, nil, "another process with that pid")
+    session_file(lstart)
+    local under = { home = home, foreground = { pid = 1 } }
+    eq(I.pane_info(under, "claude-code", { pid = pid }).session_id, "s-mine", "the agent's process")
 end)
 
 test("next names a full-screen program once", function()
