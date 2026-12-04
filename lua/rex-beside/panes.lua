@@ -273,7 +273,7 @@ function Panes.open_hidden(ctx, st, opts)
         "BESIDE_SESSION=" .. ctx.session_id,
         "BESIDE_REVEAL=" .. core.reveal_script,
     }
-    local created = core.call("session.new_layer", {
+    local created, why = rex.call("session.new_layer", {
         session_id = ctx.session_id,
         window_id = st.window,
         bounds = Panes.hidden_bounds,
@@ -288,6 +288,17 @@ function Panes.open_hidden(ctx, st, opts)
             },
         }),
     })
+    if not created then
+        why = tostring(why)
+        -- A Rex from before floating layers has no such method.
+        if why:find("method_not_found", 1, true) or why:find("unknown method", 1, true) then
+            error(
+                "hidden panes need a newer Rex, one with floating layers; update Rex or use -p right or -p below",
+                0
+            )
+        end
+        error("session.new_layer: " .. why, 0)
+    end
     local block_id, layer_id = created.block_ids and created.block_ids[1], created.layer_id
     if not (block_id and layer_id) then
         if layer_id then

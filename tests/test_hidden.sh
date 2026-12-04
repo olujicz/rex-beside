@@ -61,6 +61,14 @@ sleep 0.5
 exists "$kept" || rp_fail "kept: the pane closed"
 [ "$(layer_state "$kept")" = minimized ] || rp_fail "kept: float is $(layer_state "$kept")"
 
+# keep=1: a stopped command (130) stays too, still hidden.
+stopped=$(block_of "$(rp_do beside_run label=stopped keep=1 place=hidden argv='["sh","-c","exit 130"]')")
+rp_wait "rp_do beside_status label=stopped | jq -r .report | grep -q '	idle	'" 10 ||
+    rp_fail "stopped: never idle: $(rp_do beside_status label=stopped)"
+sleep 0.5
+exists "$stopped" || rp_fail "stopped: a kept pane closed"
+[ "$(layer_state "$stopped")" = minimized ] || rp_fail "stopped: float is $(layer_state "$stopped")"
+
 # Closing a running hidden pane by label removes it and its float.
 run=$(block_of "$(rp_do beside_run label=run place=hidden argv='["sleep","60"]')")
 rp_do beside_close label=run >/dev/null || rp_fail "close: failed"

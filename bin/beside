@@ -859,20 +859,27 @@ end
 local setup = "add require(\"rex-beside\").setup{} to your Rex init.lua, or run rex config reload"
 local script = os.getenv("REX_BESIDE_SCRIPT")
 if script and script ~= "" and not pcall(dofile, script) then fail(setup) end
+local version = os.getenv("BESIDE_VERSION")
+-- Versions may differ (a patch release before rex config reload); the
+-- protocol may not.
+local function check_protocol(info)
+    if info.protocol ~= tonumber(os.getenv("BESIDE_PROTOCOL")) then
+        local loaded = info.version and info.version ~= version and info.version .. "," or "older,"
+        fail("the rex-beside module loaded in Rex is " .. loaded .. " but this command is "
+            .. version .. "; run rex config reload, or update the module")
+    end
+end
 local result, err = rex.invoke(action, args)
 if not result then
     err = tostring(err)
     if err:find("defines no action", 1, true) then fail(setup) end
+    -- An older module may reject what this command sends; say so then.
+    local info = action ~= "beside_info" and rex.invoke("beside_info", {})
+    if type(info) == "table" then check_protocol(info) end
     fail(err)
 end
 if type(result) ~= "table" then result = {} end
-local version = os.getenv("BESIDE_VERSION")
--- Versions may differ (a patch release before rex config reload); the
--- protocol may not.
-if result.protocol ~= tonumber(os.getenv("BESIDE_PROTOCOL")) then
-    fail("the rex-beside module loaded in Rex is " .. tostring(result.version or "older") .. ", but this command is "
-        .. version .. "; run rex config reload, or update the module")
-end
+check_protocol(result)
 if result.note then io.stderr:write("beside: ", tostring(result.note), "\n") end
 for _, field in ipairs(fields) do
     local value = result[field]

@@ -416,7 +416,10 @@ function Palette.hidden_menu(ctx)
     if #items == 0 then error("no hidden panes in this tab", 0) end
     local id = Palette.picked(rex.ui.pick({ title = "Show Hidden Pane", items = items }))
     if not id then return nil end
-    local layer_id = State.tab_state(ctx).tab[id].layer_id
+    -- The pane may have closed while the menu was open.
+    local entry = State.tab_state(ctx).tab[id]
+    if not (entry and entry.layer_id) then error("that hidden pane has closed", 0) end
+    local layer_id = entry.layer_id
     core.call(
         "session.set_layer_state",
         { session_id = ctx.session_id, layer_id = layer_id, state = "normal", focus = true }

@@ -12,7 +12,7 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
   minimized floating layer of your tab, out of sight. It closes when its
   command succeeds (or a watch settles, or either is stopped); when the
   command fails, it comes into view by itself without taking focus. `-k`
-  keeps a succeeded one, still hidden; `-w` reads its output, then closes
+  keeps a succeeded or stopped one, still hidden; `-w` reads its output, then closes
   it. `beside status` marks such panes `[hidden]`. `--bar` can't be hidden.
 - `beside move LABEL -p PLACE` brings a pane started with `-p hidden` into
   view (`-p right` or `-p below`) or hides it again (`-p hidden`), keeping
@@ -20,6 +20,11 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 - The palette's Show Hidden Panes… (`beside_show_hidden`) lists the tab's
   hidden panes and brings the one you pick into view with the cursor, with
   no key of its own.
+- On a Rex without floating layers, `-p hidden` says it needs a newer Rex
+  instead of failing with Rex's raw error.
+- When the module loaded in Rex is too old for what a command sends,
+  beside says to run `rex config reload` instead of only showing the
+  module's error.
 - The help and README no longer say Rex keeps a pane open whenever its
   command fails: it keeps one only after a failure within a quarter of a
   second.
