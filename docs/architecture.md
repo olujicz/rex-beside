@@ -127,7 +127,8 @@ anything yet:
 - **After the action took place**, it doesn't raise: the caller would be
   told it failed. What the user should know (the pane went elsewhere)
   goes in the result's `note`, which the client prints on stderr; what is
-  only for looks (evening out the stacks, `Layout.balance`) is logged with
+  only for looks (evening out the stacks, `Layout.balance`: each resize Rex
+  refuses, while the others still run) is logged with
   `rex.log("warn", …)`.
 - **Questions that may have no answer** (a pane's process, size, status or
   screen through `core.terminal_call`, the sessions to look at for

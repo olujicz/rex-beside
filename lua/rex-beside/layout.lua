@@ -204,14 +204,18 @@ function Layout.balance_now(ctx, st)
     for _, place in ipairs({ "right", "below" }) do
         local direction = Layout.stack_direction(place)
         local members = Layout.stack_members(st, rects, place)
+        -- A resize Rex refuses is logged; the others still run.
         for _, step in ipairs(Layout.balance_steps(tree, members, direction)) do
-            core.call("session.resize_pane", {
+            local ok, err = pcall(core.call, "session.resize_pane", {
                 session_id = ctx.session_id,
                 direction = direction,
                 before_block_id = step.before,
                 after_block_id = step.after,
                 ratio = step.ratio,
             })
+            if not ok then
+                rex.log("warn", "beside: couldn't even out the panes: " .. tostring(err))
+            end
         end
     end
 end

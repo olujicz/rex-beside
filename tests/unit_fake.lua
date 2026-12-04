@@ -669,14 +669,20 @@ test("a cowork shell that can't be recorded fails with why, even when it won't c
     eq({ ok, err }, { false, "disk full" }, "the save's error")
 end)
 
-test("a resize Rex refuses while evening out is logged", function()
+test("a resize Rex refuses while evening out is logged, and the rest still run", function()
     local ctx = fake:session()
     open(ctx, "a")
     open(ctx, "b")
     fake.refuse = { ["session.resize_pane"] = "refused" }
+    local before = #fake.calls
     local ok, err = pcall(open, ctx, "c")
     fake.refuse = nil
     assert(ok, err)
+    local resizes = 0
+    for i = before + 1, #fake.calls do
+        if fake.calls[i].method == "session.resize_pane" then resizes = resizes + 1 end
+    end
+    assert(resizes >= 2, "every step tried, not only the first: " .. resizes)
     local warned = false
     for _, log in ipairs(fake.logs) do
         if log[1] == "warn" and log[2]:find("refused", 1, true) then warned = true end
