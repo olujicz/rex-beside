@@ -200,10 +200,10 @@ bar_line() {
 
 # fit TEXT: TEXT cut to a column short of the pane's width, counted in
 # bytes so it is the same with every cut, and never halfway through a
-# character.
+# character. GNU cut ends what clean prints with a newline and BSD cut
+# doesn't: the command substitution drops it, so there is one either way.
 fit() {
-    clean "$1" "$((cols - 1))"
-    printf '\n'
+    printf '%s\n' "$(clean "$1" "$((cols - 1))")"
 }
 
 # spinner: a frame for tick.

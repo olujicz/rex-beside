@@ -89,7 +89,9 @@ SH
     pty() {
         cmd="stty rows $2 cols $3; NO_COLOR=1 sh '$RP_REPO/lua/rex-beside/watch.sh' '$4' 1 20 \"grep -q '3 of'\" '' cat 1 -- sh '$RP_TMP/long.sh' '$RP_TMP/$1.n'"
         if script --version >/dev/null 2>&1; then
-            script -qec "$cmd" "$RP_TMP/$1.raw" </dev/null >/dev/null 2>&1 # util-linux
+            # util-linux writes "Script started/done" lines into the
+            # typescript even with -q, but not to its own output.
+            script -qec "$cmd" /dev/null </dev/null >"$RP_TMP/$1.raw" 2>/dev/null # util-linux
         else
             script -q "$RP_TMP/$1.raw" sh -c "$cmd" </dev/null >/dev/null 2>&1 # BSD
         fi
