@@ -120,6 +120,79 @@ test("fake splits, resizes and closes like Rex", function()
     assert(err, "closing twice fails")
 end)
 
+local function floating_layers(session_id)
+    local view = assert(rex.call("session.view", { session_id = session_id }))
+    local out = {}
+    for _, layer in ipairs(view.windows[1].layers) do
+        if layer.kind == "floating" then out[#out + 1] = layer end
+    end
+    return out
+end
+
+test("fake floats a new layer, minimizes and closes it", function()
+    local ctx = fake:session()
+    local reply = assert(rex.call("session.new_layer", {
+        session_id = ctx.session_id,
+        window_id = fake:block(ctx.block_id).window.id,
+        bounds = { 0.1, 0.1, 0.5, 0.5 },
+        focus = false,
+        layout = { block = { label = "hid" } },
+    }))
+    local id = reply.block_ids[1]
+    assert(reply.layer_id and id, "layer and block")
+    eq(fake:block(id).label, "hid", "label")
+    eq(fake:layer_of(id).id, reply.layer_id, "layer_of")
+    local layers = floating_layers(ctx.session_id)
+    eq(#layers, 1, "one layer")
+    eq(
+        { layers[1].layer_id, layers[1].kind, layers[1].state, layers[1].layout },
+        { reply.layer_id, "floating", nil, nil },
+        "floating"
+    )
+    eq(layers[1].blocks, { { block_id = id, label = "hid" } }, "blocks")
+    assert(rex.call("session.set_layer_state", {
+        session_id = ctx.session_id,
+        layer_id = reply.layer_id,
+        state = "minimized",
+    }))
+    eq(floating_layers(ctx.session_id)[1].state, "minimized", "minimized")
+    local listed
+    for _, b in ipairs(rex.call("session.list_blocks", { session_id = ctx.session_id }).blocks) do
+        if b.block_id == id then listed = b end
+    end
+    eq(listed and listed.window_id, fake:block(ctx.block_id).window.id, "listed")
+    assert(rex.call("block.close", { session_id = ctx.session_id, block_id = id }))
+    eq(#floating_layers(ctx.session_id), 0, "layer gone")
+    eq(fake:layer_of(id), nil, "no layer_of")
+    assert(fake:block(ctx.block_id), "caller survives")
+end)
+
+test("fake moves a block into a float and back", function()
+    local ctx = fake:session()
+    local a = fake:split(ctx.block_id, { label = "a" })
+    local reply = assert(rex.call("session.float_block", {
+        session_id = ctx.session_id,
+        block_id = a.id,
+        bounds = { 0.2, 0.2, 0.4, 0.4 },
+    }))
+    assert(reply.layer_id, "layer_id")
+    eq(fake:rects(ctx.block_id)[a.id], nil, "left the tiled layout")
+    eq(fake:geometry(ctx.block_id), "0 0 100 100", "caller fills the tab")
+    eq(#floating_layers(ctx.session_id), 1, "floating")
+    assert(rex.call("session.move_block", {
+        session_id = ctx.session_id,
+        block_id = a.id,
+        anchor_block_id = ctx.block_id,
+        direction = "horizontal",
+        side = "after",
+        ratio = 0.5,
+    }))
+    assert(fake:rects(ctx.block_id)[a.id], "back in the tiled layout")
+    eq(fake:geometry(a.id), "50 0 50 100", "right half")
+    eq(#floating_layers(ctx.session_id), 0, "empty layer removed")
+    eq(fake:layer_of(a.id), nil, "no layer_of")
+end)
+
 ---------------------------------------------------------------------------
 -- Where panes go.
 
