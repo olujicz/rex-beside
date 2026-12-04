@@ -1074,6 +1074,71 @@ test("agents in one folder keep their order by block ID", function()
     end
 end)
 
+-- n lines of filler, about 100 bytes each, then more.
+local function long_screen(n, more)
+    local lines, filler = {}, ("x"):rep(95)
+    for i = 1, n do
+        lines[i] = ("%04d "):format(i % 10000) .. filler
+    end
+    for _, line in ipairs(more) do
+        lines[#lines + 1] = line
+    end
+    return lines
+end
+
+test("next keeps its place in a scrollback longer than one read", function()
+    local ctx = fake:session()
+    local _, b = cowork(ctx)
+    b.lines = long_screen(12000, { "~ $ ls", "a  b", "~ $ " })
+    I.cowork_next(ctx)
+    -- The scrollback is full: the oldest lines go as new ones come.
+    b.lines = long_screen(11000, { "~ $ ls", "a  b", "~ $ pwd", "/home", "~ $ " })
+    for i = 1, 11000 do
+        b.lines[i] = ("%04d "):format((i + 1000) % 10000) .. ("x"):rep(95)
+    end
+    eq(
+        I.cowork_next(ctx),
+        { header = "finished (exit unknown)", output = "~ $ pwd\n/home", ready = "yes" },
+        "only the new lines"
+    )
+    eq(I.cowork_next(ctx), { ready = "no" }, "nothing re-reported")
+    -- clear: a shorter screen without what was reported is all new.
+    b.lines = { "~ $ date", "today", "~ $ " }
+    eq(I.cowork_next(ctx).output, "~ $ date\ntoday", "after clear")
+end)
+
+test("agents --peek reads the end of a scrollback longer than one read", function()
+    local ctx = fake:session()
+    local _, b = two_agents(ctx)
+    local tail = {}
+    for i = 1, 20 do
+        tail[i] = "end " .. i
+    end
+    b.lines = long_screen(12000, tail)
+    b.lines[#b.lines + 1] = ""
+    eq(I.agents_peek(ctx, fake.tmp, nil, b.id), table.concat(tail, "\n"), "the last 20 lines")
+end)
+
+test("next and agents --peek read the end of a long scrollback, not all of one read", function()
+    local ctx = fake:session()
+    local _, shell = cowork(ctx)
+    shell.lines = long_screen(12000, { "~ $ ls", "a  b", "~ $ " })
+    fake.bytes_read = 0
+    I.cowork_next(ctx)
+    assert(fake.bytes_read < 100000, "first look read " .. fake.bytes_read)
+    shell.lines[#shell.lines] = "~ $ pwd"
+    shell.lines[#shell.lines + 1] = "/home"
+    shell.lines[#shell.lines + 1] = "~ $ "
+    fake.bytes_read = 0
+    eq(I.cowork_next(ctx).output, "~ $ pwd\n/home", "reported")
+    assert(fake.bytes_read < 100000, "a look read " .. fake.bytes_read)
+    local _, b = two_agents(ctx)
+    b.lines = long_screen(12000, { "end" })
+    fake.bytes_read = 0
+    I.agents_peek(ctx, fake.tmp, nil, b.id)
+    assert(fake.bytes_read < 100000, "peek read " .. fake.bytes_read)
+end)
+
 test("agents --peek prints the end of an agent's screen, read-only", function()
     local ctx = fake:session()
     local _, b = two_agents(ctx)

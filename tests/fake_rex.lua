@@ -737,7 +737,13 @@ function Fake:call(method, params)
         if not fn then return nil, "unknown method " .. method end
         local b, err = block_of(self, params)
         if not b then return nil, err end
-        return fn(self, b, params.args or {})
+        local result, why = fn(self, b, params.args or {})
+        -- How much screen text (not vt) the module has read, for tests of
+        -- how much it reads.
+        if result and (params.args or {}).format ~= "vt" then
+            self.bytes_read = (self.bytes_read or 0) + #(result.content or result.data or "")
+        end
+        return result, why
     end
     local fn = api[method:gsub("%.", "_")]
     if not fn then return nil, "unknown method " .. method end

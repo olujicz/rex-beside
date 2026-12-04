@@ -380,9 +380,11 @@ view of the pane:
   doesn't show the text.
 - **`beside next`** polls `beside_cowork_next`, every 0.5 s at first, then
   every 1 s and 2 s while nothing happens. That reads the
-  trimmed `text` format with `max_bytes`, and when the scrollback is longer
-  than one read, its last 900 KB with `blob_read`. `seen` is a byte offset
-  into that text: the end of the lines already reported. The first look
+  trimmed `text` format with `max_bytes` (`Cowork.screen_text`): all of it
+  when it is short, else only its end with `blob_read`, from just before
+  `seen` (16 KB the first time), reading further back, up to its last
+  900 KB, while `seen_anchor` (below) isn't in what it read. `seen` is a
+  byte offset into the text: the end of the lines already reported. The first look
   only sets it. Rex drops a terminal's oldest lines once its scrollback
   (about 64 MiB) is full, which moves every offset back, so `seen_anchor`
   keeps the 256 bytes before `seen`: each look finds `seen` again as the
@@ -420,7 +422,8 @@ message and `updated_at` come from the root record of the pane's
 in the server, so both use the server's clock. The report's columns are
 program, state, session, folder, branch, relation, since and message;
 new ones go at the end. `--peek` finds the row or block the same way and
-prints the last 20 lines of `Cowork.screen_text`, read-only.
+prints the last 20 lines of `Cowork.screen_text`, read-only: it reads
+the last 16 KB, and further back only while that holds 20 lines or fewer.
 
 ## Threads
 

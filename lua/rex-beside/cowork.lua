@@ -446,31 +446,50 @@ function Cowork.cowork_suggest(ctx, text)
     }
 end
 
--- The cowork shell's text (the text format, trimmed and unwrapped) and the
--- byte offset it starts at: all of it, or its last part when it is longer
--- than one read.
-local read_cap = 900000
-function Cowork.screen_text(ctx, block_id)
+-- The most of a screen's text one look reads, from its end.
+Cowork.read_cap = 900000
+
+-- How much of the end of a screen's text a look reads first.
+Cowork.first_read = 16384
+
+-- The end of a pane's text (the text format, trimmed and unwrapped) and
+-- the byte offset it starts at. It reads first_read bytes, or from the
+-- offset from when given, then further back, up to read_cap in all, until
+-- enough(text, base) holds; all of the text when it fits in one read.
+-- Returns nil when the text can't be read.
+function Cowork.screen_text(ctx, block_id, enough, from)
     local s = ctx.session_id
-    local args = { format = "text", trim = true, unwrap = true, max_bytes = read_cap }
+    local args = { format = "text", trim = true, unwrap = true, max_bytes = Cowork.first_read }
     local reply = core.terminal_call("format", s, block_id, args)
     if not (reply and type(reply.content) == "string") then return nil end
     if not reply.id then return reply.content, 0 end
-    local base = math.max(0, (reply.total or #reply.content) - read_cap)
-    local parts, offset = {}, base
-    for _ = 1, 50 do
-        local part = core.terminal_call(
-            "blob_read",
-            s,
-            block_id,
-            { id = reply.id, offset = offset, max_bytes = read_cap }
-        )
-        if not (part and type(part.data) == "string") then return nil end
-        parts[#parts + 1] = part.data
-        offset = offset + #part.data
-        if part.eof or part.data == "" then break end
+    local total = reply.total or #reply.content
+    -- Each read takes the text from base to the end anew: a part read
+    -- before another may end short of a character cut in two.
+    local function read(base)
+        local parts, offset = {}, base
+        for _ = 1, 50 do
+            local part = core.terminal_call(
+                "blob_read",
+                s,
+                block_id,
+                { id = reply.id, offset = offset, max_bytes = Cowork.read_cap }
+            )
+            if not (part and type(part.data) == "string") then return nil end
+            parts[#parts + 1] = part.data
+            offset = offset + #part.data
+            if part.eof or part.data == "" then break end
+        end
+        return table.concat(parts)
     end
-    return table.concat(parts), base
+    local low = math.max(0, total - Cowork.read_cap)
+    local base = math.max(low, math.min(from or total, total - Cowork.first_read))
+    while true do
+        local text = read(base)
+        if not text then return nil end
+        if base == low or (enough and enough(text, base)) then return text, base end
+        base = math.max(low, total - 4 * (total - base))
+    end
 end
 
 -- How many lines --next shows at most.
@@ -514,7 +533,20 @@ function Cowork.cowork_next(ctx)
     end
     local changed = entry.fullscreen ~= nil
     entry.fullscreen = nil
-    local text, base = Cowork.screen_text(ctx, b)
+    -- The text from just before what was reported (or, the first time,
+    -- with a finished line in it), read further back when that isn't
+    -- there: the scrollback may have dropped lines, or been cleared.
+    local text, base
+    if entry.seen == nil then
+        text, base = Cowork.screen_text(ctx, b, function(t) return t:find("\n", 1, true) end)
+    else
+        text, base = Cowork.screen_text(
+            ctx,
+            b,
+            function(t, at) return Cowork.find_seen(t, at, entry.seen, entry.seen_anchor) end,
+            entry.seen - Cowork.anchor_bytes
+        )
+    end
     if not text then return { ready = "no" } end
     if entry.seen == nil then
         local _, seen = Cowork.unseen(text, base, 0, not idle)

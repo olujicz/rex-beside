@@ -270,14 +270,25 @@ function Agents.agents_peek(ctx, cwd, search_path, target)
     if not row then
         return nil, ("no agent %s in beside agents (%d listed)"):format(tostring(target), #rows)
     end
-    local text = Cowork.screen_text({ session_id = row.session_id }, row.block_id) or ""
-    local lines = {}
-    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
-        lines[#lines + 1] = line
+    -- The text's lines without its blank end.
+    local function lines_of(text)
+        local lines = {}
+        for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+            lines[#lines + 1] = line
+        end
+        while #lines > 0 and lines[#lines]:match("^%s*$") do
+            lines[#lines] = nil
+        end
+        return lines
     end
-    while #lines > 0 and lines[#lines]:match("^%s*$") do
-        lines[#lines] = nil
-    end
+    -- Enough when the read holds more than peek_lines lines: its first
+    -- may be the end of a line cut off.
+    local text = Cowork.screen_text(
+        { session_id = row.session_id },
+        row.block_id,
+        function(t) return #lines_of(t) > peek_lines end
+    ) or ""
+    local lines = lines_of(text)
     local first = math.max(1, #lines - peek_lines + 1)
     return table.concat(lines, "\n", first)
 end
