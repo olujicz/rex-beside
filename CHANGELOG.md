@@ -5,6 +5,10 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- A command that has only just started counts as running: `beside run`
+  with its label no longer replaces it without `--force`, and closing the
+  finished panes keeps it. Before, on a busy machine, it counted as
+  finished until it first reported its state.
 - A hidden pane whose command succeeded no longer sometimes stays, minimized
   and finished, on a busy machine. The job that closes it could die from
   the pane's hangup before it began to ignore it; the same goes for a

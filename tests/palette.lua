@@ -127,8 +127,9 @@ check(asked[#asked] == "Edit File Beside", "edit picker title: " .. tostring(ask
 
 -- Close Side Panes…: the finished ones (and the viewer) go; running
 -- commands and editors stay.
-answers = { "false" }
-I.run_prompt(ctx)
+-- The finished one is kept: Rex keeps a failed pane only when it fails
+-- within a quarter of a second, which a busy machine can miss.
+I.open_beside(ctx, { label = "false", argv = { "false" }, wrap = true, keep = true })
 answers = { "sleep 60" }
 I.run_prompt(ctx)
 local function state_of(label)

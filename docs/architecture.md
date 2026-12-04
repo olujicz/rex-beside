@@ -245,8 +245,8 @@ With `-w`, `bin/beside` runs `rex wait` on the pane (with `--for` when
 `if_closed=1` and the pane's `block`, so a second review of the same
 repository (from another tab) isn't taken for it. Opening a review drops
 only the records of earlier reviews whose pane is gone. The action answers
-`open` while the pane's tool still runs, raises when the tool failed (Rex
-keeps its pane open with the error), and otherwise reads the comments.
+`open` while the pane's tool still runs, raises when the tool failed (the
+pane is opened with `keep_failed`, so it stays open with the error), and otherwise reads the comments.
 `open` is how a timeout is told apart from a closed review, since `rex wait
 --for` exits 1 for both.
 
@@ -320,7 +320,9 @@ and `stack_members`, so the next pane still picks its stack as before.
 Everything runs in a pane; nothing is detached. A command's pane is its
 only record, so closing the pane stops the command. To keep that from
 happening by accident, `open_beside` refuses to replace a pane whose
-command still runs (`run.sh` reports `working`) unless `force`, and a bare
+command still runs (`run.sh` reports `working`, or the entry is
+`wrapped` and `run.sh` still runs without having reported yet) unless
+`force`, and a bare
 `beside_close` leaves such panes open unless `force`. Closing by label
 always closes. Viewers, editors and reviews aren't commands and aren't
 guarded this way. Agent conversations (`agent = true`, from `beside

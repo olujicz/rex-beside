@@ -71,7 +71,12 @@ Panes.bar_rows = 4
 -- run.sh reports working. Viewers, editors and reviews aren't commands.
 function Panes.command_running(ctx, block_id, entry)
     if not entry or entry.editor or entry.review then return false end
-    return core.program_state(ctx.session_id, block_id) == "working"
+    local state = core.program_state(ctx.session_id, block_id)
+    if state ~= nil or not entry.wrapped then return state == "working" end
+    -- run.sh hasn't reported yet (a busy machine, or it only just
+    -- started): its command runs while run.sh does.
+    local process = core.terminal_call("process", ctx.session_id, block_id)
+    return process ~= nil and process.child ~= nil
 end
 
 -- Raises when the pane labelled label still runs its command and force
@@ -460,6 +465,8 @@ function Panes.record_pane(ctx, st, block_id, place, opts, review)
         window_id = st.window,
         detail = opts.detail,
         bar = (opts.bar_rows or opts.bar_cols) and true or nil,
+        -- Its command runs under run.sh, which reports its state.
+        wrapped = opts.wrap and true or nil,
     }
     for k, v in pairs(opts.fields or {}) do
         entry[k] = v

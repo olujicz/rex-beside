@@ -348,8 +348,9 @@ test("later panes join the stack and share it evenly", function()
     eq(fake:geometry(a), "55 0 45 33", "a")
     eq(fake:geometry(b), "55 33 45 33", "b")
     eq(fake:geometry(c), "55 67 45 33", "c")
-    -- Replacing keeps the place; closing evens out the rest.
-    local b2 = open(ctx, "b")
+    -- Replacing keeps the place; closing evens out the rest. (Force: b's
+    -- command still runs.)
+    local b2 = open(ctx, "b", { force = true })
     assert(b2 ~= b and fake:block(b) == nil, "old b closed")
     eq(fake:geometry(b2), "55 33 45 33", "replace in place")
     eq(I.close_side_panes(ctx, "a"), 1, "closed a")
@@ -369,7 +370,7 @@ test("a column and a row, each balanced on its own", function()
     eq(fake:geometry(tests_), "18 55 18 45", "tests")
     eq(fake:geometry(more), "37 55 18 45", "a pane without a place joins the last one used")
     -- Replacing with another place moves the pane there.
-    plan = open(ctx, "plan", { place = "below" })
+    plan = open(ctx, "plan", { place = "below", force = true })
     eq(fake:geometry(ctx.block_id), "0 0 100 55", "caller after move")
     eq(fake:geometry(plan), "75 55 25 45", "plan moved below")
     fails(function() open(ctx, "x", { place = "left" }) end, "place must be right or below", "left")
@@ -400,6 +401,7 @@ end)
 test("a pane with the same label is replaced", function()
     local ctx = fake:session()
     local first = open(ctx, "logs")
+    fake:block(first).records = { { state = "done" } }
     local second = open(ctx, "logs")
     assert(first ~= second, "a new pane")
     assert(fake:block(first) == nil, "old pane closed")
@@ -428,6 +430,21 @@ test("a running command is replaced only with force", function()
     fake:block(done).records = { { state = "working" } }
     local forced = open(ctx, "tests", { force = true })
     assert(fake:block(done) == nil and fake:block(forced), "forced")
+end)
+
+test("a command whose run.sh hasn't reported yet still runs", function()
+    local ctx = fake:session()
+    local id = open(ctx, "tests")
+    eq(fake:block(id).records, {}, "no status yet")
+    fails(function() open(ctx, "tests") end, "still running", "replaced before its first report")
+    eq(I.close_side_panes(ctx, nil, false), 0, "closed as finished")
+    -- Once its process is gone, it's finished.
+    fake:block(id).process.child = nil
+    eq(I.close_side_panes(ctx, nil, false), 1, "closed once it exited")
+    -- A pane that isn't run.sh's (a viewer) has no status of its own and
+    -- never counts as running.
+    open(ctx, "markdown", { wrap = false })
+    eq(I.close_side_panes(ctx, nil, false), 1, "viewer closed")
 end)
 
 test("panes rex-beside didn't open are never replaced", function()
