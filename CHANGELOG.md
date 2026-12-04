@@ -23,10 +23,9 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 - The help and README no longer say Rex keeps a pane open whenever its
   command fails: it keeps one only after a failure within a quarter of a
   second.
-- The module's protocol is 3 (status lines gained the pane's place and
-  whether it was started hidden, and
-  `beside_run` takes `place=hidden`, and there is a `beside_move` action):
-  run `rex config reload` after
+- The module's protocol is 3: status lines gained the pane's place and
+  whether it was started hidden, `beside_run` takes `place=hidden`, and
+  there is a new `beside_move` action. Run `rex config reload` after
   updating.
 - `beside play FILE|URL|WORDS...` plays an audio file, a YouTube,
   SoundCloud, Bandcamp or Spotify link, or the best match for some words

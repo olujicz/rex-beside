@@ -236,7 +236,12 @@ local actions = {
         title = "Show Hidden Panes…",
         description = "Asks which hidden pane (started with -p hidden) to show, and brings its float into view with the cursor.",
         keywords = "show hidden float minimized restore",
-        run = function(actx) return Palette.hidden_menu(actx) end,
+        run = function(actx)
+            if not Palette.interactive(actx) then
+                error("beside_show_hidden asks which pane to show: run it from the palette", 0)
+            end
+            return Palette.hidden_menu(actx)
+        end,
     },
     {
         name = "beside_status",

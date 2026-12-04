@@ -84,7 +84,8 @@ Terraform, Kubernetes, CI and others.
 ## Background work (`hidden`)
 
 Work only you read goes in a minimized float: a test run you check, a
-build, a dev server for your own checks, a log tail, a port forward.
+build, a dev server for your own checks, a log tail, a port forward. When
+`hidden` is on, use `-p hidden` instead of `-p below` for such work.
 
 ```sh
 beside run tests -p hidden -w -- npm test
@@ -93,7 +94,10 @@ beside run tests -p hidden -w -- npm test
 - Never hide what the user should follow: slow infrastructure work,
   deploys, Terraform, the shared shell, plans, files or reviews.
 - A failure brings the pane into view by itself, without taking focus: tell
-  the user what failed. A success closes it.
+  the user what failed, then `beside close LABEL` or `beside move LABEL -p
+hidden` unless they want to look at it. A success closes it.
+- A hidden pane still running after `-w --timeout` (exit 75) stays hidden:
+  collect it with `beside wait LABEL`.
 - When the user asks to see a hidden pane: `beside move LABEL -p right`;
   `-p hidden` puts it back. The process keeps running. Only panes started
   hidden can be moved.

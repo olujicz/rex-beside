@@ -28,10 +28,21 @@ case $status in
     130 | 143) report idle "Stopped after ${secs}s" ;;
     *) report error "Exit $status after ${secs}s" ;;
 esac
+# Closing the pane ends this script, so it closes only after this script
+# has exited (Rex keeps the pane until then): rex wait sees the command's
+# status, not a closed pane. The job ignores the hangup and holds none of
+# the terminal open.
+close_later() {
+    (
+        trap '' HUP
+        sleep 0.3
+        rex block close "$REX_BLOCK"
+    ) </dev/null >/dev/null 2>&1 &
+}
 if [ "${BESIDE_HIDDEN:-}" = 1 ]; then
     case $status in
-        0) [ -n "${BESIDE_KEEP:-}" ] || rex block close "$REX_BLOCK" >/dev/null 2>&1 ;;
-        130 | 143) rex block close "$REX_BLOCK" >/dev/null 2>&1 ;;
+        0) [ -n "${BESIDE_KEEP:-}" ] || close_later ;;
+        130 | 143) close_later ;;
         *) rex do "$BESIDE_REVEAL" >/dev/null 2>&1 ;;
     esac
 fi

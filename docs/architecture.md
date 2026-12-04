@@ -372,7 +372,9 @@ false }` (`-k`, `-w`, a watch). A hidden pane always gets that option, and
 `PATH=` in the `/usr/bin/env` prefix:
 
 - status 0 (unless `BESIDE_KEEP`), 130 or 143: `rex block close
-"$REX_BLOCK"`, which removes the float with it;
+"$REX_BLOCK"`, which removes the float with it, from a background job
+  0.3 s after `run.sh` exits (closing the block would kill `run.sh`, and
+  `rex wait` would see a closed pane instead of the status);
 - any other status: `rex do "$BESIDE_REVEAL"`. `reveal.lua` finds the
   floating layer holding `REX_BLOCK` in `session.view` and sets it
   `normal` with `focus = false`; it does nothing when the layer is gone.

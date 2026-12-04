@@ -369,7 +369,7 @@ function Panes.move_pane(ctx, label, place)
     if layer_id then
         core.call(
             "session.set_layer_state",
-            { session_id = session, layer_id = layer_id, state = "normal" }
+            { session_id = session, layer_id = layer_id, state = "normal", focus = false }
         )
     end
     local moved, err = pcall(core.call, "session.move_block", {

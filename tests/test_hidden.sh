@@ -93,6 +93,12 @@ out=$(cli move mv -p hidden) || rp_fail "move hidden: exit status"
 [ "$(pid "$mv")" = "$before" ] || rp_fail "move hidden: the process changed"
 cli status mv | grep -q '\[hidden\]' || rp_fail "move hidden: status is $(cli status mv)"
 
+# beside wait on a hidden run that succeeds (no -w): the pane closes only
+# after run.sh has exited, so wait reads the success.
+cli run hw -p hidden -- sh -c 'sleep 2' >/dev/null || rp_fail "hw: run failed"
+cli wait hw >/dev/null || rp_fail "hw: wait exit status $?"
+rp_wait "[ \"\$(rp_count_label hw)\" = 0 ]" 10 || rp_fail "hw: the pane stayed after a success"
+
 # A pane started hidden and moved into view is still closed by beside wait
 # after a success.
 cli run mw -p hidden -k -- sh -c 'sleep 2' >/dev/null || rp_fail "mw: run failed"

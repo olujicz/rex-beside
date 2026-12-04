@@ -62,6 +62,8 @@ local function open(ctx, label, opts)
 end
 
 local tests, names = {}, {}
+-- The registered actions: setup registers them once, with the first fake.
+local actions
 local function test(name, fn)
     names[#names + 1] = name
     tests[name] = fn
@@ -1660,6 +1662,13 @@ test("show hidden with none", function()
     fails(function() I.hidden_menu(ctx) end, "no hidden panes in this tab", "none")
 end)
 
+test("show hidden outside the palette says to use the palette", function()
+    local ctx = fake:session()
+    open(ctx, "build", { place = "hidden", hideable = true })
+    local action = actions.beside_show_hidden
+    fails(function() action.run(ctx, {}) end, "run it from the palette", "rex do")
+end)
+
 test("the run prompt returns its block and note as a table", function()
     local ctx = fake:session()
     ctx.origin = "palette"
@@ -1701,6 +1710,7 @@ local failures = {}
 for _, name in ipairs(names) do
     fake = Fake.new()
     M.setup({}, { data_dir = fake.tmp .. "/state" })
+    actions = actions or fake.actions
     local ok, err = pcall(tests[name])
     if not ok then failures[#failures + 1] = name .. ": " .. tostring(err) end
     fake:cleanup()
