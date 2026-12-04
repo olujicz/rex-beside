@@ -5,6 +5,8 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside watch --bar` on Linux no longer puts a blank line after each
+  line it draws, which pushed the bar off a short pane.
 - `beside doctor` reads Atuin's readiness right when `setup{}` has
   warnings, instead of reporting an unknown status.
 - `beside edit FILE -p` with no place after `-p` is a usage error instead
