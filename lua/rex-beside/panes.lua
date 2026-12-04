@@ -71,7 +71,12 @@ Panes.bar_rows = 4
 -- run.sh reports working. Viewers, editors and reviews aren't commands.
 function Panes.command_running(ctx, block_id, entry)
     if not entry or entry.editor or entry.review then return false end
-    return core.program_state(ctx.session_id, block_id) == "working"
+    local state = core.program_state(ctx.session_id, block_id)
+    if state ~= nil or not entry.wrapped then return state == "working" end
+    -- run.sh hasn't reported yet (a busy machine, or it only just
+    -- started): its command runs while run.sh does.
+    local process = core.terminal_call("process", ctx.session_id, block_id)
+    return process ~= nil and process.child ~= nil
 end
 
 -- Raises when the pane labelled label still runs its command and force
@@ -410,9 +415,15 @@ end
 -- returns its block ID.
 function Panes.split_pane(ctx, plan, opts)
     local argv = opts.argv
-    if opts.wrap then argv = Panes.wrap_command(opts.label, opts.argv, opts.message, opts.path) end
+    -- Rex keeps a pane only when its command fails within a quarter of a
+    -- second; with keep_failed, Rex keeps it always and run.sh closes it
+    -- unless its command failed.
+    local env = opts.keep_failed and not opts.keep and { "BESIDE_CLOSE_UNLESS_FAILED=1" } or nil
+    if opts.wrap then
+        argv = Panes.wrap_command(opts.label, opts.argv, opts.message, opts.path, env)
+    end
     local options = { command = argv, cwd = opts.cwd or core.caller_cwd(ctx) }
-    if opts.keep then options.exit = { on_completion = false } end
+    if opts.keep or env then options.exit = { on_completion = false } end
     local created = core.call("session.new_split", {
         session_id = ctx.session_id,
         anchor_id = plan.anchor,
@@ -454,6 +465,8 @@ function Panes.record_pane(ctx, st, block_id, place, opts, review)
         window_id = st.window,
         detail = opts.detail,
         bar = (opts.bar_rows or opts.bar_cols) and true or nil,
+        -- Its command runs under run.sh, which reports its state.
+        wrapped = opts.wrap and true or nil,
     }
     for k, v in pairs(opts.fields or {}) do
         entry[k] = v
@@ -492,7 +505,8 @@ end
 -- bar_cols? (the same, as a column this many columns wide on its right),
 -- hideable? (true for run and watch, the only panes that may be hidden:
 -- opened in a minimized float, see open_hidden), hidden_keep? (a hidden
--- pane stays after its command succeeds).
+-- pane stays after its command succeeds), keep_failed? (with wrap: the
+-- pane stays after its command fails, however late).
 -- Without a place, a hideable pane replacing a hidden one is hidden too.
 -- Returns the block ID and, when the pane
 -- went elsewhere for lack of room, a note saying so.

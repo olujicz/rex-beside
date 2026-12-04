@@ -77,7 +77,8 @@ cli() { (cd "$outside/blocked" && REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_HARN
 want=$(for i in $(seq 11 30); do echo "peek line $i"; done)
 out=$(cli agents --peek "$peek_block") || rp_fail "peek by block: $out"
 [ "$out" = "$want" ] || rp_fail "peek by block printed: $out"
-row=$(cli agents | grep -n "/blocked" | cut -d: -f1)
+# This test's own folder: tests running at once list their agents too.
+row=$(cli agents | grep -nF "$(basename "$outside")/blocked" | cut -d: -f1)
 out=$(cli agents --peek "$row") || rp_fail "peek row $row: $out"
 [ "$out" = "$want" ] || rp_fail "peek row $row printed: $out"
 cli agents | grep -q "^$row  *claude  *blocked  *[0-9][0-9]*[smhd] .*  waiting for approval to run git checkout$" ||
