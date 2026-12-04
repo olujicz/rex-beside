@@ -363,9 +363,9 @@ after 41s") or idle to Rex's tab and session indicators through the
 Labels are only unique within a tab, so use the block ID with
 `rex capture`.
 
-A bare `close` leaves the editor, the shared shell, agent conversations
-(`beside handoff`, `beside resume`) and running commands (`--force` closes
-running ones too). Closing the editor refuses while
+`--finished` and `--all` leave the editor, the shared shell and agent
+conversations (`beside handoff`, `beside resume`), and `--finished` also
+leaves running commands. Close those by their label. Closing the editor refuses while
 Neovim has unsaved changes, and always for other editors: quit them in
 their pane.
 
@@ -594,27 +594,28 @@ The other options (`ratio`, `review_ratio`, `markdown_viewer`, `file_viewer`,
 
 ## Troubleshooting
 
-Start with `beside doctor`: each `WARN` or `FAIL` line ends with its fix.
+Start with `beside doctor`: most `WARN` and `FAIL` lines end with their fix.
 
 | Symptom                                                | What to do                                                                                                                                  |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `beside: command not found`                            | Add `~/.local/bin` to your `PATH`, or run `install.sh` again.                                                                               |
 | It says to add `setup{}` or to run `rex config reload` | Add `require("rex-beside").setup{}` to your Rex `init.lua`, then run `rex config reload`. After an update, a reload is all it needs.        |
-| `beside: not in a Rex pane`                            | Only `beside run -- CMD` works outside Rex. Run the rest in a Rex pane (`$REX_BLOCK` set).                                                  |
+| `beside: not in a Rex pane`                            | Outside Rex only `beside run -- CMD`, `doctor` and `version` work. Run the rest in a Rex pane (`$REX_BLOCK` set).                           |
 | A pane opened below instead of on the right (or back)  | There was no room for it there; stderr says so. Close panes you're done with, or make the pane you type in bigger.                          |
-| `beside show` doesn't follow your edits                | Only leaf and glow reload on change. With another viewer, run `beside show` again.                                                          |
+| `beside show` doesn't follow your edits                | Your viewer doesn't reload on change (leaf does). Run `beside show` again, or install [leaf](#leaf).                                        |
 | `beside view` or `beside review` can't use your leaf   | It may be `leaf-markdown-viewer`, which only shows Markdown. Install the [leaf reader](#leaf).                                              |
-| `beside close` left some panes open                    | A bare `close` leaves running commands, the editor, the shared shell and agent conversations. Close one by its label, or add `--force`.     |
+| `beside close --finished` or `--all` left panes open   | Both leave the editor, the shared shell and agent conversations, and `--finished` leaves running commands. Close those by their label.      |
 | `beside agents` misses an agent                        | It knows `claude`, `codex`, `opencode`, `pi`, `gemini`, `aider` and `agy`. Another program isn't listed.                                    |
 | A handoff says there are several threads, or none      | Pass the thread with `--thread ID`; `beside resume` lists them. Handoffs of captured threads need Atuin 18.25 or later.                     |
 | Agents don't use beside on their own                   | `beside doctor` checks the skill and its session-start hook. Start a new agent session after installing them; Codex asks to trust the hook. |
 
 ## Uninstall
 
-1. Remove `require("rex-beside").setup{}` from your Rex `init.lua`, and the
+1. Run `./install.sh --uninstall` in the checkout you installed from (with
+   Amber, its folder for rex-beside). It removes the links, the
+   `beside keys` block and the session-start hooks it added.
+2. Remove `require("rex-beside").setup{}` from your Rex `init.lua`, and the
    plugin's entry from Amber's list if you installed it that way.
-2. In the checkout, run `./install.sh --uninstall`. It removes the links,
-   the `beside keys` block and the session-start hooks it added.
 3. Run `rex config reload`.
 4. Remove the agent skill: `/plugin uninstall rex-beside@rex-beside` in
    Claude Code, `codex plugin remove rex-beside@rex-beside` for Codex.

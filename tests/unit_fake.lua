@@ -1062,6 +1062,21 @@ test("agents shows why an agent is blocked and since when", function()
     eq(b.records, {}, "untouched")
 end)
 
+test("agents finds an agent under a foreground program, in its own folder", function()
+    local ctx = fake:session()
+    os.execute("mkdir -p " .. fake.tmp .. "/a " .. fake.tmp .. "/a/sub")
+    local a = fake:split(ctx.block_id, { label = "a" })
+    a.process.foreground = { pid = 903, name = "git", argv0 = "git", cwd = fake.tmp .. "/a/sub" }
+    a.process.ancestors = {
+        { pid = 901, name = "claude", argv0 = "claude", cwd = fake.tmp .. "/a" },
+        { pid = 900, name = "fish", argv0 = "-fish", cwd = fake.tmp },
+    }
+    local rows = I.agent_list(ctx, fake.tmp)
+    eq(#rows, 1, "one agent")
+    eq(rows[1].program, "claude", "the agent, not git")
+    eq(rows[1].folder, I.home_short(fake.tmp .. "/a"), "the agent's folder")
+end)
+
 test("agents in one folder keep their order by block ID", function()
     local ctx = fake:session()
     local a, b = two_agents(ctx)

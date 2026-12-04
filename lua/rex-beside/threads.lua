@@ -320,8 +320,8 @@ function Threads.squeeze(s) return (s:gsub("%s+", " "):gsub("^ ", ""):gsub(" $",
 local function caller_thread(ctx, atuin, id)
     local process = core.terminal_call("process", ctx.session_id, ctx.block_id)
     local name, agent = Agents.pane_agent(process)
-    local fg = agent or (process and process.foreground)
-    local cwd = fg and fg.cwd or core.caller_cwd(ctx)
+    local fg = process and process.foreground
+    local cwd = (agent and agent.cwd) or (fg and fg.cwd) or core.caller_cwd(ctx)
     local harness = Threads.harness_for(name)
     if id then
         local t, why = Threads.find_thread(Threads.list_threads(atuin), id)
