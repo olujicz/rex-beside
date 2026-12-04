@@ -9,6 +9,10 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
   SoundCloud, Bandcamp or Spotify link, or the best match for some words
   in leaf, in a `music` pane beside you; another one replaces it. The
   palette's Play Music Beside… asks what to play.
+- `beside agents` finds an agent while it runs another program in its
+  pane, such as `git` or a test, and knows the Antigravity CLI (`agy`)
+  and OpenCode started from its npm package. Handoffs find such an
+  agent's conversation too.
 
 ## 0.3.0 (2026-12-04)
 

@@ -6,18 +6,35 @@ local Viewer = core.module("viewer")
 local Cowork = core.module("cowork")
 local terminal = core.terminal
 
-local agent_programs =
-    { claude = true, codex = true, opencode = true, pi = true, gemini = true, aider = true }
+local agent_programs = {
+    claude = true,
+    codex = true,
+    opencode = true,
+    pi = true,
+    gemini = true,
+    aider = true,
+    agy = true,
+}
 
--- The agent a pane runs, from its terminal's process report: the
--- foreground program's argv0 without its folder or a login "-".
-local function program_name(fg) return ((fg.argv0 or fg.name or ""):match("[^/]*$"):gsub("^%-", "")) end
+-- Program names an agent also runs as: OpenCode's npm package starts
+-- .opencode.
+local aliases = { [".opencode"] = "opencode" }
 
+-- A process's program from Rex's process report: its argv0 without its
+-- folder or a login "-".
+local function program_name(p) return ((p.argv0 or p.name or ""):match("[^/]*$"):gsub("^%-", "")) end
+
+-- The agent a process is by its program name, or nil.
+local function named_agent(p)
+    local name = program_name(p)
+    name = aliases[name] or name
+    return agent_programs[name] and name or nil
+end
+
+-- The agent a pane's foreground program is by its name, or nil.
 function Agents.agent_name(process)
     local fg = process and process.foreground
-    if not fg then return nil end
-    local name = program_name(fg)
-    return agent_programs[name] and name or nil
+    return fg and named_agent(fg) or nil
 end
 
 -- What each interpreter runs, and the agents written for it.
@@ -109,16 +126,30 @@ end
 -- The programs whose command line pane_agent reads.
 local interpreters = { node = true, bun = true, deno = true, python = true, npm = true, npx = true }
 
--- The agent a pane runs, also when an interpreter runs it: Rex reports
+-- The agent a process is, also when an interpreter runs it: Rex reports
 -- the interpreter then, so its command line is read with ps.
-function Agents.pane_agent(process)
-    local name = Agents.agent_name(process)
-    local fg = process and process.foreground
-    if name or not (fg and fg.pid) then return name end
-    local program = program_name(fg):gsub("[%d.]+$", "")
+local function process_agent(p)
+    local name = named_agent(p)
+    if name or not p.pid then return name end
+    local program = program_name(p):gsub("[%d.]+$", "")
     if not interpreters[program:lower()] then return nil end
-    local ok, result = core.exec_ok({ "/bin/ps", "-o", "args=", "-p", tostring(fg.pid) })
+    local ok, result = core.exec_ok({ "/bin/ps", "-o", "args=", "-p", tostring(p.pid) })
     return ok and Agents.agent_in_args(result.stdout) or nil
+end
+
+-- The agent a pane runs and its process: the foreground program, else the
+-- nearest program it runs under, so an agent running git still counts.
+-- Rex lists those in the process report's ancestors, nearest first.
+function Agents.pane_agent(process)
+    if not process then return nil end
+    local candidates = { process.foreground }
+    for _, p in ipairs(process.ancestors or {}) do
+        candidates[#candidates + 1] = p
+    end
+    for _, p in ipairs(candidates) do
+        local name = process_agent(p)
+        if name then return name, p end
+    end
 end
 
 -- How another agent's checkout relates to the caller's; each is
@@ -201,9 +232,11 @@ function Agents.agent_list(ctx, cwd, search_path)
         for _, block in ipairs(blocks and blocks.blocks or {}) do
             if block.block_id ~= ctx.block_id and block.creator_name == terminal then
                 local process = core.terminal_call("process", session.session_id, block.block_id)
-                local name = Agents.pane_agent(process)
+                local name, agent = Agents.pane_agent(process)
                 if name then
-                    local dir = (process and process.foreground and process.foreground.cwd) or ""
+                    local dir = (agent and agent.cwd)
+                        or (process.foreground and process.foreground.cwd)
+                        or ""
                     local theirs = dir ~= "" and info(dir) or nil
                     local state, since, detail = pane_state(session.session_id, block.block_id)
                     rows[#rows + 1] = {

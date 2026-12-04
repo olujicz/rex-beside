@@ -279,11 +279,12 @@ end
 
 -- What tells the conversation of a pane's agent apart (see
 -- pane_conversation), from process, the pane's process info: when the
--- foreground process started, from ps, and for Claude Code the session it
+-- agent's process (agent, from Agents.pane_agent; else the foreground
+-- one) started, from ps, and for Claude Code the session it
 -- records in ~/.claude/sessions/PID.json, when that file is about this
 -- very process (same start time, so not a reused process ID).
-function Threads.pane_info(process, harness)
-    local fg = process and process.foreground
+function Threads.pane_info(process, harness, agent)
+    local fg = agent or (process and process.foreground)
     local info = { now = os.time() }
     if not (fg and fg.pid) then return info end
     local ps = { "/usr/bin/env", "TZ=UTC", "LC_ALL=C", "/bin/ps", "-o", "lstart=", "-p" }
@@ -318,14 +319,16 @@ function Threads.squeeze(s) return (s:gsub("%s+", " "):gsub("^ ", ""):gsub(" $",
 -- and the caller's harness.
 local function caller_thread(ctx, atuin, id)
     local process = core.terminal_call("process", ctx.session_id, ctx.block_id)
-    local cwd = process and process.foreground and process.foreground.cwd or core.caller_cwd(ctx)
-    local harness = Threads.harness_for(Agents.pane_agent(process))
+    local name, agent = Agents.pane_agent(process)
+    local fg = process and process.foreground
+    local cwd = (agent and agent.cwd) or (fg and fg.cwd) or core.caller_cwd(ctx)
+    local harness = Threads.harness_for(name)
     if id then
         local t, why = Threads.find_thread(Threads.list_threads(atuin), id)
         if not t then error(why, 0) end
         return t, harness
     end
-    local pane = Threads.pane_info(process, harness)
+    local pane = Threads.pane_info(process, harness, agent)
     local needle = '"cwd":' .. rex.json.encode(cwd)
     if pane.session_id then
         -- A resumed conversation may have started in another folder.

@@ -28,7 +28,9 @@ viewer you already have, and comes with a skill for agents.
 **Contents:** [Quick start](#quick-start) · [Demo](#demo) ·
 [Install](#install) · [Usage](#usage) ·
 [The agent skill](#what-the-agent-skill-does) ·
-[Configuration](docs/configuration.md) · [Development](#development)
+[Configuration](docs/configuration.md) ·
+[Troubleshooting](#troubleshooting) · [Uninstall](#uninstall) ·
+[Privacy](#privacy) · [Development](#development)
 
 ## Quick start
 
@@ -375,9 +377,9 @@ after 41s") or idle to Rex's tab and session indicators through the
 Labels are only unique within a tab, so use the block ID with
 `rex capture`.
 
-A bare `close` leaves the editor, the shared shell, agent conversations
-(`beside handoff`, `beside resume`) and running commands (`--force` closes
-running ones too). Closing the editor refuses while
+`--finished` and `--all` leave the editor, the shared shell and agent
+conversations (`beside handoff`, `beside resume`), and `--finished` also
+leaves running commands. Close those by their label. Closing the editor refuses while
 Neovim has unsaved changes, and always for other editors: quit them in
 their pane.
 
@@ -448,10 +450,11 @@ beside agents --peek 3   # the last 20 lines of agent 3's screen
 ```
 
 This lists the other coding agents in Rex (`claude`, `codex`, `opencode`,
-`pi`, `gemini`, `aider`) with their state, how long they have been in it,
+`pi`, `gemini`, `aider`, `agy`) with their state, how long they have been in it,
 session, the folder they started in and branch. `SAME CHECKOUT` marks one
 working in your git checkout, where switching branches or committing would
-get in its way. An agent's status message, such as what a blocked one
+get in its way. An agent counts while it runs another program in its
+pane, such as `git` or a test. An agent's status message, such as what a blocked one
 waits for, comes last. `--peek N` (a row number) or `--peek BLOCK` (a
 pane's block ID) prints the end of that agent's screen. It only reads:
 nothing is typed into another agent's pane and focus stays where it is.
@@ -602,6 +605,58 @@ lists them (`beside doctor --features` lists only them); the session-start hook 
 The other options (`ratio`, `review_ratio`, `markdown_viewer`, `file_viewer`,
 `review_tool`) are in
 [docs/configuration.md](docs/configuration.md).
+
+## Troubleshooting
+
+Start with `beside doctor`: most `WARN` and `FAIL` lines end with their fix.
+
+| Symptom                                                | What to do                                                                                                                                  |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `beside: command not found`                            | Add `~/.local/bin` to your `PATH`, or run `install.sh` again.                                                                               |
+| It says to add `setup{}` or to run `rex config reload` | Add `require("rex-beside").setup{}` to your Rex `init.lua`, then run `rex config reload`. After an update, a reload is all it needs.        |
+| `beside: not in a Rex pane`                            | Outside Rex only `beside run -- CMD`, `doctor` and `version` work. Run the rest in a Rex pane (`$REX_BLOCK` set).                           |
+| A pane opened below instead of on the right (or back)  | There was no room for it there; stderr says so. Close panes you're done with, or make the pane you type in bigger.                          |
+| `beside show` doesn't follow your edits                | Your viewer doesn't reload on change (leaf does). Run `beside show` again, or install [leaf](#leaf).                                        |
+| `beside view` or `beside review` can't use your leaf   | It may be `leaf-markdown-viewer`, which only shows Markdown. Install the [leaf reader](#leaf).                                              |
+| `beside close --finished` or `--all` left panes open   | Both leave the editor, the shared shell and agent conversations, and `--finished` leaves running commands. Close those by their label.      |
+| `beside agents` misses an agent                        | It knows `claude`, `codex`, `opencode`, `pi`, `gemini`, `aider` and `agy`. Another program isn't listed.                                    |
+| A handoff says there are several threads, or none      | Pass the thread with `--thread ID`; `beside resume` lists them. Handoffs of captured threads need Atuin 18.25 or later.                     |
+| Agents don't use beside on their own                   | `beside doctor` checks the skill and its session-start hook. Start a new agent session after installing them; Codex asks to trust the hook. |
+
+## Uninstall
+
+1. Run `./install.sh --uninstall` in the checkout you installed from (with
+   Amber, its folder for rex-beside). It removes the links, the
+   `beside keys` block and the session-start hooks it added.
+2. Remove `require("rex-beside").setup{}` from your Rex `init.lua`, and the
+   plugin's entry from Amber's list if you installed it that way.
+3. Run `rex config reload`.
+4. Remove the agent skill: `/plugin uninstall rex-beside@rex-beside` in
+   Claude Code, `codex plugin remove rex-beside@rex-beside` for Codex.
+
+Open side panes stay until you close them. The state file
+(`~/.local/state/rex-beside/panes.json`, or the folder `beside doctor`
+names) only lists panes; delete it if you like.
+
+## Privacy
+
+rex-beside runs on your machine and sends nothing anywhere itself.
+
+- It reads Rex's view of your panes: their programs, folders, status and,
+  for `beside agents --peek` and the shared shell, their text.
+- `beside agents` reads other agent panes' command lines with `ps` and
+  their git branch. It never types into them.
+- Handoffs read your Atuin threads, and Claude Code's
+  `~/.claude/sessions/PID.json`, to find the conversation.
+- The state file holds pane IDs, labels and places. For the shared shell
+  it also keeps its prompt and the few hundred bytes of text before where
+  it last read, to find its place again.
+- A database password from `PGPASSWORD` goes to a file only you can read,
+  which the viewer pane deletes as it starts.
+
+The programs it starts do their own networking: the viewer opens a URL you
+pass to `beside view`, and the agents and commands you run talk to their
+own services.
 
 ## Development
 
