@@ -3,7 +3,7 @@
 Versions follow [Semantic Versioning](https://semver.org). Releases are
 tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
-## Unreleased
+## 0.3.0 (2026-12-04)
 
 - `beside watch --bar` on Linux no longer puts a blank line after each
   line it draws, which pushed the bar off a short pane.

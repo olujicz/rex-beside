@@ -46,7 +46,7 @@ M._internal = setmetatable({}, {
 })
 
 -- Keep in step with bin/beside, the plugin manifests and CHANGELOG.md.
-M.version = "0.2.0"
+M.version = "0.3.0"
 
 -- Keep in step with protocol in bin/beside: raise both when the actions
 -- change in a way an older script or module can't handle.
