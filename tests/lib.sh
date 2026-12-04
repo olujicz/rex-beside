@@ -1,7 +1,11 @@
 # Shared helpers for rex-beside's integration tests. Source from a test script.
 # Tests run against the local Rex server in a throwaway session.
 
-RP_REPO=$(cd "$(dirname "$0")/.." && pwd)
+# The checkout's real path, as Rex and git report it: the external pwd
+# asks the system, so a link or, on macOS, a path typed in other case
+# (~/projects for ~/Projects) doesn't make paths compare unequal. The
+# shell's own pwd -P resolves links but keeps the case as typed.
+RP_REPO=$(cd "$(dirname "$0")/.." && env pwd -P)
 RP_HARNESS=$RP_REPO/tests/harness.lua
 RP_TMP=$RP_REPO/tests/tmp/$$
 export RP_REPO RP_HARNESS RP_TMP
