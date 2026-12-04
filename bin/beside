@@ -33,6 +33,7 @@ Opens panes beside your Rex pane, without taking focus.
                                 print the last review's comments
   status [LABEL]                list this tab's side panes
   close LABEL|--finished|--all  close a pane, the finished ones, or all
+  move LABEL -p PLACE           bring a hidden pane into view, or hide it again
   cowork                        open a shared shell on the right
   suggest TEXT                  type TEXT at the shared shell's prompt
   next                          wait for what happens next in the shared shell
@@ -212,6 +213,19 @@ running ones too. Closing the editor refuses while Neovim has unsaved
 changes, and always for other editors.
 EOF
             ;;
+        move)
+            cat <<'EOF'
+Usage: beside move LABEL -p PLACE
+
+Moves the pane labelled LABEL, which must have been started with -p hidden,
+and keeps its command running: -p right or -p below brings it into view in
+that stack (or in the other, saying so on stderr, when there is no room),
+-p hidden puts it back into its minimized float. Prints its block ID. It
+keeps a hidden pane's behaviour: it closes when its command succeeds and
+stays when it fails. A pane started visible can't be moved: Rex decides
+when a pane opens whether it closes when its command ends.
+EOF
+            ;;
         cowork)
             cat <<'EOF'
 Usage: beside cowork
@@ -322,7 +336,7 @@ set_place() { # set_place -p PLACE ...
                 *) echo "beside: only run and watch take -p hidden" >&2; exit 2 ;;
             esac
             ;;
-        *) echo "beside: -p takes right or below (run and watch also hidden)" >&2; exit 2 ;;
+        *) echo "beside: -p takes right or below (run, watch and move also hidden)" >&2; exit 2 ;;
     esac
 }
 
@@ -525,7 +539,7 @@ keys_uninstall() {
 # are gone; only --features stays, for session-start hooks of 0.1.0.
 sub=''
 case ${1:-} in
-    run | watch | wait | show | view | play | edit | review | status | close | cowork | suggest | next | agents | handoff | resume | keys | doctor | version | help)
+    run | watch | wait | show | view | play | edit | review | status | close | move | cowork | suggest | next | agents | handoff | resume | keys | doctor | version | help)
         sub=$1
         shift
         case ${1:-} in
@@ -675,7 +689,7 @@ while [ $n -gt 0 ]; do
             mode=${1#--}
             shift; n=$((n - 1))
             ;;
-        --close | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --view | --play | --review | --review-comments)
+        --close | --move | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --view | --play | --review | --review-comments)
             { [ -z "$mode" ] && [ -n "$sub" ] && [ "$sub" != run ] && [ "$sub" != show ]; } || bad_usage
             mode=${1#--}
             shift; n=$((n - 1))
@@ -736,10 +750,11 @@ if [ -n "$mode" ]; then
     [ -z "$run$kflag$watch$every$until_cmd$fail_cmd$progress_cmd$bar" ] || bad_usage
     case $mode in handoff | resume) ;; *) [ "$pos" != - ] || bad_usage ;; esac
     [ -z "$wait" ] || [ -n "$review" ] || bad_usage
-    case $mode in edit | review | view | play | handoff | resume) ;; *) [ -z "$place" ] || bad_usage ;; esac
+    case $mode in edit | review | view | play | handoff | resume | move) ;; *) [ -z "$place" ] || bad_usage ;; esac
     case $mode in
         close | status | edit | handoff | resume) ;;
         wait | view | play) [ -n "$pos" ] || bad_usage ;;
+        move) { [ -n "$pos" ] && [ -n "$place" ]; } || bad_usage ;;
         *) [ -z "$pos" ] || bad_usage ;;
     esac
     label=$pos
@@ -1280,6 +1295,10 @@ case $mode in
         fi
         printf '%s\n' "$report" | awk -F '\t' '{ printf "%-14s %-8s %s %s%s\n", $1, $2, $4, ($5 == "hidden" ? "[hidden] " : ""), $3 }'
         exit 0
+        ;;
+    move)
+        rex_call beside_move block_id -- label="$label" place="$place"
+        exit
         ;;
     close)
         # A label, --finished or --all: never a bare close, which used to

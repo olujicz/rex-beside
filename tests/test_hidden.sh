@@ -70,4 +70,29 @@ rp_wait "! exists '$w'" 15 || rp_fail "watch: the pane stayed after settling"
 wf=$(block_of "$(rp_do beside_run label=wf watch=1 place=hidden every=1 fail_check=true argv='["false"]')")
 rp_wait "[ \"\$(layer_state '$wf')\" = normal ]" 15 || rp_fail "watch fail: not revealed: $(layer "$wf")"
 exists "$wf" || rp_fail "watch fail: the pane closed"
+
+# beside move brings a running hidden pane into view and hides it again,
+# keeping its block and its process.
+pid() { rex block call -s "$RP_SESSION" -b "$1" process | jq -r '.child.pid // .pid // empty'; }
+mv=$(block_of "$(rp_do beside_run label=mv place=hidden argv='["sleep","60"]')")
+before=$(pid "$mv")
+[ -n "$before" ] || rp_fail "move: no process: $(rex block call -s "$RP_SESSION" -b "$mv" process)"
+out=$(cli move mv -p right) || rp_fail "move right: exit status"
+[ "$out" = "$mv" ] || rp_fail "move right: printed $out"
+[ -z "$(layer "$mv")" ] || rp_fail "move right: still in a float: $(layer "$mv")"
+exists "$mv" || rp_fail "move right: the pane is gone"
+[ "$(pid "$mv")" = "$before" ] || rp_fail "move right: the process changed"
+cli status mv | grep -q '^mv  *working ' || rp_fail "move right: status is $(cli status mv)"
+[ "$(focused)" = "$RP_BLOCK" ] || rp_fail "move right: focus moved to $(focused)"
+out=$(cli move mv -p hidden) || rp_fail "move hidden: exit status"
+[ "$out" = "$mv" ] || rp_fail "move hidden: printed $out"
+[ "$(layer_state "$mv")" = minimized ] || rp_fail "move hidden: float is $(layer_state "$mv")"
+[ "$(pid "$mv")" = "$before" ] || rp_fail "move hidden: the process changed"
+cli status mv | grep -q '\[hidden\]' || rp_fail "move hidden: status is $(cli status mv)"
+
+# A pane started visible can't be moved.
+cli run vis -- sleep 60 >/dev/null || rp_fail "vis: run failed"
+err=$(cli move vis -p hidden 2>&1)
+[ $? -eq 1 ] || rp_fail "move vis: exit status"
+case $err in *"only panes started with -p hidden can be moved"*) ;; *) rp_fail "move vis: $err" ;; esac
 exit 0

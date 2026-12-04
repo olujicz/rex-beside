@@ -61,7 +61,7 @@ had_editor=$("$rp" status editor >/dev/null 2>&1 && echo 1)
 editor_block=''
 cleanup() {
     [ -n "$keep" ] && return
-    for label in live deploy check tests logs devserver markdown viewer review; do "$rp" close "$label" 2>/dev/null; done
+    for label in live deploy check ticker tests logs devserver markdown viewer review; do "$rp" close "$label" 2>/dev/null; done
     # The editor pane only if the demo started it, not one you had. It shows
     # the demo's own copy of add.sh, removed below, so close it directly.
     [ -n "$had_editor" ] || [ -z "$editor_block" ] || rex block close "$editor_block" >/dev/null 2>&1
@@ -197,6 +197,18 @@ out=$("$rp" run check -p hidden -w -- sh test.sh)
 status=$?
 printf '%s\n' "$out" | indent
 say "exit status: $status; the hidden pane closed after the success."
+pause
+
+step "Bring hidden work into view, and hide it again"
+say "beside move shows a hidden pane without restarting its command."
+"$rp" run ticker -p hidden -- sh -c 'i=0; while :; do i=$((i + 1)); echo "tick $i"; sleep 1; done' >/dev/null
+shown "beside move ticker -p right"
+"$rp" move ticker -p right >/dev/null
+pause
+shown "beside move ticker -p hidden"
+"$rp" move ticker -p hidden >/dev/null
+say "Still ticking, out of sight again."
+"$rp" close ticker
 pause
 
 step "A deploy that turns out slow"

@@ -219,6 +219,19 @@ local actions = {
         end,
     },
     {
+        name = "beside_move",
+        title = "Move Side Pane",
+        description = "Moves a pane started hidden into view (place right or below) or back into its minimized float (place hidden), keeping its command running.",
+        keywords = "move hidden show hide float minimized",
+        args = { label = "string?", place = "string?" },
+        run = function(actx, args)
+            if not args.label or args.label == "" then error("label is required", 0) end
+            if not args.place or args.place == "" then error("place is required", 0) end
+            local block_id, note = Panes.move_pane(actx, args.label, args.place)
+            return { block_id = block_id, note = note }
+        end,
+    },
+    {
         name = "beside_status",
         title = "Side Panes…",
         description = "Lists this tab's side panes with what each is doing or how it ended; from the palette, focuses, zooms or closes one.",

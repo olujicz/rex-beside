@@ -307,6 +307,80 @@ function Panes.open_hidden(ctx, st, opts)
     return block_id, layer_id
 end
 
+-- Moves the pane labelled label, which must have been started hidden, to
+-- place (right, below or hidden), keeping its process: into view it joins
+-- that stack (or the other, with a note, when there is no room), hidden it
+-- goes into a minimized float again. Moving to its own place changes
+-- nothing. Returns the block ID and the note, if any.
+function Panes.move_pane(ctx, label, place)
+    local st = State.tab_state(ctx)
+    local block_id, entry
+    for id, e in pairs(st.tab) do
+        if st.blocks[id].label == label then
+            block_id, entry = id, e
+        end
+    end
+    if not entry then
+        error(("no pane labelled %s that rex-beside opened in this tab"):format(label), 0)
+    end
+    if place ~= "hidden" and not Layout.valid_place(place) then
+        error("place must be right, below or hidden", 0)
+    end
+    -- Rex fixes at creation whether a pane closes when its command ends: a
+    -- visible pane hidden later would vanish without trace on a failure.
+    if not entry.hidden then error("only panes started with -p hidden can be moved", 0) end
+    if entry.place == place then return block_id end
+    local session = ctx.session_id
+    if place == "hidden" then
+        local floated = core.call("session.float_block", {
+            session_id = session,
+            block_id = block_id,
+            bounds = Panes.hidden_bounds,
+        })
+        entry.place, entry.layer_id = "hidden", floated.layer_id
+        -- Recorded first: a float that stays in view is still a float.
+        State.save_state(ctx, st, { entry })
+        core.call("session.set_layer_state", {
+            session_id = session,
+            layer_id = floated.layer_id,
+            state = "minimized",
+        })
+        Layout.balance(ctx, st)
+        return block_id
+    end
+    local plan = Panes.plan_split(ctx, st, { place = place, label = label }, {})
+    -- Rex moves only a block it shows: restore a minimized float first,
+    -- and minimize it again when the move fails.
+    local layer_id = entry.place == "hidden" and entry.layer_id
+    if layer_id then
+        core.call(
+            "session.set_layer_state",
+            { session_id = session, layer_id = layer_id, state = "normal" }
+        )
+    end
+    local moved, err = pcall(core.call, "session.move_block", {
+        session_id = session,
+        block_id = block_id,
+        anchor_block_id = plan.anchor,
+        direction = plan.split.direction,
+        side = plan.split.side,
+        ratio = plan.split.ratio,
+    })
+    if not moved then
+        if layer_id then
+            rex.call(
+                "session.set_layer_state",
+                { session_id = session, layer_id = layer_id, state = "minimized" }
+            )
+        end
+        error(err, 0)
+    end
+    entry.place, entry.layer_id = plan.place, nil
+    State.save_state(ctx, st, { entry })
+    Layout.balance(ctx, st)
+    return block_id, plan.note
+end
+
 -- Splits the pane the plan names and starts opts.argv in the new pane;
 -- returns its block ID.
 function Panes.split_pane(ctx, plan, opts)

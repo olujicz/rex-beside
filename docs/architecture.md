@@ -284,6 +284,22 @@ its stack as before. Without `-p`, a `run` or `watch` replacing a hidden pane
 is hidden too (`opts.hideable`, which only `beside_run` sets; any other
 action asking for `hidden` raises, as does a progress bar).
 
+`beside move LABEL -p PLACE` (action `beside_move`, `Panes.move_pane`)
+moves a pane whose entry has `hidden = true`, keeping its block and
+process; any other pane is refused, since Rex fixed at creation whether it
+closes when its command ends. Into a stack, it restores the float first
+(`session.set_layer_state normal`: Rex moves only a block it shows), plans
+the place with `plan_split` as for a new pane (the other stack, with a
+note, when there is no room), and calls `session.move_block` with the
+plan's anchor and split; Rex removes the emptied float. When the move fails,
+the float is minimized again. The entry gets the new `place` and loses
+`layer_id`. Into hidden, `session.float_block` at `Panes.hidden_bounds`
+gives a new float, whose `layer_id` is recorded, then it is minimized. Both
+save the entry and even out the stacks. Moving to the place it has does
+nothing. `run.sh` keeps the environment it started with, so a pane moved
+into view still closes on success and stays on failure (`reveal.lua` finds
+no float then and does nothing).
+
 A progress bar (`beside watch --bar`, `bar = true` in its entry) is no
 stack member: it splits the caller below at `Panes.bar_rows` rows
 (`Layout.bar_split`), is never evened out and is skipped by `tab_place`

@@ -36,6 +36,9 @@ again with another `-p` moves its pane. `run` and `watch` also take
 `-p hidden`: a minimized float for work only you read (tests you check,
 builds, your own dev server, log tails); it closes on success and comes
 into view by itself on failure. Never hide work the user should follow.
+`beside move LABEL -p right` brings a hidden pane into view without
+restarting it (when the user wants to see it); `-p hidden` hides it again.
+Only panes started hidden can be moved.
 
 ## Run a command (`output`)
 

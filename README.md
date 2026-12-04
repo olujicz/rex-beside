@@ -236,6 +236,17 @@ and comes into view when `--fail` matches or it times out. `-w` reads a
 hidden pane's output before closing it. Running the label again without
 `-p` keeps it hidden. `--bar` can't be hidden.
 
+To look at a hidden pane, move it into view; its command keeps running:
+
+```sh
+beside move devserver -p right    # into the right-hand stack (or below, saying so, when it's full)
+beside move devserver -p hidden   # back into its minimized float
+```
+
+Only panes started with `-p hidden` can be moved: Rex decides when a pane
+opens whether it closes when its command ends. One moved into view keeps
+that behaviour: it closes when its command succeeds and stays when it fails.
+
 ### Slow commands
 
 When you don't know how long a command takes, give `-w` a time limit. If it
@@ -409,7 +420,8 @@ their pane.
 A tab has two places for side panes: a column on the right and a row below
 your pane. `-p right` or `-p below` picks one, for `run`, `watch`, `show`,
 `edit` and `review`. `run` and `watch` also take `-p hidden`, a minimized
-float outside both places (see Run a command).
+float outside both places, and `beside move` moves such a pane between it
+and the stacks (see Run a command).
 
 ```sh
 beside show -p right PLAN.md                    # the document: full height

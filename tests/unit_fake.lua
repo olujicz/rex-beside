@@ -662,6 +662,85 @@ test("status reports a hidden pane's place", function()
     eq(line:sub(-#suffix), suffix, "ends in the place")
 end)
 
+test("move brings a hidden pane into view and hides it again", function()
+    local ctx = fake:session()
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    local moved, note = I.move_pane(ctx, "build", "right")
+    eq({ moved, note }, { id }, "the same pane, no note")
+    assert(fake:rects(ctx.block_id)[id], "in the tiled layout")
+    eq(fake:geometry(id), "55 0 45 100", "on the right")
+    eq(fake:layer_of(id), nil, "no float left")
+    local saved = state_file()
+    eq(#saved, 1, "one entry")
+    eq(
+        { saved[1].block_id, saved[1].place, saved[1].hidden, saved[1].layer_id },
+        { id, "right", true },
+        "entry in view"
+    )
+    -- Already there: nothing changes.
+    eq(I.move_pane(ctx, "build", "right"), id, "already right")
+    eq(#fake:calls_of("session.move_block"), 1, "moved once")
+    eq(I.move_pane(ctx, "build", "hidden"), id, "hidden again")
+    local layer = fake:layer_of(id)
+    assert(layer, "in a float")
+    eq(layer.state, "minimized", "minimized")
+    eq(layer.bounds, I.hidden_bounds, "bounds")
+    eq(fake:rects(ctx.block_id)[id], nil, "out of the tiled layout")
+    eq(fake:geometry(ctx.block_id), "0 0 100 100", "caller has the tab back")
+    saved = state_file()
+    eq(
+        { saved[1].block_id, saved[1].place, saved[1].hidden, saved[1].layer_id },
+        { id, "hidden", true, layer.id },
+        "entry hidden"
+    )
+    eq(I.move_pane(ctx, "build", "hidden"), id, "already hidden")
+    eq(#fake:calls_of("session.float_block"), 1, "floated once")
+    -- Into view again from the minimized float.
+    eq(I.move_pane(ctx, "build", "below"), id, "below")
+    eq(fake:geometry(id), "0 55 100 45", "below")
+    eq(state_file()[1].place, "below", "entry below")
+end)
+
+test("move refuses panes not started hidden", function()
+    local ctx = fake:session()
+    open(ctx, "logs")
+    for _, place in ipairs({ "hidden", "below" }) do
+        fails(
+            function() I.move_pane(ctx, "logs", place) end,
+            "only panes started with -p hidden can be moved",
+            place
+        )
+    end
+    eq(#fake:calls_of("session.float_block"), 0, "not floated")
+    eq(#fake:calls_of("session.move_block"), 0, "not moved")
+end)
+
+test("move to a full place goes to the other with a note", function()
+    -- 50 columns: 45% of them is too narrow for a pane on the right.
+    local ctx = fake:session({ cols = 50, rows = 60 })
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    local moved, note = I.move_pane(ctx, "build", "right")
+    eq(moved, id, "same pane")
+    eq(note, "not enough room on the right; opened build below", "note")
+    eq(fake:geometry(id), "0 55 100 45", "below")
+    eq(state_file()[1].place, "below", "recorded place")
+end)
+
+test("move of a pane that isn't there", function()
+    local ctx = fake:session()
+    fails(
+        function() I.move_pane(ctx, "nope", "right") end,
+        "no pane labelled nope that rex-beside opened in this tab",
+        "unknown"
+    )
+    open(ctx, "build", { place = "hidden", hideable = true })
+    fails(
+        function() I.move_pane(ctx, "build", "left") end,
+        "place must be right, below or hidden",
+        "bad place"
+    )
+end)
+
 ---------------------------------------------------------------------------
 -- The state file.
 

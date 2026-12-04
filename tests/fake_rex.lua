@@ -722,7 +722,9 @@ function api.session_move_block(self, p)
     local ratio = p.ratio or 0.5
     if ratio <= 0 or ratio >= 1 then return nil, "bad ratio: " .. tostring(ratio) end
     if not has_leaf(w.root, anchor.id) then return nil, "anchor is not tiled: " .. anchor.id end
-    local _, layer_at = layer_in(w, b.id)
+    local layer, layer_at = layer_in(w, b.id)
+    -- Rex moves only a block it shows: restore a minimized float first.
+    if layer and layer.state == "minimized" then return nil, "block is not visible: " .. b.id end
     if layer_at then
         -- Leaving a floating layer empties it, so the layer goes.
         table.remove(w.layers, layer_at)

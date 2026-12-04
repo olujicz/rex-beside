@@ -59,6 +59,15 @@ done
 err=$(cli watch w -p hidden --bar -- true 2>&1)
 [ $? -eq 2 ] || rp_fail "watch --bar -p hidden was accepted"
 case $err in *"can't be hidden"*) ;; *) rp_fail "watch --bar -p hidden: $err" ;; esac
+# move needs a label and -p; it takes no other options.
+for args in "move" "move x" "move -p right" "move x -p left" "move x -p right --force" "move x -p right -k"; do
+    # shellcheck disable=SC2086 # split on purpose
+    cli $args >/dev/null 2>&1
+    [ $? -eq 2 ] || rp_fail "$args was accepted"
+done
+err=$(cli move nope -p right 2>&1)
+[ $? -eq 1 ] || rp_fail "move of a missing pane: exit status"
+case $err in *"no pane labelled nope that rex-beside opened in this tab"*) ;; *) rp_fail "move nope: $err" ;; esac
 
 # The command finds programs on the caller's PATH.
 mkdir -p "$RP_TMP/pbin"
