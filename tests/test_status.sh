@@ -14,10 +14,12 @@ record() { # record LABEL: the pane's root status record as {state,app,title,msg
 }
 
 cli run server -- sh -c 'echo listening; sleep 60' >/dev/null || rp_fail "open server"
-cli run failing -- sh -c 'echo "trace line"; exit 3' >/dev/null || rp_fail "open failing"
+# Kept: Rex keeps a failed pane by itself only within a quarter of a second.
+cli run failing -k -- sh -c 'echo "trace line"; exit 3' >/dev/null || rp_fail "open failing"
 cli run stopped -k -- sh -c 'kill -INT $$' >/dev/null || rp_fail "open stopped"
 cli run kept -k -- sh -c 'echo fine' >/dev/null || rp_fail "open kept"
 rp_wait "[ \"\$(record kept | jq -r .state)\" = done ]" 10 || rp_fail "kept never reported done: $(record kept)"
+rp_wait "[ \"\$(record failing | jq -r .state)\" = error ]" 10 || rp_fail "failing never reported: $(record failing)"
 
 # Each state, with the app, the label as title and a useful message.
 [ "$(record server | jq -c '[.state, .app, .title]')" = '["working","beside","server"]' ] ||
