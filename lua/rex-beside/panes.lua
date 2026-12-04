@@ -340,12 +340,16 @@ function Panes.move_pane(ctx, label, place)
         entry.place, entry.layer_id = "hidden", floated.layer_id
         -- Recorded first: a float that stays in view is still a float.
         State.save_state(ctx, st, { entry })
-        core.call("session.set_layer_state", {
+        Layout.balance(ctx, st)
+        -- The move took place: a float Rex didn't minimize is a note.
+        local minimized = rex.call("session.set_layer_state", {
             session_id = session,
             layer_id = floated.layer_id,
             state = "minimized",
         })
-        Layout.balance(ctx, st)
+        if not minimized then
+            return block_id, ("Rex couldn't minimize the %s pane; it floats in view"):format(label)
+        end
         return block_id
     end
     local plan = Panes.plan_split(ctx, st, { place = place, label = label }, {})
@@ -563,20 +567,24 @@ function Panes.pane_list(ctx, label)
             detail = detail,
             id = id,
             place = st.tab[id].place,
+            hidden = st.tab[id].hidden,
         }
     end
     return panes
 end
 
 -- The same as lines of "label TAB state TAB detail TAB block ID TAB
--- place" (right, below, hidden, or empty when not recorded).
+-- place TAB started", place being right, below, hidden, or empty when not
+-- recorded, and started "hidden" for a pane started hidden (wherever it is
+-- now), else empty.
 function Panes.status(ctx, label)
     local lines = {}
     for _, p in ipairs(Panes.pane_list(ctx, label)) do
         -- A tab or newline in a detail (a file name, a program's status)
         -- would move the fields bin/beside cuts out of each line.
-        local cells, values = {}, { p.label, p.state, p.detail, p.id, p.place }
-        for i = 1, 5 do
+        local cells, values =
+            {}, { p.label, p.state, p.detail, p.id, p.place, p.hidden and "hidden" or "" }
+        for i = 1, 6 do
             cells[i] = core.printable(tostring(values[i] or ""))
         end
         lines[#lines + 1] = table.concat(cells, "\t")

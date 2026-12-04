@@ -882,16 +882,17 @@ end
 '
 
 # pane_line LABEL: the status line ("label TAB state TAB detail TAB block
-# ID TAB place") of this tab's pane labelled LABEL, or nothing.
+# ID TAB place TAB started") of this tab's pane labelled LABEL, or nothing.
 pane_line() {
     rex_call beside_status report -- label="$1" | sed -n 1p
 }
 
 # wait_pane LABEL BLOCK: waits for the command in BLOCK (at most $tmo
 # seconds when set), prints what the pane shows and exits with the
-# command's status; exits 75 when it still runs after $tmo. A hidden pane
-# whose command succeeded is closed after that (unless -k), so hidden
-# runs don't pile up; a failed one stays, in view.
+# command's status; exits 75 when it still runs after $tmo. A pane started
+# hidden (even one moved into view since) whose command succeeded is
+# closed after that (unless -k), so hidden runs don't pile up; a failed one
+# stays, in view.
 wait_pane() {
     wp_status=''
     if [ -n "$tmo" ]; then
@@ -947,7 +948,7 @@ wait_pane() {
     done
     [ -z "$wp_prev" ] || printf '%s\n' "$wp_prev"
     if [ "$wp_status" = 0 ] && [ -z "$kflag" ] &&
-        [ "$(pane_line "$1" | awk -F '\t' -v b="$2" '$4 == b { print $5 }')" = hidden ]; then
+        [ "$(pane_line "$1" | awk -F '\t' -v b="$2" '$4 == b { print $6 }')" = hidden ]; then
         rex block close "$2" >/dev/null 2>&1
     fi
     exit "$wp_status"

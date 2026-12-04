@@ -547,10 +547,10 @@ test("status lists the tab's panes in reading order", function()
     fake:split(ctx.block_id, { label = "user" })
     eq(
         I.status(ctx),
-        table.concat(
-            { "a\tworking\tbuilding\t" .. a .. "\tright", "b\texited\texit 2\t" .. b .. "\tright" },
-            "\n"
-        ),
+        table.concat({
+            "a\tworking\tbuilding\t" .. a .. "\tright\t",
+            "b\texited\texit 2\t" .. b .. "\tright\t",
+        }, "\n"),
         "status"
     )
     fake:block(b).process = { last_exit = { error = "signal: killed" } }
@@ -658,8 +658,12 @@ test("status reports a hidden pane's place", function()
     local ctx = fake:session()
     local id = open(ctx, "build", { place = "hidden", hideable = true })
     local line = I.status(ctx)
-    local suffix = "\t" .. id .. "\thidden"
-    eq(line:sub(-#suffix), suffix, "ends in the place")
+    local suffix = "\t" .. id .. "\thidden\thidden"
+    eq(line:sub(-#suffix), suffix, "ends in the place and started hidden")
+    -- Moved into view, it is still a pane started hidden.
+    I.move_pane(ctx, "build", "right")
+    suffix = "\t" .. id .. "\tright\thidden"
+    eq(I.status(ctx):sub(-#suffix), suffix, "in view, started hidden")
 end)
 
 test("move brings a hidden pane into view and hides it again", function()
@@ -699,6 +703,23 @@ test("move brings a hidden pane into view and hides it again", function()
     eq(I.move_pane(ctx, "build", "below"), id, "below")
     eq(fake:geometry(id), "0 55 100 45", "below")
     eq(state_file()[1].place, "below", "entry below")
+end)
+
+test("a moved pane Rex can't minimize stays recorded as hidden, with a note", function()
+    local ctx = fake:session()
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    I.move_pane(ctx, "build", "right")
+    fake.refuse = { ["session.set_layer_state"] = "refused" }
+    local ok, moved, note = pcall(I.move_pane, ctx, "build", "hidden")
+    fake.refuse = nil
+    assert(ok, "doesn't raise: " .. tostring(moved))
+    eq(moved, id, "the block")
+    eq(note, "Rex couldn't minimize the build pane; it floats in view", "note")
+    local layer = fake:layer_of(id)
+    assert(layer, "in a float")
+    eq(layer.state, "normal", "in view")
+    local saved = state_file()[1]
+    eq({ saved.place, saved.layer_id }, { "hidden", layer.id }, "recorded hidden")
 end)
 
 test("move refuses panes not started hidden", function()
@@ -1024,15 +1045,16 @@ test("doctor_report compares the command with the module and counts failures", f
     eq(other_failed, failed + 1, "counted")
 end)
 
-test("status lines keep five fields when a detail has tabs, newlines or escapes", function()
+test("status lines keep six fields when a detail has tabs, newlines or escapes", function()
     local ctx = fake:session()
     local id = open(ctx, "a")
     fake:block(id).records = { { state = "working", msg = "a\tb\nc\27]52;c;eA==\7" } }
     local line = I.status(ctx)
-    eq(select(2, line:gsub("\t", "")), 4, "four tabs: " .. line)
+    eq(select(2, line:gsub("\t", "")), 5, "five tabs: " .. line)
     assert(not line:find("[\n\27\7]"), "no newline or control: " .. line)
-    eq(line:match("([^\t]+)\t[^\t]+$"), id, "the block ID fourth")
-    eq(line:match("[^\t]+$"), "right", "the place last")
+    eq(line:match("([^\t]+)\t[^\t]+\t$"), id, "the block ID fourth")
+    eq(line:match("([^\t]+)\t$"), "right", "the place fifth")
+    eq(line:sub(-1), "\t", "not started hidden: the sixth field empty")
 end)
 
 test("a pane Rex can't close stays recorded", function()

@@ -90,6 +90,14 @@ out=$(cli move mv -p hidden) || rp_fail "move hidden: exit status"
 [ "$(pid "$mv")" = "$before" ] || rp_fail "move hidden: the process changed"
 cli status mv | grep -q '\[hidden\]' || rp_fail "move hidden: status is $(cli status mv)"
 
+# A pane started hidden and moved into view is still closed by beside wait
+# after a success.
+cli run mw -p hidden -k -- sh -c 'sleep 2' >/dev/null || rp_fail "mw: run failed"
+cli move mw -p right >/dev/null || rp_fail "mw: move failed"
+[ -z "$(layer "$(cli status mw | awk '{ print $3 }')")" ] || rp_fail "mw: still in a float"
+cli wait mw >/dev/null || rp_fail "mw: wait exit status"
+[ "$(rp_count_label mw)" = 0 ] || rp_fail "mw: the pane stayed after wait read a success"
+
 # A pane started visible can't be moved.
 cli run vis -- sleep 60 >/dev/null || rp_fail "vis: run failed"
 err=$(cli move vis -p hidden 2>&1)

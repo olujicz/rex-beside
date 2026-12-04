@@ -294,11 +294,14 @@ note, when there is no room), and calls `session.move_block` with the
 plan's anchor and split; Rex removes the emptied float. When the move fails,
 the float is minimized again. The entry gets the new `place` and loses
 `layer_id`. Into hidden, `session.float_block` at `Panes.hidden_bounds`
-gives a new float, whose `layer_id` is recorded, then it is minimized. Both
-save the entry and even out the stacks. Moving to the place it has does
-nothing. `run.sh` keeps the environment it started with, so a pane moved
-into view still closes on success and stays on failure (`reveal.lua` finds
-no float then and does nothing).
+gives a new float, whose `layer_id` is recorded, then it is minimized; when
+Rex doesn't minimize it, the move has still taken place, so the entry stays
+`hidden` and the action returns a note (it floats in view) instead of
+raising. Both save the entry and even out the stacks. Moving to the place
+it has does nothing. `run.sh` keeps the environment it started with, so a
+pane moved into view still closes on success and stays on failure
+(`reveal.lua` finds no float then and does nothing). `wait_pane` closes it
+after a success too, from the status line's sixth field (below).
 
 A progress bar (`beside watch --bar`, `bar = true` in its entry) is no
 stack member: it splits the caller below at `Panes.bar_rows` rows
@@ -371,8 +374,10 @@ Either call may fail; `run.sh` still exits with the command's status.
 `beside_run` passes the user's `keep` (not a watch's forced one) as
 `hidden_keep`, so a settled hidden watch closes. `-w` sends `keep`, so the
 pane outlives a success; `wait_pane` reads it, then closes it when the
-status is 0 and the status line's fifth field (the entry's `place`) is
-`hidden`, unless `-k` was given.
+status is 0 and the status line's sixth field is `hidden` (the entry's
+`hidden`: started hidden, wherever it is now; the fifth field is its
+`place`, which `beside status` marks `[hidden]` while it is in a float),
+unless `-k` was given.
 
 ## Editors
 
