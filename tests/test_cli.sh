@@ -142,6 +142,12 @@ err=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_REPO/tests/stub_old.lua "$RP_REP
 [ $? -eq 1 ] || rp_fail "old module did not exit 1"
 printf '%s' "$err" | grep -q "module loaded in Rex is 0.0.1, but this command is $(rp_version)" || rp_fail "old module message: $err"
 
+# An older module that rejects what this command sends: the reload hint,
+# not only its error.
+err=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$RP_REPO/tests/stub_reject.lua "$RP_REPO/bin/beside" run x -p hidden -- true 2>&1)
+[ $? -eq 1 ] || rp_fail "rejecting module did not exit 1"
+printf '%s' "$err" | grep -q "module loaded in Rex is 0.2.0, but .*rex config reload" || rp_fail "rejecting module message: $err"
+
 # Another version that speaks the same protocol (a patch release before
 # rex config reload) still works.
 printf '# x\n' >"$RP_TMP/patch.md"

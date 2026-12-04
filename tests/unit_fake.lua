@@ -656,6 +656,17 @@ test("a hidden pane that can't be minimized is closed again", function()
     eq(state_file(), {}, "nothing recorded")
 end)
 
+test("a Rex without floating layers says hidden panes need a newer one", function()
+    local ctx = fake:session()
+    fake.refuse =
+        { ["session.new_layer"] = "netapi: no handler (status=404 code=method_not_found)" }
+    local ok, err = pcall(open, ctx, "build", { place = "hidden", hideable = true })
+    fake.refuse = nil
+    assert(not ok, "fails")
+    assert(tostring(err):find("need a newer Rex", 1, true), tostring(err))
+    eq(state_file(), {}, "nothing recorded")
+end)
+
 test("status reports a hidden pane's place", function()
     local ctx = fake:session()
     local id = open(ctx, "build", { place = "hidden", hideable = true })
@@ -1654,6 +1665,21 @@ test("showing a hidden pane restores and focuses its float", function()
     assert(ok, err)
     eq(fake:layer_of(id).state, "normal", "restored")
     eq(fake.sessions[ctx.session_id].focused, id, "focused")
+end)
+
+test("showing a hidden pane that closed meanwhile says so", function()
+    local ctx = fake:session()
+    ctx.origin = "palette"
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    local pick = rex.ui.pick
+    rawset(rex.ui, "pick", function(spec)
+        fake:call("block.close", { session_id = ctx.session_id, block_id = id })
+        return spec.items[1].id
+    end)
+    local ok, err = pcall(I.hidden_menu, ctx)
+    rawset(rex.ui, "pick", pick)
+    assert(not ok, "fails")
+    assert(tostring(err):find("that hidden pane has closed", 1, true), tostring(err))
 end)
 
 test("show hidden with none", function()
