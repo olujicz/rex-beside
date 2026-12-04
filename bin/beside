@@ -27,6 +27,7 @@ Opens panes beside your Rex pane, without taking focus.
   wait LABEL                    wait for LABEL's command; print what it showed
   show [FILE.md]                show Markdown: FILE (created if missing) or stdin
   view FILE|URL                 show any file, web page or database in leaf
+  play FILE|URL|WORDS...        play music in leaf: a file, a link or a search
   edit FILE[:LINE[:COL]]...     open files in your editor
   review [--comments]           review your changes in your review tool, or
                                 print the last review's comments
@@ -137,6 +138,18 @@ the markdown pane as with beside show. A database URL needs leaf 0.20 or
 later. Give its password in PGPASSWORD rather than in the URL: PGPASSWORD
 never shows in a command line, while a URL with a password does in ps and
 your shell history. beside status shows neither. -p is as for beside run.
+EOF
+            ;;
+        play)
+            cat <<'EOF'
+Usage: beside play [-p PLACE] FILE|URL|WORDS...
+
+Plays an audio file, a YouTube, SoundCloud, Bandcamp or Spotify link, or
+the best match on YouTube Music for WORDS, with leaf from leaf.dipxsy.app,
+in the pane labelled music. There is one: playing something else replaces
+it. A FILE that exists is played; any other words are searched for, except
+a path starting with /, ./ or ../, which must exist. After -- every
+argument is a word. -p is as for beside run.
 EOF
             ;;
         edit)
@@ -497,7 +510,7 @@ keys_uninstall() {
 # are gone; only --features stays, for session-start hooks of 0.1.0.
 sub=''
 case ${1:-} in
-    run | watch | wait | show | view | edit | review | status | close | cowork | suggest | next | agents | handoff | resume | keys | doctor | version | help)
+    run | watch | wait | show | view | play | edit | review | status | close | cowork | suggest | next | agents | handoff | resume | keys | doctor | version | help)
         sub=$1
         shift
         case ${1:-} in
@@ -581,6 +594,8 @@ while [ $n -gt 0 ]; do
             shift; n=$((n - 1))
             if [ "$mode" = edit ]; then
                 while [ $n -gt 0 ]; do set -- "$@" "$1"; shift; n=$((n - 1)); done
+            elif [ "$mode" = play ]; then
+                while [ $n -gt 0 ]; do pos=${pos:+$pos }$1; shift; n=$((n - 1)); done
             else
                 run=1
                 break
@@ -645,7 +660,7 @@ while [ $n -gt 0 ]; do
             mode=${1#--}
             shift; n=$((n - 1))
             ;;
-        --close | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --view | --review | --review-comments)
+        --close | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --view | --play | --review | --review-comments)
             { [ -z "$mode" ] && [ -n "$sub" ] && [ "$sub" != run ] && [ "$sub" != show ]; } || bad_usage
             mode=${1#--}
             shift; n=$((n - 1))
@@ -662,6 +677,8 @@ while [ $n -gt 0 ]; do
                 edit) set -- "$@" "$1" ;;
                 # An empty one may be given again.
                 handoff | resume) [ -z "$pos" ] || bad_usage; pos=$1 ;;
+                # Its words make one search.
+                play) [ -n "$1" ] || bad_usage; pos=${pos:+$pos }$1 ;;
                 *) { [ -z "$pos" ] && [ -n "$1" ]; } || bad_usage; pos=$1 ;;
             esac
             shift; n=$((n - 1))
@@ -704,10 +721,10 @@ if [ -n "$mode" ]; then
     [ -z "$run$kflag$watch$every$until_cmd$fail_cmd$progress_cmd$bar" ] || bad_usage
     case $mode in handoff | resume) ;; *) [ "$pos" != - ] || bad_usage ;; esac
     [ -z "$wait" ] || [ -n "$review" ] || bad_usage
-    case $mode in edit | review | view | handoff | resume) ;; *) [ -z "$place" ] || bad_usage ;; esac
+    case $mode in edit | review | view | play | handoff | resume) ;; *) [ -z "$place" ] || bad_usage ;; esac
     case $mode in
         close | status | edit | handoff | resume) ;;
-        wait | view) [ -n "$pos" ] || bad_usage ;;
+        wait | view | play) [ -n "$pos" ] || bad_usage ;;
         *) [ -z "$pos" ] || bad_usage ;;
     esac
     label=$pos
@@ -988,6 +1005,28 @@ case $mode in
         [ -z "$place" ] || set -- "$@" place="$place"
         [ -z "$pgpassword" ] || set -- "$@" pgpassword="$pgpassword"
         rex_call beside_view block_id -- "$@"
+        exit
+        ;;
+    play)
+        # A file that exists is played; a path that doesn't is an error;
+        # anything else is a link or words to search for.
+        case $label in
+            http://* | https://*) target=$label ;;
+            /* | ./* | ../*)
+                [ -e "$label" ] || { echo "beside: no such file: $label" >&2; exit 1; }
+                target=$(abs_path "$label") || exit 1
+                ;;
+            *)
+                if [ -e "$label" ]; then
+                    target=$(abs_path "$label") || exit 1
+                else
+                    target=$label
+                fi
+                ;;
+        esac
+        set -- target="$target" cwd="$PWD" search_path="$PATH"
+        [ -z "$place" ] || set -- "$@" place="$place"
+        rex_call beside_play block_id -- "$@"
         exit
         ;;
     edit)

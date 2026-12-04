@@ -118,6 +118,21 @@ beside edit -p right config/server.toml:12
   If it refuses, tell the user why; don't retry, and never close an editor
   pane.
 
+## Music
+
+Only when the user asks for music:
+
+```sh
+beside play -p below daft punk around the world   # the best match on YouTube Music
+beside play -p below https://youtu.be/…           # YouTube, SoundCloud, Bandcamp, Spotify
+beside play -p below ~/Music/song.mp3             # an audio file
+```
+
+There's one `music` pane: playing something else replaces it, and
+`beside close music` stops it. If it says leaf needs upgrading, tell the
+user to run `leaf upgrade`. Keys to tell them: `space` pause, `←/→` seek,
+`↑/↓` volume, `q` quit.
+
 ## Your changes (`changes`)
 
 When the user asks to see your changes or the diff, or to review them,

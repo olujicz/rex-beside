@@ -77,8 +77,8 @@ Required:
 Optional:
 
 - [leaf](https://leaf.dipxsy.app) for `beside view` (PDFs, EPUBs, Office
-  files, pictures, web pages) and `beside review`. It also becomes the
-  Markdown viewer.
+  files, pictures, web pages), `beside play` and `beside review`. It also
+  becomes the Markdown viewer.
 - [tuicr](https://tuicr.dev/) for `beside review` when leaf isn't installed.
 - `jq` for `install.sh --skills` to add the agent hook.
 - [Atuin](https://atuin.sh) 18.25 or later to hand off or resume captured conversations. Same-agent handoffs require an Atuin version with `resume --fork`.
@@ -316,6 +316,20 @@ deleted once leaf has it, so neither the URL nor your `PGPASSWORD` shows
 in leaf's command line or in `beside status`. Give the password in
 `PGPASSWORD`, not in the URL: a URL you type is in your shell history and,
 while `beside` runs, in `ps`. Use a read-only role for shared databases.
+
+### Play music
+
+```sh
+beside play ~/Music/song.mp3                     # an audio file
+beside play https://www.youtube.com/watch?v=...  # a YouTube, SoundCloud, Bandcamp or Spotify link
+beside play daft punk around the world           # the best match on YouTube Music
+```
+
+`play` needs a [leaf](https://leaf.dipxsy.app) that plays (`leaf upgrade`).
+There's one music pane per tab, labelled `music`; playing something else
+replaces it. A file that exists is played; other words are searched for,
+except a path starting with `/`, `./` or `../`, which must exist. From the
+palette, Play Music Beside… asks what to play.
 
 ### Review changes
 

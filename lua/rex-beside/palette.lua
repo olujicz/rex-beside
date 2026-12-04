@@ -5,6 +5,7 @@ local Palette = core.module("palette")
 local Agents = core.module("agents")
 local Editor = core.module("editor")
 local Panes = core.module("panes")
+local Reader = core.module("reader")
 local Review = core.module("review")
 local Threads = core.module("threads")
 local Viewer = core.module("viewer")
@@ -242,6 +243,21 @@ function Palette.run_prompt(ctx)
         wrap = true,
     })
     return { block_id = block_id, note = note }
+end
+
+-- Asks what to play: a file (absolute or from ~/), a link or words.
+function Palette.play_prompt(ctx, args)
+    core.require_pane(ctx)
+    local target = Palette.picked(rex.ui.input({
+        title = "Play beside",
+        placeholder = "a song, an artist, a link or ~/Music/song.mp3",
+        confirm = "Play",
+    }))
+    if not target or not target:match("%S") then return nil end
+    target = target:match("^%s*(.-)%s*$")
+    local home = os.getenv("HOME")
+    if home and target:sub(1, 2) == "~/" then target = home .. target:sub(2) end
+    return Reader.play(ctx, { target = target, search_path = args.search_path })
 end
 
 -- Lists the tab's side panes with their state and focuses the chosen one.

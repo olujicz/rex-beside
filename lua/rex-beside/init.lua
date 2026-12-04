@@ -120,6 +120,25 @@ local actions = {
         end,
     },
     {
+        name = "beside_play",
+        title = "Play Music Beside…",
+        description = "Plays an audio file, a YouTube, SoundCloud, Bandcamp or Spotify link, or the best match for some words in leaf beside the calling pane.",
+        keywords = "play music audio song youtube soundcloud bandcamp spotify leaf",
+        args = {
+            target = "string?",
+            cwd = "string?",
+            search_path = "string?",
+            place = "string?",
+        },
+        run = function(actx, args)
+            if not args.target then
+                if Palette.interactive(actx) then return Palette.play_prompt(actx, args) end
+                error("target is required", 0)
+            end
+            return Reader.play(actx, args)
+        end,
+    },
+    {
         name = "beside_edit",
         title = "Edit File Beside…",
         description = "Opens files in your editor beside the calling pane, at a line; Neovim is shared, so unsaved changes stay. From the palette, picks a file, the most recently changed first.",

@@ -216,6 +216,7 @@ files first, with how long ago each changed.
 | `beside_run`      | Run Command Beside…: asks for a command and runs it beside you.                                                        |
 | `beside_markdown` | Show Markdown Beside…: picks a Markdown file in this repository.                                                       |
 | `beside_view`     | View File Beside…: opens leaf's own document picker in your folder.                                                    |
+| `beside_play`     | Play Music Beside…: asks for a song, an artist, a link or a file and plays it in leaf.                                 |
 | `beside_edit`     | Edit File Beside…: picks a file in this repository and opens it in your editor.                                        |
 | `beside_review`   | Review Changes Beside…: asks what to review (uncommitted, staged if your tool can, this branch against main).          |
 | `beside_status`   | Side Panes…: lists the side panes with their state; focuses, zooms or closes one.                                      |

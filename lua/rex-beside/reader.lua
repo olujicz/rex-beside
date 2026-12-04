@@ -1,5 +1,6 @@
 -- rex-beside: showing any file, web page or database beside the caller
--- (beside view), in the leaf reader or setup's file_viewer.
+-- (beside view), in the leaf reader or setup's file_viewer, and playing
+-- music in leaf (beside play).
 local core = require("rex-beside.core")
 local M = core.M
 local Markdown = core.module("markdown")
@@ -151,6 +152,50 @@ function Reader.view_pick(ctx, args)
         argv = reader,
         focus = true,
         cwd = args.cwd or core.caller_cwd(ctx),
+        place = args.place,
+    })
+    return { block_id = block_id, note = note }
+end
+
+-- What a music pane plays, for beside status: the file with ~ for the
+-- home folder, else the link or the words searched for.
+function Reader.play_detail(target, home)
+    if target:match("^/") then return "Playing " .. core.home_short(target, home) end
+    return "Playing " .. target
+end
+
+-- Plays an audio file, a link (YouTube, SoundCloud, Bandcamp, Spotify) or
+-- the best match for some words in leaf, in the pane labelled music; a
+-- second one replaces it. args: target (an absolute path, a link or
+-- words), cwd? (the caller's), search_path?, place?
+-- Only the leaf reader plays, whatever setup's file_viewer says.
+function Reader.play(ctx, args)
+    core.require_local(ctx)
+    local target = args.target
+    if target:find("[\r\n]") or not target:find("%S") then
+        error("play takes a file, a link or words on one line", 0)
+    end
+    local cwd = args.cwd or core.caller_cwd(ctx)
+    if target:match("^/") then
+        local file = io.open(target, "r")
+        if not file then error("cannot read " .. target, 0) end
+        file:close()
+        cwd = target:match("^(.*)/[^/]*$")
+        if cwd == "" then cwd = "/" end
+    end
+    local leaf = Viewer.find_executable("leaf", args.search_path)
+    local help = leaf and Viewer.probe_help(leaf) or ""
+    if not Viewer.is_leaf_reader(leaf or "", function() return help end) then
+        error("beside play needs the leaf from leaf.dipxsy.app", 0)
+    end
+    if not help:find("leaf play", 1, true) then
+        error("playing music needs a newer leaf (leaf upgrade)", 0)
+    end
+    local block_id, note = Panes.open_beside(ctx, {
+        label = "music",
+        detail = Reader.play_detail(target),
+        argv = { leaf, "play", target },
+        cwd = cwd,
         place = args.place,
     })
     return { block_id = block_id, note = note }

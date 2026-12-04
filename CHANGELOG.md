@@ -3,6 +3,13 @@
 Versions follow [Semantic Versioning](https://semver.org). Releases are
 tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
+## Unreleased
+
+- `beside play FILE|URL|WORDS...` plays an audio file, a YouTube,
+  SoundCloud, Bandcamp or Spotify link, or the best match for some words
+  in leaf, in a `music` pane beside you; another one replaces it. The
+  palette's Play Music Beside… asks what to play.
+
 ## 0.3.0 (2026-12-04)
 
 - `beside watch --bar` on Linux no longer puts a blank line after each
