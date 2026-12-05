@@ -46,10 +46,11 @@ if ! lib=$(link_target "$0") || ! lib=$(CDPATH='' cd -- "$(dirname -- "$lib")/..
 fi
 
 # help_for [COMMAND]: one command's usage and options, or without COMMAND
-# the list of commands; each is a section of libexec/help.txt.
+# (or with beside) the list of commands; each is a section of
+# libexec/help.txt.
 help_for() {
     hf_name=${1:-beside}
-    case ${1-x} in '' | *[!a-z]* | beside) hf_name='' ;; esac
+    case ${1-x} in '' | *[!a-z]*) hf_name='' ;; esac
     if [ -z "$hf_name" ] || ! grep -qxF "[$hf_name]" "$lib/help.txt"; then
         echo "beside: no command $1; run beside help" >&2
         return 2

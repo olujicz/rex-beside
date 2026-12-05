@@ -5,6 +5,8 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside help beside` shows the list of commands, as `beside help` does,
+  instead of saying there is no command `beside`.
 - `beside` keeps its help text and the helpers only some commands need in
   `libexec/`, next to `bin/`, and finds them through the link `install.sh`
   makes. A copy of `bin/beside` on its own, without the checkout, now

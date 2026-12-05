@@ -70,7 +70,8 @@ needs_rex suggest -- --
 [ "$(out help status | sed -n '$p')" = "doing or how it ended, after [hidden] for a pane in a minimized float." ] ||
     rp_fail "help status: $(out help status)"
 [ "$(out help version)" = "Usage: beside version" ] || rp_fail "help version: $(out help version)"
-for bad in beside '[run]' ''; do
+[ "$(out help beside)" = "$(out help)" ] || rp_fail "help beside is not the list of commands"
+for bad in '[run]' ''; do
     err=$(out help "$bad" 2>&1)
     [ $? -eq 2 ] || rp_fail "help '$bad' did not exit 2"
     [ "$err" = "beside: no command $bad; run beside help" ] || rp_fail "help '$bad': $err"
