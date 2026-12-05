@@ -60,6 +60,14 @@ function rex.call(method, params) end
 ---@return string? err
 function rex.exec(argv, opts) end
 
+---Runs an action by name, as `rex do NAME` would, from the caller's pane.
+---Returns its result, or nil and an error.
+---@param name string
+---@param args table<string, any>?
+---@return any result
+---@return any err
+function rex.invoke(name, args) end
+
 ---Registers an action for the palette, keys and `rex do`.
 ---@param spec RexActionSpec
 function rex.action(spec) end

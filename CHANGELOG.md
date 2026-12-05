@@ -5,6 +5,10 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside` keeps its help text and the helpers only some commands need in
+  `libexec/`, next to `bin/`, and finds them through the link `install.sh`
+  makes. A copy of `bin/beside` on its own, without the checkout, now
+  stops with a message saying so. Commands behave as before.
 - A `beside run` pane whose command fails stays open, so you see why,
   however long the command ran. Before, Rex kept it only when the command
   failed within a quarter of a second. A success or a stop still closes

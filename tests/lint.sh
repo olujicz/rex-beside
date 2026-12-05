@@ -26,14 +26,14 @@ step() { # NAME CMD...: runs CMD and reports it
 # local files git ignores; give it the files git would commit instead.
 prettier_files=$(git ls-files -co --exclude-standard)
 
-shell_files=$(grep -l '^#!/bin/sh' bin/* ./*.sh tests/*.sh .githooks/* demo/*.sh demo/project/*.sh lua/rex-beside/*.sh hooks/*.sh)
+shell_files=$(grep -l '^#!/bin/sh' bin/* libexec/*.sh ./*.sh tests/*.sh .githooks/* demo/*.sh demo/project/*.sh lua/rex-beside/*.sh hooks/*.sh)
 
 if [ -n "$fix" ]; then
-    stylua lua tests types
+    stylua lua libexec tests types
     # shellcheck disable=SC2086 # file names without spaces
     prettier --log-level warn --ignore-unknown --write $prettier_files
 fi
-step stylua stylua --check lua tests types
+step stylua stylua --check lua libexec tests types
 lls_log=tests/tmp/lls.$$
 step lua-language-server lua-language-server --check . --checklevel=Information --logpath="$lls_log"
 rm -rf "$lls_log"

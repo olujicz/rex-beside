@@ -5,7 +5,10 @@ actions in `lua/rex-beside/` (Lua 5.1, run inside the Rex server): `init.lua`
 registers them, and each other module holds one concern (`layout`, `panes`,
 `viewer`, `markdown`, `reader`, `editor`, `agents`, `review`, `cowork`, `threads`, `palette`, `config`, `state`, shared
 helpers in `core`). Shell that runs in panes lives in real files there (`run.sh`,
-`watch.sh`), never in Lua strings, so shellcheck covers it.
+`watch.sh`), never in Lua strings, so shellcheck covers it. `bin/beside`
+keeps only the option parsing and dispatch; its help text, its Lua client
+(`client.lua`, which also formats results) and the shell it sources for
+waiting, `keys` and `doctor` live in `libexec/`.
 `skills/rex-beside/SKILL.md` is the agent skill that ships to users.
 `docs/architecture.md` describes the call flow, the state file, pane
 placement and how waiting works; update it when you change them.
