@@ -58,17 +58,23 @@ help_for() {
     awk -v s="[$hf_name]" '$0 == s { p = 1; next } /^\[[a-z]+\]$/ { p = 0 } p' "$lib/help.txt"
 }
 usage() { help_for; }
-bad_usage() { usage >&2; exit 2; }
+bad_usage() {
+    usage >&2; exit 2
+}
 set_place() { # set_place -p PLACE ...
     case ${2:-} in
         right | below) place=$2 ;;
         hidden)
             case $sub in
                 run | watch | move) place=$2 ;;
-                *) echo "beside: only run and watch take -p hidden" >&2; exit 2 ;;
+                *)
+                    echo "beside: only run and watch take -p hidden" >&2; exit 2
+                    ;;
             esac
             ;;
-        *) echo "beside: -p takes right or below (run, watch and move also hidden)" >&2; exit 2 ;;
+        *)
+            echo "beside: -p takes right or below (run, watch and move also hidden)" >&2; exit 2
+            ;;
     esac
 }
 
@@ -117,7 +123,6 @@ dur_secs() {
         *) echo "$n" ;;
     esac
 }
-
 
 # Commands: COMMAND [ARGS...] becomes the internal flags the loop below
 # reads. The flag forms of 0.1.0 (beside LABEL -- CMD, beside --review)
@@ -170,14 +175,15 @@ case ${1:-} in
         esac
         exit 2
         ;;
-    -h | --help) usage; exit 0 ;;
+    -h | --help)
+        usage; exit 0
+        ;;
     '') bad_usage ;;
     *)
         echo "beside: no command $1; run beside help (0.1.0's flag forms became commands: beside run LABEL -- CMD, beside review, ...)" >&2
         exit 2
         ;;
 esac
-
 
 mode='' keep='' kflag='' wait='' pos='' run='' place='' tmo='' fix='' peek=''
 suggestion='' comments='' finished='' watch='' every='' until_cmd='' fail_cmd='' progress_cmd='' bar='' scope='' revset='' all='' json='' nofocus='' force=''
@@ -200,97 +206,176 @@ while [ $n -gt 0 ]; do
     esac
     case $1 in
         --)
-            shift; n=$((n - 1))
+            shift
+            n=$((n - 1))
             if [ "$mode" = edit ]; then
-                while [ $n -gt 0 ]; do set -- "$@" "$1"; shift; n=$((n - 1)); done
+                while [ $n -gt 0 ]; do
+                    set -- "$@" "$1"; shift
+                    n=$((n - 1))
+                done
             elif [ "$mode" = play ]; then
-                while [ $n -gt 0 ]; do pos=${pos:+$pos }$1; shift; n=$((n - 1)); done
+                while [ $n -gt 0 ]; do
+                    pos=${pos:+$pos }$1; shift
+                    n=$((n - 1))
+                done
             else
                 run=1
                 break
             fi
             ;;
-        -k) keep=1 kflag=1; shift; n=$((n - 1)) ;;
-        --force) force=1; shift; n=$((n - 1)) ;;
+        -k)
+            keep=1 kflag=1; shift
+            n=$((n - 1))
+            ;;
+        --force)
+            force=1; shift
+            n=$((n - 1))
+            ;;
         --timeout)
             [ $n -ge 2 ] || bad_usage
             tmo=$(dur_secs "$2") || exit
-            shift 2; n=$((n - 2))
+            shift 2
+            n=$((n - 2))
             ;;
-        --watch) [ "$sub" = watch ] || bad_usage; watch=1; shift; n=$((n - 1)) ;;
+        --watch)
+            [ "$sub" = watch ] || bad_usage
+            watch=1; shift
+            n=$((n - 1))
+            ;;
         --every)
             [ $n -ge 2 ] || bad_usage
             every=$(dur_secs "$2") || exit
-            shift 2; n=$((n - 2))
+            shift 2
+            n=$((n - 2))
             ;;
-        --until) [ $n -ge 2 ] || bad_usage; until_cmd=$2; shift 2; n=$((n - 2)) ;;
-        --fail) [ $n -ge 2 ] || bad_usage; fail_cmd=$2; shift 2; n=$((n - 2)) ;;
-        --progress) [ $n -ge 2 ] || bad_usage; progress_cmd=$2; shift 2; n=$((n - 2)) ;;
-        --bar) bar=1; shift; n=$((n - 1)) ;;
+        --until)
+            [ $n -ge 2 ] || bad_usage
+            until_cmd=$2; shift 2
+            n=$((n - 2))
+            ;;
+        --fail)
+            [ $n -ge 2 ] || bad_usage
+            fail_cmd=$2; shift 2
+            n=$((n - 2))
+            ;;
+        --progress)
+            [ $n -ge 2 ] || bad_usage
+            progress_cmd=$2; shift 2
+            n=$((n - 2))
+            ;;
+        --bar)
+            bar=1; shift
+            n=$((n - 1))
+            ;;
         -p)
             # Past the last argument, $2 would be one of edit's targets.
             [ "$mode" != edit ] || [ $n -ge 2 ] || bad_usage
-            set_place "$@"; shift 2; n=$((n - 2))
+            set_place "$@"; shift 2
+            n=$((n - 2))
             ;;
-        -w) wait=1 keep=1; shift; n=$((n - 1)) ;;
+        -w)
+            wait=1 keep=1; shift
+            n=$((n - 1))
+            ;;
         --commits)
             { [ $n -ge 2 ] && [ -z "$scope" ]; } || bad_usage
             scope=commits revset=$2
-            shift 2; n=$((n - 2))
+            shift 2
+            n=$((n - 2))
             ;;
-        --staged) [ -z "$scope" ] || bad_usage; scope=staged; shift; n=$((n - 1)) ;;
-        --all) all=1; shift; n=$((n - 1)) ;;
-        --comments) [ "$sub" = review ] || bad_usage; comments=1; shift; n=$((n - 1)) ;;
-        --finished) [ "$sub" = close ] || bad_usage; finished=1; shift; n=$((n - 1)) ;;
-        --json) json=1; shift; n=$((n - 1)) ;;
-        --no-focus) nofocus=1; shift; n=$((n - 1)) ;;
+        --staged)
+            [ -z "$scope" ] || bad_usage
+            scope=staged; shift
+            n=$((n - 1))
+            ;;
+        --all)
+            all=1; shift
+            n=$((n - 1))
+            ;;
+        --comments)
+            [ "$sub" = review ] || bad_usage
+            comments=1; shift
+            n=$((n - 1))
+            ;;
+        --finished)
+            [ "$sub" = close ] || bad_usage
+            finished=1; shift
+            n=$((n - 1))
+            ;;
+        --json)
+            json=1; shift
+            n=$((n - 1))
+            ;;
+        --no-focus)
+            nofocus=1; shift
+            n=$((n - 1))
+            ;;
         --fix)
             # Only first: beside doctor --fix.
             { [ "$mode" = doctor ] && [ $n -eq $((argc - 1)) ]; } || bad_usage
-            fix=1; shift; n=$((n - 1))
+            fix=1; shift
+            n=$((n - 1))
             ;;
         --peek)
             # Alone: beside agents --peek N.
             { [ "$mode" = agents ] && [ $argc -eq 3 ] && [ $n -eq 2 ] && [ -n "$2" ]; } || bad_usage
-            peek=$2; shift 2; n=$((n - 2))
+            peek=$2; shift 2
+            n=$((n - 2))
             ;;
         --thread | --brief)
             { [ "$sub" = handoff ] && [ $n -ge 2 ] && [ -n "$2" ]; } || bad_usage
             if [ "$1" = --thread ]; then th_thread=$2; else th_brief=$2; fi
-            shift 2; n=$((n - 2))
+            shift 2
+            n=$((n - 2))
             ;;
         --in | --search)
             { [ "$sub" = resume ] && [ $n -ge 2 ]; } || bad_usage
             if [ "$1" = --in ]; then th_to=$2; else th_query=$2; fi
-            shift 2; n=$((n - 2))
+            shift 2
+            n=$((n - 2))
             ;;
         --edit | --handoff | --resume)
             { [ -z "$mode" ] && [ "$sub" = "${1#--}" ]; } || bad_usage
             mode=${1#--}
-            shift; n=$((n - 1))
+            shift
+            n=$((n - 1))
             ;;
         --close | --move | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --view | --play | --review | --review-comments)
             { [ -z "$mode" ] && [ -n "$sub" ] && [ "$sub" != run ] && [ "$sub" != show ]; } || bad_usage
             mode=${1#--}
-            shift; n=$((n - 1))
+            shift
+            n=$((n - 1))
             ;;
         --suggest)
             { [ -z "$mode" ] && [ "$sub" = suggest ] && [ $n -ge 2 ]; } || bad_usage
             mode=suggest suggestion=$2
-            shift 2; n=$((n - 2))
+            shift 2
+            n=$((n - 2))
             ;;
-        -h | --help) usage; exit 0 ;;
+        -h | --help)
+            usage; exit 0
+            ;;
         -?*) bad_usage ;;
         *)
             case $mode in
                 edit) set -- "$@" "$1" ;;
                 # An empty one may be given again.
-                handoff | resume) [ -z "$pos" ] || bad_usage; pos=$1 ;;
+                handoff | resume)
+                    [ -z "$pos" ] || bad_usage
+                    pos=$1
+                    ;;
                 # Its words make one search.
-                play) [ -n "$1" ] || bad_usage; pos=${pos:+$pos }$1 ;;
-                *) { [ -z "$pos" ] && [ -n "$1" ]; } || bad_usage; pos=$1 ;;
+                play)
+                    [ -n "$1" ] || bad_usage
+                    pos=${pos:+$pos }$1
+                    ;;
+                *)
+                    { [ -z "$pos" ] && [ -n "$1" ]; } || bad_usage
+                    pos=$1
+                    ;;
             esac
-            shift; n=$((n - 1))
+            shift
+            n=$((n - 1))
             ;;
     esac
 done
@@ -399,7 +484,7 @@ fi
 # NUL, so they arrive exactly as given, and nothing here reads or writes
 # JSON.
 rex_call() {
-    for rc_arg do
+    for rc_arg; do
         case $rc_arg in
             *=*) printf '%s\0%s\0' "${rc_arg%%=*}" "${rc_arg#*=}" ;;
             *) printf '%s\0' "$rc_arg" ;;
@@ -442,7 +527,9 @@ case $mode in
                 pgpassword=${PGPASSWORD:-}
                 ;;
             *)
-                [ -e "$label" ] || { echo "beside: no such file: $label" >&2; exit 1; }
+                [ -e "$label" ] || {
+                    echo "beside: no such file: $label" >&2; exit 1
+                }
                 target=$(abs_path "$label") || exit 1
                 ;;
         esac
@@ -459,7 +546,9 @@ case $mode in
         case $label in
             http://* | https://*) target=$label ;;
             /* | ./* | ../*)
-                [ -e "$label" ] || { echo "beside: no such file: $label" >&2; exit 1; }
+                [ -e "$label" ] || {
+                    echo "beside: no such file: $label" >&2; exit 1
+                }
                 target=$(abs_path "$label") || exit 1
                 ;;
             *)
@@ -476,7 +565,9 @@ case $mode in
         exit
         ;;
     edit)
-        for t do set -- "$@" "targets[]=$t"; shift; done
+        for t; do
+            set -- "$@" "targets[]=$t"; shift
+        done
         set -- "$@" cwd="$PWD" search_path="$PATH"
         [ -z "$nofocus" ] || set -- "$@" focus=0
         [ -z "$place" ] || set -- "$@" place="$place"
@@ -555,7 +646,9 @@ esac
 # ---- Run a command ----------------------------------------------------------
 
 if [ -n "$run" ]; then
-    for a do set -- "$@" "argv[]=$a"; shift; done
+    for a; do
+        set -- "$@" "argv[]=$a"; shift
+    done
     # The caller's PATH, so the command finds what it would here.
     set -- "$@" label="$label" cwd="$PWD" search_path="$PATH"
     [ -z "$force" ] || set -- "$@" force=1
@@ -577,7 +670,9 @@ if [ -n "$run" ]; then
         [ -z "$block" ] || printf '%s\n' "$block"
         exit 0
     fi
-    [ -n "$block" ] || { echo "beside: Rex returned no pane" >&2; exit 1; }
+    [ -n "$block" ] || {
+        echo "beside: Rex returned no pane" >&2; exit 1
+    }
     # shellcheck source=libexec/wait.sh
     . "$lib/wait.sh"
     wait_pane "$label" "$block"
@@ -605,7 +700,9 @@ if [ "$file" = - ]; then
     trap - EXIT HUP INT TERM
 else
     dir=$(dirname -- "$file")
-    [ -d "$dir" ] || { echo "beside: no such directory: $dir" >&2; exit 1; }
+    [ -d "$dir" ] || {
+        echo "beside: no such directory: $dir" >&2; exit 1
+    }
     file=$(abs_path "$file") || exit 1
 fi
 

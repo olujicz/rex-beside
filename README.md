@@ -698,10 +698,10 @@ own services.
 ## Development
 
 ```sh
-brew install stylua lua-language-server shellcheck prettier jq
+brew install stylua lua-language-server shfmt shellcheck prettier jq
 make hooks   # lint before each commit
-make fmt     # format Lua, Markdown and JSON
-make lint    # StyLua, lua-language-server, shellcheck, Prettier
+make fmt     # format Lua, shell, Markdown and JSON
+make lint    # StyLua, lua-language-server, shfmt, shellcheck, Prettier
 make test    # all tests; needs a running local Rex server
 ```
 

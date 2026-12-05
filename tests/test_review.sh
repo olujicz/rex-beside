@@ -18,11 +18,17 @@ H=$(rp_harness_with fake "{ review_tool = { name = 'fake',
     comments = { $fake, 'comments', '$F' },
     scopes = { worktree = { 'worktree' }, commits = { 'commits', '{revset}' } } } }")
 # rd ACTION ARGS...: the action from the fake-tool harness, from the repo.
-rd() { a=$1; shift; REX_BLOCK=$RP_BLOCK rex do "$H" --action "$a" cwd="$REPO" search_path="$PATH" "$@"; }
+rd() {
+    a=$1; shift
+    REX_BLOCK=$RP_BLOCK rex do "$H" --action "$a" cwd="$REPO" search_path="$PATH" "$@"
+}
 focused() { rp_view | jq -r --arg w "$RP_WINDOW" '.windows[] | select(.window_id == $w) | .focused_block_id'; }
 review_id() { rp_blocks | jq -r --arg w "$RP_WINDOW" '.blocks[] | select(.window_id == $w and .label == "review") | .block_id'; }
 # quit: the user quits the review; waits for its pane to close.
-quit() { : >"$F/quit"; rp_wait "[ \"\$(rp_count_label review)\" = 0 ]" 10 || rp_fail "review pane didn't close"; }
+quit() {
+    : >"$F/quit"
+    rp_wait "[ \"\$(rp_count_label review)\" = 0 ]" 10 || rp_fail "review pane didn't close"
+}
 
 (cd "$REPO" && git init -q && echo a >a.txt && git add -A &&
     git -c user.name=t -c user.email=t@t commit -qm one && echo b >>a.txt) || rp_fail "repo setup"
@@ -246,7 +252,10 @@ real=$(cd "$REPO" && pwd -P)
 printf '[{"key":"diff:git:%s:working","id":3,"file":"a.txt","side":"new","start_line":1,"end_line":1,"state":"draft","body":"Earlier."}]\n' \
     "$real" >"$L/comments.json"
 plain=$(rp_harness_with plain "{}")
-rl() { a=$1; shift; REX_BLOCK=$RP_BLOCK rex do "$plain" --action "$a" cwd="$REPO" search_path="$L/bin:$PATH" "$@"; }
+rl() {
+    a=$1; shift
+    REX_BLOCK=$RP_BLOCK rex do "$plain" --action "$a" cwd="$REPO" search_path="$L/bin:$PATH" "$@"
+}
 out=$(rl beside_review scope=staged focus=0) || rp_fail "leaf review failed: $out"
 printf '%s' "$out" | jq -e '.tool == "leaf"' >/dev/null || rp_fail "leaf isn't the default: $out"
 rp_wait "[ -s '$L/args' ]" 10 || rp_fail "leaf diff never ran"

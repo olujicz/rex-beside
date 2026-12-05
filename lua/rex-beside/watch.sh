@@ -30,9 +30,12 @@ trap 'rm -rf "$work"' EXIT
 
 # fmt_secs N: 45s, 2m13s or 1h02m.
 fmt_secs() {
-    if [ "$1" -lt 60 ]; then printf '%ds\n' "$1"
-    elif [ "$1" -lt 3600 ]; then printf '%dm%02ds\n' $(($1 / 60)) $(($1 % 60))
-    else printf '%dh%02dm\n' $(($1 / 3600)) $(($1 % 3600 / 60))
+    if [ "$1" -lt 60 ]; then
+        printf '%ds\n' "$1"
+    elif [ "$1" -lt 3600 ]; then
+        printf '%dm%02ds\n' $(($1 / 60)) $(($1 % 60))
+    else
+        printf '%dh%02dm\n' $(($1 / 3600)) $(($1 % 3600 / 60))
     fi
 }
 

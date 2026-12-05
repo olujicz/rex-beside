@@ -5,7 +5,9 @@ set -u
 . "$(dirname "$0")/lib.sh"
 trap rp_session_stop EXIT
 rp_session_start
-command -v nvim >/dev/null 2>&1 || { echo "test_editor: SKIP (no nvim)"; exit 0; }
+command -v nvim >/dev/null 2>&1 || {
+    echo "test_editor: SKIP (no nvim)"; exit 0
+}
 
 nvim_editor="nvim -u NONE -i NONE -n"
 edit() { rp_do beside_edit visual="$nvim_editor" cwd="$RP_TMP" search_path="$PATH" "$@"; }

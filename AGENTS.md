@@ -34,8 +34,8 @@ inspect`, Lua API calls) before building your own. `rex <cmd> --help` and
 ## Before you commit
 
 ```sh
-make fmt     # StyLua and Prettier
-make lint    # StyLua, lua-language-server, shellcheck, Prettier
+make fmt     # StyLua, shfmt and Prettier
+make lint    # StyLua, lua-language-server, shfmt, shellcheck, Prettier
 make test    # needs a running local Rex server and jq
 ```
 

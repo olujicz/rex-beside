@@ -8,7 +8,10 @@ trap rp_session_stop EXIT
 rp_session_start
 
 # lp HARNESS ARGS...: beside, with rex-beside loaded by HARNESS.
-lp() { h=$1; shift; REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$h "$RP_REPO/bin/beside" "$@"; }
+lp() {
+    h=$1; shift
+    REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$h "$RP_REPO/bin/beside" "$@"
+}
 # dumper NAME: a harness whose file viewer writes its arguments to $RP_TMP/NAME.json.
 dumper() { rp_harness_with "$1" "{ file_viewer = { 'sh', '$RP_REPO/tests/argv_dump.sh', '$RP_TMP/$1.json' } }"; }
 mkdir -p "$RP_TMP/sub"
@@ -32,9 +35,12 @@ rp_wait "[ -s '$RP_TMP/v2.json' ]" 10 || rp_fail "viewer never ran for the URL"
 err=$(lp "$RP_HARNESS" view nope.pdf 2>&1) && rp_fail "missing file succeeded"
 [ "$err" = "beside: no such file: nope.pdf" ] || rp_fail "missing file message: $err"
 [ -e nope.pdf ] && rp_fail "missing file was created"
-lp "$RP_HARNESS" view >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "view without a target was accepted"
-lp "$RP_HARNESS" view -k a.pdf >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "-k with view was accepted"
-lp "$RP_HARNESS" view -w a.pdf >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "-w with view was accepted"
+lp "$RP_HARNESS" view >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "view without a target was accepted"
+lp "$RP_HARNESS" view -k a.pdf >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "-k with view was accepted"
+lp "$RP_HARNESS" view -w a.pdf >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "-w with view was accepted"
 
 # A second file replaces the viewer pane.
 long=$(rp_harness_with long "{ file_viewer = { 'sh', '-c', 'sleep 30', 'viewer' } }")

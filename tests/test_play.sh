@@ -55,10 +55,14 @@ play https://www.youtube.com/watch?v=abc
 # something to play and takes no -k, -w or --force.
 err=$(lp play ./nope.mp3 2>&1) && rp_fail "a missing file succeeded"
 [ "$err" = "beside: no such file: ./nope.mp3" ] || rp_fail "missing file message: $err"
-lp play >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "play without a target was accepted"
-lp play -k song >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "-k with play was accepted"
-lp play -w song >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "-w with play was accepted"
-lp play --force song >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--force with play was accepted"
+lp play >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "play without a target was accepted"
+lp play -k song >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "-k with play was accepted"
+lp play -w song >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "-w with play was accepted"
+lp play --force song >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--force with play was accepted"
 
 # A leaf that can't play says to upgrade.
 err=$(PATH="$RP_TMP/old:$PATH" lp play song 2>&1) && rp_fail "an old leaf played"

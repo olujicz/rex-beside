@@ -150,9 +150,12 @@ wait_next() {
         fi
         # Look often at first, then less: each look reads the screen.
         nx_polls=$((nx_polls + 1))
-        if [ $nx_polls -le 20 ]; then sleep 0.5
-        elif [ $nx_polls -le 40 ]; then sleep 1
-        else sleep 2
+        if [ $nx_polls -le 20 ]; then
+            sleep 0.5
+        elif [ $nx_polls -le 40 ]; then
+            sleep 1
+        else
+            sleep 2
         fi
     done
 }

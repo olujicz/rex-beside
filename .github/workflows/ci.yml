@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install linters
-        run: brew install stylua lua-language-server prettier
+        run: brew install stylua lua-language-server shfmt prettier
       # ShellCheck from its release, not Homebrew, so CI runs the version
       # used locally: versions disagree on what they flag.
       - name: Install ShellCheck ${{ env.SHELLCHECK_VERSION }}

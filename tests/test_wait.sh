@@ -94,10 +94,14 @@ cli run -k run2 -- sleep 30 >/dev/null || rp_fail "run2: start"
 rp_wait "cli status run2 | grep -q '^run2  *working'" 10 || rp_fail "run2 never reported working"
 cli close --all || rp_fail "close --all"
 [ "$(rp_count_label run2)" = 0 ] || rp_fail "close --all left the pane"
-cli status --force >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--force with --status"
+cli status --force >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--force with --status"
 
 # Usage errors.
-cli run --timeout 5 l -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--timeout without -w"
-cli wait >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--wait without a label"
-cli run --after 5 l -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--after is gone"
+cli run --timeout 5 l -- true >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--timeout without -w"
+cli wait >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--wait without a label"
+cli run --after 5 l -- true >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--after is gone"
 exit 0

@@ -4,7 +4,9 @@ set -u
 . "$(dirname "$0")/lib.sh"
 trap rp_session_stop EXIT
 rp_session_start
-command -v python3 >/dev/null 2>&1 || { echo "test_demo.sh: skipped, needs python3"; exit 0; }
+command -v python3 >/dev/null 2>&1 || {
+    echo "test_demo.sh: skipped, needs python3"; exit 0
+}
 
 # A viewer and an editor that just stay open stand in for the user's.
 printf 'exec sleep 60\n' >"$RP_TMP/editor"

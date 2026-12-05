@@ -27,13 +27,34 @@ tab=$(printf '\t')
 usage() { sed -n '7,17s/^# \{0,1\}//p' "$0"; }
 while [ $# -gt 0 ]; do
     case $1 in
-        --prefix) [ $# -ge 2 ] || { usage >&2; exit 2; }; prefix=$2; shift 2 ;;
-        --config-dir) [ $# -ge 2 ] || { usage >&2; exit 2; }; config_dir=$2; config_file=$2/init.lua; shift 2 ;;
-        --bin-only) bin_only=1; shift ;;
-        --skills) skills=1; shift ;;
-        --uninstall) uninstall=1; shift ;;
-        -h | --help) usage; exit 0 ;;
-        *) usage >&2; exit 2 ;;
+        --prefix)
+            [ $# -ge 2 ] || {
+                usage >&2; exit 2
+            }
+            prefix=$2; shift 2
+            ;;
+        --config-dir)
+            [ $# -ge 2 ] || {
+                usage >&2; exit 2
+            }
+            config_dir=$2
+            config_file=$2/init.lua; shift 2
+            ;;
+        --bin-only)
+            bin_only=1; shift
+            ;;
+        --skills)
+            skills=1; shift
+            ;;
+        --uninstall)
+            uninstall=1; shift
+            ;;
+        -h | --help)
+            usage; exit 0
+            ;;
+        *)
+            usage >&2; exit 2
+            ;;
     esac
 done
 

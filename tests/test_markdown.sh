@@ -7,7 +7,10 @@ trap rp_session_stop EXIT
 rp_session_start
 
 # lp HARNESS ARGS...: beside show, with rex-beside loaded by HARNESS.
-lp() { h=$1; shift; REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$h TMPDIR=$RP_TMP/t "$RP_REPO/bin/beside" show "$@"; }
+lp() {
+    h=$1; shift
+    REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$h TMPDIR=$RP_TMP/t "$RP_REPO/bin/beside" show "$@"
+}
 # dumper NAME: a harness whose viewer writes its arguments to $RP_TMP/NAME.json.
 dumper() { rp_harness_with "$1" "{ markdown_viewer = { 'sh', '$RP_REPO/tests/argv_dump.sh', '$RP_TMP/$1.json' } }"; }
 mkdir -p "$RP_TMP/t" "$RP_TMP/sub"
@@ -44,8 +47,10 @@ printf x | lp "$(dumper d2c)" >/dev/null || rp_fail "third pipe failed"
 [ -e "$stale" ] && rp_fail "stale stdin file left"
 
 # -k and -w are for commands only.
-lp "$RP_HARNESS" -k a.md >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "-k with Markdown was accepted"
-lp "$RP_HARNESS" -w a.md >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "-w with Markdown was accepted"
+lp "$RP_HARNESS" -k a.md >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "-k with Markdown was accepted"
+lp "$RP_HARNESS" -w a.md >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "-w with Markdown was accepted"
 
 # A viewer that isn't installed is named in the error.
 err=$(lp "$(rp_harness_with missing "{ markdown_viewer = { 'mdfoo' } }")" a.md 2>&1) && rp_fail "missing viewer succeeded"
