@@ -20,6 +20,10 @@ cd rex-beside
 make hooks   # lint before each commit
 ```
 
+CI runs ShellCheck 0.12.0 (`SHELLCHECK_VERSION` in
+`.github/workflows/ci.yml`); versions disagree on what they flag, so use
+the same one, and raise both together.
+
 To try your changes in Rex, run `./install.sh` from your clone. It links
 the module folder and the `beside` command, so Rex runs whatever the clone
 holds. Run `rex config reload` after changing Lua.
