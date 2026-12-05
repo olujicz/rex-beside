@@ -246,7 +246,7 @@ With `-w`, `bin/beside` runs `rex wait` on the pane (with `--for` when
 repository (from another tab) isn't taken for it. Opening a review drops
 only the records of earlier reviews whose pane is gone. The action answers
 `open` while the pane's tool still runs, raises when the tool failed (the
-pane is opened with `keep_failed`, so it stays open with the error), and otherwise reads the comments.
+pane runs under `run.sh`, which keeps it open with the error), and otherwise reads the comments.
 `open` is how a timeout is told apart from a closed review, since `rex wait
 --for` exits 1 for both.
 
@@ -368,7 +368,11 @@ so the command at least finds programs where the caller does.
 
 Rex closes a pane when its program exits, unless it failed within 250 ms
 (`quick_exit_threshold_ms`) or was started with `exit = { on_completion =
-false }` (`-k`, `-w`, a watch). A hidden pane always gets that option, and
+false }`. Every pane `run.sh` runs gets that option, so a failure keeps
+its pane however late it comes. Without `-k` (or `-w`, or a watch, which
+keep the pane anyway), `run.sh` gets `BESIDE_CLOSE_UNLESS_FAILED=1` and
+closes the pane itself after a status of 0, 130 or 143, the same way as a
+hidden pane below. A hidden pane always gets the option, and
 `run.sh` decides its end itself, from `BESIDE_HIDDEN=1`, `BESIDE_KEEP`,
 `BESIDE_SESSION` and `BESIDE_REVEAL`, which `wrap_command` puts after
 `PATH=` in the `/usr/bin/env` prefix:
@@ -390,11 +394,9 @@ status is 0 and the status line's sixth field is `hidden` (the entry's
 `place`, which `beside status` marks `[hidden]` while it is in a float),
 unless `-k` was given.
 
-A review pane is opened with `keep_failed`: Rex keeps it after any exit
-and `run.sh` gets `BESIDE_CLOSE_UNLESS_FAILED=1`, so it closes the pane
-the same way after a status of 0, 130 or 143 and leaves it open after a
-failure. A tool that fails after the 250 ms then still shows its error,
-and `beside review -w` reports the failure instead of "nothing reviewed".
+A review pane runs under `run.sh` too, so a tool that fails after the
+250 ms still shows its error, and `beside review -w` reports the failure
+instead of "nothing reviewed".
 
 ## Editors
 

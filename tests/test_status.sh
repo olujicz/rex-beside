@@ -37,6 +37,15 @@ printf '%s\n' "$out" | grep -q '^failing  *error  *block:[0-9a-f-]* Exit 3 after
 [ "$(cli status failing | wc -l | tr -d ' ')" = 1 ] || rp_fail "--status LABEL: $(cli status failing)"
 cli status nope >/dev/null 2>&1 && rp_fail "--status of a missing label succeeded"
 
+# Without -k, a command that fails late keeps its pane (Rex alone keeps
+# one only within a quarter of a second); one that succeeds closes it.
+cli run late -- sh -c 'sleep 0.5; exit 4' >/dev/null || rp_fail "open late"
+cli run quick -- sh -c 'sleep 0.5' >/dev/null || rp_fail "open quick"
+rp_wait "[ \"\$(record late | jq -r .state)\" = error ]" 10 || rp_fail "late failure: $(record late)"
+rp_wait "[ \"\$(rp_count_label quick)\" = 0 ]" 10 || rp_fail "a success kept its pane"
+sleep 1
+[ "$(rp_count_label late)" = 1 ] || rp_fail "a late failure closed its pane"
+
 # A Markdown pane says which file it shows.
 printf '# notes\n' >"$RP_TMP/notes.md"
 REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$(rp_harness_with long "{ markdown_viewer = { 'sh', '-c', 'sleep 60', 'viewer' } }") \

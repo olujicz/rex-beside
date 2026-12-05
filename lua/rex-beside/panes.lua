@@ -416,9 +416,9 @@ end
 function Panes.split_pane(ctx, plan, opts)
     local argv = opts.argv
     -- Rex keeps a pane only when its command fails within a quarter of a
-    -- second; with keep_failed, Rex keeps it always and run.sh closes it
-    -- unless its command failed.
-    local env = opts.keep_failed and not opts.keep and { "BESIDE_CLOSE_UNLESS_FAILED=1" } or nil
+    -- second. A pane run.sh reports for is kept always, and run.sh closes
+    -- it unless its command failed, so a failure always shows why.
+    local env = opts.wrap and not opts.keep and { "BESIDE_CLOSE_UNLESS_FAILED=1" } or nil
     if opts.wrap then
         argv = Panes.wrap_command(opts.label, opts.argv, opts.message, opts.path, env)
     end
@@ -505,8 +505,8 @@ end
 -- bar_cols? (the same, as a column this many columns wide on its right),
 -- hideable? (true for run and watch, the only panes that may be hidden:
 -- opened in a minimized float, see open_hidden), hidden_keep? (a hidden
--- pane stays after its command succeeds), keep_failed? (with wrap: the
--- pane stays after its command fails, however late).
+-- pane stays after its command succeeds). A wrapped pane stays after its
+-- command fails, however late.
 -- Without a place, a hideable pane replacing a hidden one is hidden too.
 -- Returns the block ID and, when the pane
 -- went elsewhere for lack of room, a note saying so.

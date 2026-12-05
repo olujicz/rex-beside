@@ -77,9 +77,8 @@ The pane reports working, done, error or idle to Rex's indicators.
               share that space evenly. A hidden pane closes when CMD
               succeeds or is stopped; when CMD fails, it comes into view
               (without taking focus) and stays
-  -k          keep the pane open after CMD exits (Rex keeps it anyway when
-              CMD fails within a quarter of a second); a hidden one stays
-              hidden
+  -k          keep the pane open after CMD succeeds or is stopped (it stays
+              anyway when CMD fails); a hidden one stays hidden
   -w          wait for CMD to exit, print what the pane shows and exit with
               CMD's status; the pane stays open (a hidden one only when CMD
               fails or with -k). With --timeout DUR, give up after DUR
