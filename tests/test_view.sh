@@ -89,16 +89,19 @@ if [ "\${1:-}" = --help ]; then echo 'Usage: leaf [open] [file.pdf] ... leaf ope
 sleep 30
 EOF
 chmod +x "$RP_TMP/dbleaf/leaf"
-url='postgresql://reader:s3cret@db.example.org:5432/app?sslmode=require'
+# The database name is this test's own: suites running at once make files
+# in the same TMPDIR.
+db=app$$
+url="postgresql://reader:s3cret@db.example.org:5432/$db?sslmode=require"
 PATH="$RP_TMP/dbleaf:$PATH" PGPASSWORD=envpw lp "$plain" view "$url" >/dev/null ||
     rp_fail "beside view with a database URL failed"
 rp_wait "[ -s '$RP_TMP/db.out' ]" 10 || rp_fail "leaf never ran for the database"
 [ "$(cat "$RP_TMP/db.out")" = "$(printf 'open\n--database-url\nurl=%s\npw=envpw' "$url")" ] ||
     rp_fail "leaf got for the database: $(cat "$RP_TMP/db.out")"
-lp "$plain" status | grep -q 'Showing postgresql://reader@db.example.org:5432/app$' ||
+lp "$plain" status | grep -q "Showing postgresql://reader@db.example.org:5432/$db\$" ||
     rp_fail "status doesn't show the database without its password: $(lp "$plain" status)"
 lp "$plain" status | grep -q s3cret && rp_fail "status shows the password"
-ls "${TMPDIR:-/tmp}"/beside-database.* >/dev/null 2>&1 && rp_fail "the URL file was left behind"
+grep -lsF "/$db?" "${TMPDIR:-/tmp}"/beside-database.* >/dev/null && rp_fail "the URL file was left behind"
 lp "$plain" close viewer >/dev/null 2>&1
 # A reader without --database-url, and setup's file_viewer, refuse it.
 err=$(act "$RP_TMP/reader" "$url" 2>&1) && rp_fail "an old reader took a database URL"

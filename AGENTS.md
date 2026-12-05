@@ -43,6 +43,10 @@ stable while you switch branches.
 `make test-offline` runs the offline unit tests, the pane logic against a
 fake Rex (`tests/unit_fake.lua` with `tests/fake_rex.lua`; teach the fake
 any new Rex call you use) and the tests that need no Rex (what CI runs).
+`make test-stress` runs two full suites at once, twice, as several agents
+testing at once would; run it when you change how panes start, end or
+close (timing-dependent code), and before a release. A test that fails only
+there is a race to fix, not noise.
 Fix the cause of a shellcheck warning; disable one only with a comment saying why.
 New behaviour needs a test in `tests/`. Tests create their own Rex sessions
 and temp folders and must clean them up.
