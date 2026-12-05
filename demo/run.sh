@@ -201,6 +201,7 @@ pause
 
 step "Bring hidden work into view, and hide it again"
 say "beside move shows a hidden pane without restarting its command."
+# shellcheck disable=SC2016 # expanded by the ticker's sh
 "$rp" run ticker -p hidden -- sh -c 'i=0; while :; do i=$((i + 1)); echo "tick $i"; sleep 1; done' >/dev/null
 shown "beside move ticker -p right"
 "$rp" move ticker -p right >/dev/null
