@@ -1,5 +1,5 @@
 # Developer entry points. See README "Development".
-.PHONY: check lint fmt test test-offline hooks
+.PHONY: check lint fmt test test-offline test-stress hooks
 
 check: lint test
 
@@ -14,6 +14,9 @@ test:
 
 test-offline:
 	sh tests/run.sh --offline
+
+test-stress:
+	sh tests/stress.sh
 
 hooks:
 	git config core.hooksPath .githooks

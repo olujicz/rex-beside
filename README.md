@@ -211,8 +211,8 @@ beside run logs -- sh -c 'kubectl logs -f deploy/api | grep -v healthz'
 `run` prints the new pane's block ID and returns at once. `-w` waits for the
 command, prints what the pane shows and exits with its status; `-k` keeps
 the pane open after the command exits. Without them the pane closes when
-the command exits, unless it failed within a quarter of a second (Rex
-keeps those so you see why). The command runs in your folder with
+the command succeeds or is stopped, and stays open when it fails, so you
+see why. The command runs in your folder with
 your `PATH` but Rex's other environment variables, so put any you need in
 the command (`env AWS_PROFILE=prod make deploy`).
 
@@ -260,8 +260,7 @@ beside wait build --timeout 5m                  # give up after 5 minutes: exit 
 ```
 
 `wait` reads the pane, so the pane must still be open: start the command
-with `-k` or `-w` (only a failure within a quarter of a second keeps a pane
-open without them; a hidden pane stays open after any failure). After a
+with `-k` or `-w` (without them, only a failure keeps the pane open). After a
 hidden command succeeded, `wait` closes its pane once it has read it. A pane
 closed before `wait` could start exits 3 and says so.
 

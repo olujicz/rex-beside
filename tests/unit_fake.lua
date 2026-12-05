@@ -58,7 +58,6 @@ local function open(ctx, label, opts)
         hideable = opts.hideable,
         bar_rows = opts.bar_rows,
         hidden_keep = opts.hidden_keep,
-        keep_failed = opts.keep_failed,
     })
 end
 
@@ -218,8 +217,8 @@ test("first pane goes right of a wide caller", function()
     )
     local command = fake:block(id).options.command
     eq(
-        { command[1], command[2]:match("run%.sh$"), command[3] },
-        { "/bin/sh", "run.sh", "a" },
+        { command[1], command[2], command[3], command[4]:match("run%.sh$"), command[5] },
+        { "/usr/bin/env", "BESIDE_CLOSE_UNLESS_FAILED=1", "/bin/sh", "run.sh", "a" },
         "wrap"
     )
     local saved = state_file()
@@ -590,19 +589,19 @@ local function has(list, value)
     return false
 end
 
-test("keep_failed: Rex keeps the pane and run.sh closes it unless it failed", function()
+test("Rex keeps a wrapped pane and run.sh closes it unless it failed", function()
     local ctx = fake:session()
-    local id = open(ctx, "review", { keep_failed = true })
+    local id = open(ctx, "build")
     eq(fake:block(id).options.exit, { on_completion = false }, "Rex keeps it after exit")
     local command = fake:block(id).options.command
     eq(command[1], "/usr/bin/env", "env first")
     assert(has(command, "BESIDE_CLOSE_UNLESS_FAILED=1"), "flag: " .. json.encode(command))
     -- With keep, the pane stays anyway: run.sh is not told to close it.
-    local kept = open(ctx, "other", { keep_failed = true, keep = true })
+    local kept = open(ctx, "other", { keep = true })
     assert(not has(fake:block(kept).options.command, "BESIDE_CLOSE_UNLESS_FAILED=1"), "kept")
-    -- Without it, nothing changes.
-    local plain = open(ctx, "plain")
-    eq(fake:block(plain).options.exit, nil, "Rex closes a plain pane")
+    -- A viewer isn't run.sh's: Rex closes it when it exits.
+    local viewer = open(ctx, "markdown", { wrap = false })
+    eq(fake:block(viewer).options.exit, nil, "Rex closes a viewer")
 end)
 
 test("a hidden pane opens in a minimized float, out of the stacks", function()

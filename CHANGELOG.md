@@ -5,6 +5,10 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- A `beside run` pane whose command fails stays open, so you see why,
+  however long the command ran. Before, Rex kept it only when the command
+  failed within a quarter of a second. A success or a stop still closes
+  it, and `-k` still keeps it.
 - A command that has only just started counts as running: `beside run`
   with its label no longer replaces it without `--force`, and closing the
   finished panes keeps it. Before, on a busy machine, it counted as
