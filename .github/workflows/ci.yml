@@ -18,8 +18,12 @@ jobs:
       SHFMT_VERSION: 3.15.0
     steps:
       - uses: actions/checkout@v7
+      # The runner's Homebrew can lag behind its current formulae, so
+      # update it first to get the versions installed locally.
       - name: Install linters
-        run: brew install stylua lua-language-server prettier
+        run: |
+          brew update
+          brew install stylua lua-language-server prettier
       # ShellCheck from its release, not Homebrew, so CI runs the version
       # used locally: versions disagree on what they flag.
       - name: Install ShellCheck ${{ env.SHELLCHECK_VERSION }}
