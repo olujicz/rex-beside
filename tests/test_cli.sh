@@ -46,9 +46,12 @@ cli run -p below placed -- sleep 60 >/dev/null || rp_fail "-p below failed"
 place=$(jq -r --arg w "$RP_SESSION" '[.[] | select(.session_id == $w and .place == "below")] | length' "$XDG_STATE_HOME/rex-beside/panes.json")
 [ "$place" = 1 ] || rp_fail "-p below did not reach the state: $(cat "$XDG_STATE_HOME/rex-beside/panes.json")"
 cli close placed
-cli run -p left x -- true 2>/dev/null; [ $? -eq 2 ] || rp_fail "-p left accepted"
-cli run -p 2>/dev/null; [ $? -eq 2 ] || rp_fail "-p without a value accepted"
-cli status -p right 2>/dev/null; [ $? -eq 2 ] || rp_fail "--status took -p"
+cli run -p left x -- true 2>/dev/null
+[ $? -eq 2 ] || rp_fail "-p left accepted"
+cli run -p 2>/dev/null
+[ $? -eq 2 ] || rp_fail "-p without a value accepted"
+cli status -p right 2>/dev/null
+[ $? -eq 2 ] || rp_fail "--status took -p"
 # Only run and watch take -p hidden, and a progress bar can't be hidden.
 for args in "show -p hidden x.md" "view -p hidden x.pdf" "edit -p hidden x.txt" "review -p hidden"; do
     # shellcheck disable=SC2086 # split on purpose
@@ -115,7 +118,8 @@ err=$(rp_do beside_run argv='["ls","-l"]' 2>&1) && rp_fail "beside_run without a
 printf '%s' "$err" | grep -q "label is required" || rp_fail "no-label message: $err"
 
 # An empty label is bad usage, not "every pane".
-cli close "" 2>/dev/null; [ $? -eq 2 ] || rp_fail "--close with an empty label"
+cli close "" 2>/dev/null
+[ $? -eq 2 ] || rp_fail "--close with an empty label"
 
 # Bad usage exits 2 with the usage text.
 err=$("$RP_REPO/bin/beside" run x echo 2>&1)
@@ -240,8 +244,10 @@ printf '%s\n' "$out" | grep -q '^slow_work  off  ' || rp_fail "hook lacks the fe
 # --edit: needs a target, takes no pane options, opens the file in
 # $VISUAL beside us; a second --edit refuses while that editor is open.
 # --doctor says which editor it would use.
-cli edit 2>/dev/null; [ $? -eq 2 ] || rp_fail "--edit without a target"
-cli edit -k x 2>/dev/null; [ $? -eq 2 ] || rp_fail "--edit took -k"
+cli edit 2>/dev/null
+[ $? -eq 2 ] || rp_fail "--edit without a target"
+cli edit -k x 2>/dev/null
+[ $? -eq 2 ] || rp_fail "--edit took -k"
 printf 'exec sleep 60\n' >"$RP_TMP/fake-editor"
 printf 'a\nb\n' >"$RP_TMP/a.txt"
 out=$(cd "$RP_TMP" && VISUAL="sh $RP_TMP/fake-editor" cli edit --no-focus a.txt:2) || rp_fail "--edit a.txt:2"
@@ -257,7 +263,10 @@ VISUAL="vi" cli doctor | grep -q "^ok    editor: .*vi (one editor pane)" || rp_f
 [ $? -eq 2 ] || rp_fail "edit right b.txt -p was accepted"
 
 # Variables only some commands set aren't read from the environment.
-out=$(export th_mode=close; cli status 2>&1) || rp_fail "th_mode from the environment: $out"
+out=$(
+    export th_mode=close
+    cli status 2>&1
+) || rp_fail "th_mode from the environment: $out"
 
 # A file in a folder beside can't enter: an error, not a file at /.
 if [ "$(id -u)" != 0 ]; then
@@ -280,8 +289,10 @@ for args in "review --commits" "review --commits X --staged" "review --comments 
 done
 
 # --agents takes nothing, and lists other agents, numbered, or says there are none.
-cli agents x 2>/dev/null; [ $? -eq 2 ] || rp_fail "--agents took a label"
-cli agents -k 2>/dev/null; [ $? -eq 2 ] || rp_fail "--agents took -k"
+cli agents x 2>/dev/null
+[ $? -eq 2 ] || rp_fail "--agents took a label"
+cli agents -k 2>/dev/null
+[ $? -eq 2 ] || rp_fail "--agents took -k"
 out=$(cli agents) || rp_fail "--agents failed: $out"
 printf '%s\n' "$out" | grep -qvE '^(no other agents|[0-9]+ +(claude|codex|opencode|pi|gemini|aider) )' &&
     rp_fail "--agents output: $out"
@@ -300,10 +311,12 @@ for c in run watch wait show edit review status close cowork suggest next agents
     cli help "$c" | grep -q "^Usage: beside $c" || rp_fail "beside help $c"
     cli "$c" --help | grep -q "^Usage: beside $c" || rp_fail "beside $c --help"
 done
-cli help nope 2>/dev/null; [ $? -eq 2 ] || rp_fail "beside help of an unknown command"
+cli help nope 2>/dev/null
+[ $? -eq 2 ] || rp_fail "beside help of an unknown command"
 cli version | grep -qx "rex-beside $(rp_version)" || rp_fail "beside version"
 cli agents >/dev/null || rp_fail "beside agents"
-cli review -k 2>/dev/null; [ $? -eq 2 ] || rp_fail "beside review took -k"
+cli review -k 2>/dev/null
+[ $? -eq 2 ] || rp_fail "beside review took -k"
 
 # Commands 0.2.0 folded into others: exit 2, naming the new form.
 err=$(cli comments 2>&1)
@@ -311,15 +324,19 @@ err=$(cli comments 2>&1)
 printf '%s' "$err" | grep -q "beside comments became beside review --comments" || rp_fail "beside comments: $err"
 
 # A command name is never a label; beside run gives a pane that label.
-cli status -k -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "beside status -- CMD was accepted"
-cli watch -w -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "beside watch -- CMD was accepted"
+cli status -k -- true >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "beside status -- CMD was accepted"
+cli watch -w -- true >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "beside watch -- CMD was accepted"
 [ "$(rp_count_label status)" = 0 ] || rp_fail "a pane labelled status"
 [ "$(rp_count_label watch)" = 0 ] || rp_fail "a pane labelled watch"
 cli run status -k -- true >/dev/null || rp_fail "beside run status -- CMD"
 [ "$(rp_count_label status)" = 1 ] || rp_fail "no pane labelled status"
 
 # show creates only Markdown files: another missing name is a typo.
-(cd "$RP_TMP" && cli typo 2>/dev/null); [ $? -eq 2 ] || rp_fail "a bare unknown word was accepted"
-(cd "$RP_TMP" && cli show typo 2>/dev/null); [ $? -eq 2 ] || rp_fail "show of a missing non-Markdown file"
+(cd "$RP_TMP" && cli typo 2>/dev/null)
+[ $? -eq 2 ] || rp_fail "a bare unknown word was accepted"
+(cd "$RP_TMP" && cli show typo 2>/dev/null)
+[ $? -eq 2 ] || rp_fail "show of a missing non-Markdown file"
 [ ! -e "$RP_TMP/typo" ] || rp_fail "a bare unknown word created a file"
 exit 0

@@ -29,7 +29,9 @@ keys_block() {
 # keys_state FILE: none, block, or broken (markers missing, repeated or out
 # of order). Lines may end in CRLF. Fails when FILE can't be read.
 keys_state() {
-    [ -e "$1" ] || { echo none; return 0; }
+    [ -e "$1" ] || {
+        echo none; return 0
+    }
     awk -v b="$keys_begin" -v e="$keys_end" '
         { sub(/\r$/, "") }
         $0 == b { nb++; if (!lb) lb = NR }
@@ -94,7 +96,9 @@ keys_install() {
     ki_cfg=$(keys_config)
     ki_state=$(keys_state "$ki_cfg") || return 1
     case $ki_state in
-        block) echo "the rex-beside keys are already in $ki_cfg"; return 0 ;;
+        block)
+            echo "the rex-beside keys are already in $ki_cfg"; return 0
+            ;;
         broken)
             echo "beside: $ki_cfg has a broken rex-beside keys block; mend its markers by hand" >&2
             return 1
@@ -115,7 +119,9 @@ keys_uninstall() {
     ku_cfg=$(keys_config)
     ku_state=$(keys_state "$ku_cfg") || return 1
     case $ku_state in
-        none) echo "no rex-beside keys in $ku_cfg"; return 0 ;;
+        none)
+            echo "no rex-beside keys in $ku_cfg"; return 0
+            ;;
         broken)
             echo "beside: $ku_cfg has a broken rex-beside keys block; mend its markers by hand" >&2
             return 1
@@ -135,6 +141,8 @@ keys_main() {
             ;;
         1:--install) keys_install ;;
         1:--uninstall) keys_uninstall ;;
-        *) help_for keys >&2; exit 2 ;;
+        *)
+            help_for keys >&2; exit 2
+            ;;
     esac
 }

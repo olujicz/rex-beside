@@ -14,26 +14,36 @@
 repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 rp=$repo/bin/beside
 pace=auto keep=''
-for arg do
+for arg; do
     case $arg in
         --step) pace=step ;;
         --fast) pace=fast ;;
         --keep) keep=1 ;;
-        -h | --help) sed -n '7,11s/^# \{0,1\}//p' "$0"; exit 0 ;;
-        *) sed -n '7,11s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+        -h | --help)
+            sed -n '7,11s/^# \{0,1\}//p' "$0"; exit 0
+            ;;
+        *)
+            sed -n '7,11s/^# \{0,1\}//p' "$0" >&2; exit 2
+            ;;
     esac
 done
 
 if [ -t 1 ]; then bold=$(printf '\033[1m') dim=$(printf '\033[2m') off=$(printf '\033[0m'); else bold='' dim='' off=''; fi
 n=0
-step() { n=$((n + 1)); printf '\n%s%2d. %s%s\n' "$bold" "$n" "$1" "$off"; }
+step() {
+    n=$((n + 1))
+    printf '\n%s%2d. %s%s\n' "$bold" "$n" "$1" "$off"
+}
 say() { printf '    %s\n' "$*"; }
 shown() { printf '    %s$ %s%s\n' "$dim" "$*" "$off"; }
 indent() { sed 's/^/      | /'; }
 pause() {
     case $pace in
         fast) ;;
-        step) printf '   %s[Enter]%s ' "$dim" "$off"; read -r _ </dev/tty ;;
+        step)
+            printf '   %s[Enter]%s ' "$dim" "$off"
+            read -r _ </dev/tty
+            ;;
         *) sleep "${REX_BESIDE_DEMO_DELAY:-3}" ;;
     esac
 }
@@ -88,7 +98,9 @@ if command -v python3 >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
     i=0
     until curl -fs "http://127.0.0.1:$port/" >/dev/null 2>&1; do
         i=$((i + 1))
-        [ $i -le 50 ] || { say "the server didn't start"; exit 1; }
+        [ $i -le 50 ] || {
+            say "the server didn't start"; exit 1
+        }
         sleep 0.1
     done
     say "Output goes in a row below you. Running it again with the label devserver"

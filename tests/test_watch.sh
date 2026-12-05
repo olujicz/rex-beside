@@ -79,14 +79,21 @@ cli wait w9 --timeout 5 >"$RP_TMP/w9.out" 2>/dev/null
 [ $? -eq 130 ] || rp_fail "Ctrl+C: exit status; $(cat "$RP_TMP/w9.out")"
 grep -q 'beside: stopped after' "$RP_TMP/w9.out" || rp_fail "Ctrl+C: $(cat "$RP_TMP/w9.out")"
 
-
 # Usage errors.
-cli watch --every 0 x -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--every 0"
-cli watch --timeout 0 x -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--watch --timeout 0"
-cli run --until true x -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--until without --watch"
-cli run --every 1 x -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--every without --watch"
-cli watch -k x -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--watch with -k"
-cli watch x >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--watch without --"
-cli run --bar x -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--bar without --watch"
-cli run --progress cat x -- true >/dev/null 2>&1; [ $? -eq 2 ] || rp_fail "--progress without --watch"
+cli watch --every 0 x -- true >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--every 0"
+cli watch --timeout 0 x -- true >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--watch --timeout 0"
+cli run --until true x -- true >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--until without --watch"
+cli run --every 1 x -- true >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--every without --watch"
+cli watch -k x -- true >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--watch with -k"
+cli watch x >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--watch without --"
+cli run --bar x -- true >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--bar without --watch"
+cli run --progress cat x -- true >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--progress without --watch"
 exit 0

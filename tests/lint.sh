@@ -1,8 +1,8 @@
 #!/bin/sh
-# Checks formatting and lints: StyLua, the Lua language server, shellcheck
-# and Prettier. Changes nothing; run with --fix to apply the formatters.
-# Needs stylua, lua-language-server, shellcheck and prettier
-# (brew install stylua lua-language-server shellcheck prettier).
+# Checks formatting and lints: StyLua, the Lua language server,
+# shfmt, shellcheck and Prettier. Changes nothing; run with --fix to apply
+# the formatters. Needs stylua, lua-language-server, shfmt, shellcheck and
+# prettier (brew install stylua lua-language-server shfmt shellcheck prettier).
 cd "$(dirname "$0")/.." || exit 1
 fix=
 [ "${1:-}" = --fix ] && fix=1
@@ -26,10 +26,14 @@ step() { # NAME CMD...: runs CMD and reports it
 # local files git ignores; give it the files git would commit instead.
 prettier_files=$(git ls-files -co --exclude-standard)
 
+# shfmt's options: POSIX sh, 4-space indents, case patterns indented.
+shfmt_opts='-p -i 4 -ci'
 shell_files=$(grep -l '^#!/bin/sh' bin/* libexec/*.sh ./*.sh tests/*.sh .githooks/* demo/*.sh demo/project/*.sh lua/rex-beside/*.sh hooks/*.sh)
 
 if [ -n "$fix" ]; then
     stylua lua libexec tests types
+    # shellcheck disable=SC2086 # options and file names without spaces
+    shfmt $shfmt_opts -w $shell_files
     # shellcheck disable=SC2086 # file names without spaces
     prettier --log-level warn --ignore-unknown --write $prettier_files
 fi
@@ -37,6 +41,8 @@ step stylua stylua --check lua libexec tests types
 lls_log=tests/tmp/lls.$$
 step lua-language-server lua-language-server --check . --checklevel=Information --logpath="$lls_log"
 rm -rf "$lls_log"
+# shellcheck disable=SC2086 # options and file names without spaces
+step shfmt shfmt $shfmt_opts -d $shell_files
 # shellcheck disable=SC2086 # file names without spaces
 step shellcheck shellcheck $shell_files
 # shellcheck disable=SC2086 # file names without spaces

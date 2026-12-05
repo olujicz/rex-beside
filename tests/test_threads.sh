@@ -209,10 +209,16 @@ rm "$RP_TMP/capture-off" "$RP_TMP/no-fork"
 
 # Its usage: an agent for handoff; one of THREAD and --search for resume.
 cli() { REX_BLOCK=$agent REX_BESIDE_SCRIPT=$RP_HARNESS "$RP_REPO/bin/beside" "$@" 2>/dev/null; }
-cli handoff; [ $? -eq 2 ] || rp_fail "handoff without an agent"
-cli resume; [ $? -eq 2 ] || rp_fail "resume without a thread"
-cli resume x --search y; [ $? -eq 2 ] || rp_fail "resume with THREAD and --search"
-cli handoff --search y codex; [ $? -eq 2 ] || rp_fail "handoff took --search"
-cli resume --brief file x; [ $? -eq 2 ] || rp_fail "resume took --brief"
-cli handoff --thread x --brief file codex; [ $? -eq 2 ] || rp_fail "handoff took both --thread and --brief"
+cli handoff
+[ $? -eq 2 ] || rp_fail "handoff without an agent"
+cli resume
+[ $? -eq 2 ] || rp_fail "resume without a thread"
+cli resume x --search y
+[ $? -eq 2 ] || rp_fail "resume with THREAD and --search"
+cli handoff --search y codex
+[ $? -eq 2 ] || rp_fail "handoff took --search"
+cli resume --brief file x
+[ $? -eq 2 ] || rp_fail "resume took --brief"
+cli handoff --thread x --brief file codex
+[ $? -eq 2 ] || rp_fail "handoff took both --thread and --brief"
 exit 0

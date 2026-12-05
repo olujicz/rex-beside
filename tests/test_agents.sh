@@ -30,7 +30,7 @@ sleep 1
 
 # The report shows folders under the home folder as ~/...
 short=$(printf '%s' "$RP_TMP" | sed "s|^$HOME/|~/|")
-report() { rp_do beside_agents cwd="$1" | jq -r .report | grep -F -e "$short" -e "$outside" ; }
+report() { rp_do beside_agents cwd="$1" | jq -r .report | grep -F -e "$short" -e "$outside"; }
 out=$(report "$RP_TMP/repo")
 tab=$(printf '\t')
 printf '%s\n' "$out" | grep -q "^claude${tab}[a-z]*${tab}[^${tab}]*${tab}[^${tab}]*/repo${tab}main${tab}SAME CHECKOUT${tab}${tab}$" ||
@@ -83,7 +83,10 @@ out=$(cli agents --peek "$row") || rp_fail "peek row $row: $out"
 [ "$out" = "$want" ] || rp_fail "peek row $row printed: $out"
 cli agents | grep -q "^$row  *claude  *blocked  *[0-9][0-9]*[smhd] .*  waiting for approval to run git checkout$" ||
     rp_fail "listing: $(cli agents)"
-cli agents --peek 9999 2>/dev/null; [ $? -eq 2 ] || rp_fail "peek at no agent did not exit 2"
-cli agents --peek "$RP_BLOCK" 2>/dev/null; [ $? -eq 2 ] || rp_fail "peek at a non-agent pane did not exit 2"
-cli agents --peek 2>/dev/null; [ $? -eq 2 ] || rp_fail "peek without a target did not exit 2"
+cli agents --peek 9999 2>/dev/null
+[ $? -eq 2 ] || rp_fail "peek at no agent did not exit 2"
+cli agents --peek "$RP_BLOCK" 2>/dev/null
+[ $? -eq 2 ] || rp_fail "peek at a non-agent pane did not exit 2"
+cli agents --peek 2>/dev/null
+[ $? -eq 2 ] || rp_fail "peek without a target did not exit 2"
 exit 0

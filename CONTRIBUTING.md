@@ -14,7 +14,7 @@ Rex version.
 ## Set up
 
 ```sh
-brew install stylua lua-language-server shellcheck prettier jq
+brew install stylua lua-language-server shfmt shellcheck prettier jq
 git clone https://github.com/olujicz/rex-beside
 cd rex-beside
 make hooks   # lint before each commit
@@ -35,8 +35,8 @@ worktree.
 ## Check your change
 
 ```sh
-make fmt            # StyLua and Prettier
-make lint           # StyLua, lua-language-server, shellcheck, Prettier
+make fmt            # StyLua, shfmt and Prettier
+make lint           # StyLua, lua-language-server, shfmt, shellcheck, Prettier
 make test           # every test; needs a running local Rex server and jq
 make test-offline   # the unit tests, the fake Rex tests and the tests that need no Rex
 make test-stress    # two full suites at once, twice: finds races a busy machine shows

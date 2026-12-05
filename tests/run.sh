@@ -37,8 +37,11 @@ for unit in $units; do
     fi
 done
 
-for t do
+for t; do
     [ -e "$t" ] || continue
-    if sh "$t"; then echo "$(basename "$t"): ok"; else echo "$(basename "$t"): FAIL"; status=1; fi
+    if sh "$t"; then echo "$(basename "$t"): ok"; else
+        echo "$(basename "$t"): FAIL"
+        status=1
+    fi
 done
 exit $status
