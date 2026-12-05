@@ -11,6 +11,7 @@ Rex server.
 | Part                    | Runs in             | Does                                                                    |
 | ----------------------- | ------------------- | ----------------------------------------------------------------------- |
 | `bin/beside`            | the caller's pane   | Parses options, reads stdin, `$PWD` and `PATH`, blocks for `-w`, exits. |
+| `libexec/`              | the caller's pane   | `bin/beside`'s help text, Lua client and the shell it sources.          |
 | `lua/rex-beside/*.lua`  | the Rex server      | Decides where panes go, opens and closes them, keeps the state file.    |
 | `lua/rex-beside/run.sh` | a side pane         | Runs a pane's command and reports its state to Rex.                     |
 | `reveal.lua`            | `rex do`, by run.sh | Brings a hidden pane whose command failed into view.                    |
@@ -25,12 +26,28 @@ behaviour as the command.
 
 `bin/beside` reads every command's options in one loop. `edit`, `handoff`
 and `resume` take only a few of them and refuse any other at once; `edit`'s
-files are moved to the end of the arguments as they are read.
+files are moved to the end of the arguments as they are read. The options
+are checked in sh, not in Lua, because a usage error must exit 2 outside
+Rex too, where no Lua runs.
 
-`beside doctor` is split the same way. The lines about the module (its
+What the script doesn't need for every command lives in `libexec/`, which
+it finds next to its own folder through the link `install.sh` made:
+
+| File         | Holds                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------------------------- |
+| `help.txt`   | The help: the section after `[run]` is `beside help run`, the one after `[beside]` is `beside help`.     |
+| `client.lua` | The client `rex_call` runs with `rex do` (see below), and the printers that format results for commands. |
+| `wait.sh`    | Waiting: `-w`, `wait`, `review -w`, `review --comments` and `next`.                                      |
+| `keys.sh`    | `beside keys`: printing, adding and removing the block of key bindings.                                  |
+| `doctor.sh`  | `beside doctor`'s checks that need no Rex server.                                                        |
+
+Only `bin/beside` itself is a command; the `.sh` files are sourced and use
+its variables and `rex_call`.
+
+`beside doctor` is split between sh and Lua too. The lines about the module (its
 version, viewers, editor, review tool, features, state file, `setup{}`
 options and Atuin) come from the `beside_doctor` action
-(`Config.doctor_report`). The script checks what needs no Rex server, so
+(`Config.doctor_report`). `libexec/doctor.sh` checks what needs no Rex server, so
 that the report still helps outside a pane: `rex` itself, the pane, the
 agent skill and session-start hooks in the caller's `CLAUDE_CONFIG_DIR`,
 `CODEX_HOME` and home folder, the keys and `jq`.
@@ -74,11 +91,16 @@ never through a local copy made when the module loads.
    `--review`, …; it refuses them from the user), then parses the options and
    builds `key=value` arguments: one
    `argv[]=` per word of the command, so `argv[]=npm argv[]=test`.
-2. `rex_call` writes them, each ended by a NUL, to a small Lua client run
-   with `rex do -e`. The client gathers each `key[]` into a list (sent as a
-   JSON array, which Lua encodes), calls the action with `rex.invoke`, and
-   prints the result fields `bin/beside` asked for as plain lines, a note on
-   stderr. Rex fills in the caller's pane from `REX_BLOCK`. No JSON is read
+2. `rex_call` writes them, each ended by a NUL, to a small Lua client,
+   `libexec/client.lua`, run with `rex do`. The client gathers each `key[]`
+   into a list (sent as a JSON array, which Lua encodes), calls the action
+   with `rex.invoke`, and prints the result fields `bin/beside` asked for as
+   plain lines, a note on stderr. For a command whose output is more than
+   fields (`status`, `agents`, `doctor --features`, `handoff`, `resume`,
+   `suggest`, `next`, `close`), `bin/beside` names one of the client's
+   printers (`@status`, …) instead, which formats the result and exits with
+   the command's status. The client ships with the script, so changing a
+   printer needs no protocol change. Rex fills in the caller's pane from `REX_BLOCK`. No JSON is read
    or written in sh, and `rex do` never types the arguments, so they arrive
    exactly as given.
 3. The `beside_run` action calls `Panes.open_beside`, which reads the

@@ -1,0 +1,245 @@
+# beside's help: bin/beside prints the section after [COMMAND] for
+# beside help COMMAND, and the one after [beside] for beside help.
+# A section ends at the next [NAME] line.
+
+[beside]
+Usage: beside COMMAND [ARGS...]
+
+Opens panes beside your Rex pane, without taking focus.
+
+  run LABEL -- CMD [ARGS...]    run CMD in a pane labelled LABEL
+  watch LABEL -- STATUS-CMD     run STATUS-CMD again and again until it settles
+  wait LABEL                    wait for LABEL's command; print what it showed
+  show [FILE.md]                show Markdown: FILE (created if missing) or stdin
+  view FILE|URL                 show any file, web page or database in leaf
+  play FILE|URL|WORDS...        play music in leaf: a file, a link or a search
+  edit FILE[:LINE[:COL]]...     open files in your editor
+  review [--comments]           review your changes in your review tool, or
+                                print the last review's comments
+  status [LABEL]                list this tab's side panes
+  close LABEL|--finished|--all  close a pane, the finished ones, or all
+  move LABEL -p PLACE           bring a hidden pane into view, or hide it again
+  cowork                        open a shared shell on the right
+  suggest TEXT                  type TEXT at the shared shell's prompt
+  next                          wait for what happens next in the shared shell
+  agents [--peek N|BLOCK]       list the other coding agents in Rex, or
+                                print the end of one's screen
+  handoff AGENT                 continue a conversation in a new agent pane
+  resume THREAD                 reopen an earlier agent conversation
+  keys [--install|--uninstall]  print, add or remove keys for beside's actions
+  doctor [--fix|--features]     check that rex-beside is set up; --fix repairs;
+                                --features lists what agents use beside for
+  version                       print the version
+
+Run beside help COMMAND (or beside COMMAND --help) for its options.
+DUR is 30, 30s, 5m or 1h. Outside Rex, beside run runs CMD here (also with
+-w, but not with --timeout); everything else needs Rex. Needs
+require("rex-beside").setup{} in the Rex init.lua.
+[run]
+Usage: beside run LABEL [-p PLACE] [-k] [-w [--timeout DUR]] [--force] -- CMD [ARGS...]
+
+Runs CMD in a pane labelled LABEL beside you and prints its block ID.
+One pane per LABEL per tab: running LABEL again replaces its pane once its
+command has ended. Commands run with your PATH but Rex's other variables:
+put any in CMD (env VAR=x CMD). For pipes or shell syntax use sh -c '...'.
+The pane reports working, done, error or idle to Rex's indicators.
+
+  -p PLACE    right (a column beside you), below (a row under you) or
+              hidden (a minimized float in this tab, out of sight).
+              Default: where the pane with this LABEL is, else where the
+              last pane went, else right when your pane is at least 1.5
+              times as wide as tall, else below. When a new pane there
+              would be under 30x6 cells and the other place has room, it
+              goes there and beside says so on stderr. The first pane in a
+              place takes setup's ratio (45%) of your pane; later ones
+              share that space evenly. A hidden pane closes when CMD
+              succeeds or is stopped; when CMD fails, it comes into view
+              (without taking focus) and stays
+  -k          keep the pane open after CMD succeeds or is stopped (it stays
+              anyway when CMD fails); a hidden one stays hidden
+  -w          wait for CMD to exit, print what the pane shows and exit with
+              CMD's status; the pane stays open (a hidden one only when CMD
+              fails or with -k). With --timeout DUR, give up after DUR
+              while CMD still runs and exit 75 (collect it later with
+              beside wait LABEL)
+  --force     replace a pane whose command still runs, stopping it
+[watch]
+Usage: beside watch LABEL [-p PLACE] [-w] [--force] [--every DUR] [--timeout DUR]
+                    [--until CHECK] [--fail CHECK] [--progress CHECK] [--bar]
+                    -- STATUS-CMD [ARGS...]
+
+Runs STATUS-CMD every --every (default 5s, at least 1s) in a pane beside
+you, showing its latest output, until it succeeds, --until (an sh command
+that reads the output on stdin) succeeds, --fail matches (exit 1) or
+--timeout (default 30m, at least 1s; it also cuts off a round that hangs)
+runs out (exit 124). Prints the block ID and exits 0; with -w, waits and
+prints the last output and a closing line, then exits with the result.
+Ctrl+C in the pane stops it (exit 130). -p and --force are as for
+beside run. With -p hidden, a watch that settles or is stopped closes;
+one whose --fail matches or that times out comes into view and stays.
+
+--progress CHECK reads each round's output on stdin and prints how far
+along the work is: N/M, N of M or N% (the first line with one). It adds a
+progress bar to the pane and passes the percentage to Rex. --bar opens a
+small pane (about 5 rows) right below yours instead (-p doesn't apply, and it
+can't be hidden) with the compact
+view: the bar (a sliding one without --progress), the times and the
+output's last line, redrawn every second; the whole output only when the
+watch fails or times out.
+[wait]
+Usage: beside wait LABEL [--timeout DUR]
+
+Waits for the command in the pane labelled LABEL, prints what the pane
+shows and exits with the command's status. With --timeout, exits 75 when
+it still runs after DUR. Ask as often as you like, except that a hidden
+pane (-p hidden) whose command succeeded is closed once it was read.
+[show]
+Usage: beside show [-p PLACE] [FILE.md]
+       CMD | beside show [-p PLACE]
+
+Shows FILE.md (created if missing), or Markdown piped on stdin, in the
+pane labelled markdown. There is one: showing another file replaces it.
+-p is as for beside run.
+[view]
+Usage: beside view [-p PLACE] FILE|URL
+
+Shows FILE (PDF, EPUB, Word, PowerPoint, Excel, CSV, SQLite databases,
+pictures, HTML, Markdown, code), a web page or a postgres:// URL in the
+pane labelled viewer, with the leaf reader from leaf.dipxsy.app (or
+setup's file_viewer). It reloads when the file changes. There is one:
+viewing another file replaces it. Without the reader, Markdown opens in
+the markdown pane as with beside show. A database URL needs leaf 0.20 or
+later. Give its password in PGPASSWORD rather than in the URL: PGPASSWORD
+never shows in a command line, while a URL with a password does in ps and
+your shell history. beside status shows neither. -p is as for beside run.
+[play]
+Usage: beside play [-p PLACE] FILE|URL|WORDS...
+
+Plays an audio file, a YouTube, SoundCloud, Bandcamp or Spotify link, or
+the best match on YouTube Music for WORDS, with leaf from leaf.dipxsy.app,
+in the pane labelled music, just big enough for the player's controls: a
+strip about 10 rows high below you or a column about 30 wide beside you,
+whichever takes less of your pane (-p below or -p right picks one). There is one: playing something else replaces it. A FILE that exists is played; any other words are searched for, except
+a path starting with /, ./ or ../, which must exist. After -- every
+argument is a word.
+[edit]
+Usage: beside edit [-p PLACE] [--no-focus] FILE[:LINE[:COL]]...
+
+Opens files in your editor ($VISUAL, $EDITOR, nvim, else vi) beside you,
+at LINE (and COL), and moves focus there (--no-focus keeps it here).
+Neovim is shared: later files open in the same editor, keeping unsaved
+changes. The editor's label is editor. After -- every argument is a file.
+[review]
+Usage: beside review [-p PLACE] [-w [--timeout DUR]] [--no-focus]
+                     [--commits REVSET | --staged] [--all] [--json]
+       beside review --comments [-w [--timeout DUR]] [--all] [--json]
+
+Opens your review tool (leaf, else tuicr, or setup's review_tool) on this
+repository's uncommitted changes beside you, with focus there (--no-focus
+keeps it here). --commits REVSET reviews commits instead, --staged only
+staged changes where the tool can. A review that starts a column or row
+takes setup's review_ratio of your pane, else ratio. With -w, waits until
+the review is closed, then prints its comments: a summary line, then each
+comment under its file and line. With --timeout DUR, gives up after DUR
+while the review is still open and exits 75. --json prints the comments as
+JSON; --all includes ones from earlier reviews in the same session.
+
+--comments prints the comments of the review beside last opened for this
+repository, so far, without opening one; with -w, it first waits for that
+review to be closed (exit 75 after --timeout DUR).
+[status]
+Usage: beside status [LABEL]
+
+Lists this tab's side panes: label, state, block ID and what each is
+doing or how it ended, after [hidden] for a pane in a minimized float.
+[close]
+Usage: beside close [--force] LABEL
+       beside close --finished | --all
+
+Closes the pane labelled LABEL (--force: even while its command runs).
+--finished closes every pane rex-beside opened in this tab except the
+editor, the shared shell and commands still running; --all closes the
+running ones too. Closing the editor refuses while Neovim has unsaved
+changes, and always for other editors.
+[move]
+Usage: beside move LABEL -p PLACE
+
+Moves the pane labelled LABEL, which must have been started with -p hidden,
+and keeps its command running: -p right or -p below brings it into view in
+that stack (or in the other, saying so on stderr, when there is no room),
+-p hidden puts it back into its minimized float. Prints its block ID. It
+keeps a hidden pane's behaviour: it closes when its command succeeds and
+stays when it fails. A pane started visible can't be moved: Rex decides
+when a pane opens whether it closes when its command ends.
+[cowork]
+Usage: beside cowork
+
+Opens a shared shell on the right of your pane, your normal login shell,
+where you run commands and an agent follows them. Prints its block ID (the
+tab's existing one if open).
+[suggest]
+Usage: beside suggest TEXT
+
+Types TEXT at the shared shell's prompt without pressing Enter. Refuses
+(exit 3, saying why) when the line isn't empty, a command or remote
+session runs there, or TEXT has a newline or other control character.
+Exit 4: typed, but the line doesn't show it as sent (the shell changed it).
+[next]
+Usage: beside next [--timeout DUR]
+
+Waits until something happens in the shared shell and prints it:
+"finished (exit unknown)" and the new output once the shell is back at its
+prompt (several commands together if they all finished), or "still
+running: PROGRAM" once a running program's new output has been still for
+3 seconds. A full-screen program (an editor, a pager) is named once, not
+read. With --timeout DUR, exits 75 when nothing new came in DUR.
+[agents]
+Usage: beside agents [--peek N|BLOCK]
+
+Lists the other coding agents in Rex, numbered: program, state and how long
+it has been in it, session, folder, branch, SAME CHECKOUT when one works in
+your git checkout, and what a blocked agent waits for when it says.
+With --peek, prints the last 20 lines of the screen of agent N (its row
+number in the list) or of the agent pane BLOCK, without typing into it or
+focusing it. Exits 2 when N or BLOCK names no agent. Row numbers can
+shift as agents come and go; scripts should use the block ID.
+[handoff]
+Usage: beside handoff [-p PLACE] [--no-focus] [--thread ID | --brief FILE] AGENT
+
+Opens AGENT (claude, codex, pi or opencode) beside you. Codex and Claude
+Code can hand off in either direction or fork into a new session of
+the same agent.
+Atuin supplies the captured conversation. Use --thread ID to select it.
+Use --brief FILE to start a fresh claude or codex session with a readable
+local brief when a captured conversation is unavailable or unnecessary.
+Prints the new pane's block ID, agent and title.
+[resume]
+Usage: beside resume [-p PLACE] [--no-focus] [--in AGENT] THREAD
+       beside resume [-p PLACE] [--no-focus] [--in AGENT] --search WORDS
+
+Reopens an earlier agent conversation Atuin captured in a pane beside
+you, with focus there: THREAD is its id (or the start of it), or the one
+that best matches WORDS. --in AGENT continues it in another agent.
+Prints the new pane's block ID, the agent and the conversation's title.
+[keys]
+Usage: beside keys [--install | --uninstall]
+
+Prints the block of rex.bind lines that puts beside's actions on
+ctrl+cmd+b, then a letter. --install appends it to your Rex config
+($REX_CONFIG, else ~/.config/rex/init.lua) unless it is there, and runs
+rex config reload; --uninstall removes it. Neither changes other lines.
+To change a key, edit its line in the block.
+[doctor]
+Usage: beside doctor [--fix | --features]
+
+Checks that rex-beside is set up and shows what it would use, one line per
+check: ok, WARN, FAIL (each with its fix) or -- (not checked here). Exits 1
+when a check fails. --fix adds the keys (beside keys --install), or
+reloads Rex's config when they are there but not loaded, and prints what
+it changed as "fixed" lines. Its feature lines show what agents use beside
+for on their own: one that setup's agent option turned off is used only
+when you ask for a pane. --features prints just those, as a table.
+[version]
+Usage: beside version
+[help]
+Usage: beside help [COMMAND]

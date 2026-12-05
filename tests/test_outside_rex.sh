@@ -64,4 +64,26 @@ needs_rex suggest -- 'echo ran'
 needs_rex suggest -- --
 [ "$(out run x -- echo ran)" = ran ] || rp_fail "beside run x -- CMD did not run"
 [ "$(out run x -- echo ran)" = ran ] || rp_fail "beside LABEL -- CMD did not run"
+
+# Each command's help is its own section of libexec/help.txt: one help
+# never runs into the next, and a name that is no section is no command.
+[ "$(out help status | sed -n '$p')" = "doing or how it ended, after [hidden] for a pane in a minimized float." ] ||
+    rp_fail "help status: $(out help status)"
+[ "$(out help version)" = "Usage: beside version" ] || rp_fail "help version: $(out help version)"
+for bad in beside '[run]' ''; do
+    err=$(out help "$bad" 2>&1)
+    [ $? -eq 2 ] || rp_fail "help '$bad' did not exit 2"
+    [ "$err" = "beside: no command $bad; run beside help" ] || rp_fail "help '$bad': $err"
+done
+
+# beside finds libexec/ through links to it, as install.sh makes; a copy
+# of the script alone says what is missing.
+mkdir -p links copy
+ln -s "$RP_REPO/bin/beside" links/b1
+ln -s b1 links/beside
+[ "$(env -u REX_BLOCK links/beside help run)" = "$(out help run)" ] || rp_fail "help through a link"
+cp "$RP_REPO/bin/beside" copy/beside
+err=$(env -u REX_BLOCK sh copy/beside help 2>&1)
+[ $? -eq 1 ] || rp_fail "a copy without libexec/ did not exit 1"
+case $err in "beside: can't find libexec/"*) ;; *) rp_fail "a copy without libexec/: $err" ;; esac
 exit 0
