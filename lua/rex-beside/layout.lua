@@ -97,6 +97,25 @@ function Layout.window_layout(ctx)
     return nil, {}, false
 end
 
+-- The floating layers of the caller's window: block ID -> layer ID, as
+-- Rex shows them now (the state file may lag after a failed save).
+function Layout.float_layers(ctx)
+    local view = core.call("session.view", { session_id = ctx.session_id })
+    for _, w in ipairs(view.windows or {}) do
+        local mine, floats = false, {}
+        for _, layer in ipairs(w.layers or {}) do
+            if layer.layout and Layout.leaf_rects(layer.layout)[ctx.block_id] then mine = true end
+            if layer.kind == "floating" then
+                for _, b in ipairs(layer.blocks or {}) do
+                    floats[b.block_id] = layer.layer_id
+                end
+            end
+        end
+        if mine then return floats end
+    end
+    return {}
+end
+
 -- place when it is one rex-beside uses now, else nil (older versions saved
 -- others, such as left). hidden (a minimized float) is no stack, so it is
 -- nil here too: tab_place and plan_split skip hidden panes.

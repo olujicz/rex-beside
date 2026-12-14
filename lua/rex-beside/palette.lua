@@ -4,6 +4,7 @@ local core = require("rex-beside.core")
 local Palette = core.module("palette")
 local Agents = core.module("agents")
 local Editor = core.module("editor")
+local Layout = core.module("layout")
 local Panes = core.module("panes")
 local Reader = core.module("reader")
 local Review = core.module("review")
@@ -398,12 +399,12 @@ end
 -- ID, label and state. A pane whose float came into view after a failure
 -- is still in its float and is listed too.
 function Palette.hidden_items(ctx)
-    local st = State.tab_state(ctx)
+    -- By Rex's layers, not the state file, which lags when recording a
+    -- move failed.
+    local floats = Layout.float_layers(ctx)
     local items = {}
     for _, p in ipairs(Panes.pane_list(ctx)) do
-        -- A pane recorded after st was read isn't in it.
-        local entry = st.tab[p.id]
-        if entry and entry.place == "hidden" and entry.layer_id then
+        if floats[p.id] then
             items[#items + 1] = { id = p.id, title = p.label, subtitle = p.state }
         end
     end
@@ -418,9 +419,10 @@ function Palette.hidden_menu(ctx)
     local id = Palette.picked(rex.ui.pick({ title = "Show Hidden Pane", items = items }))
     if not id then return nil end
     -- The pane may have closed while the menu was open.
-    local entry = State.tab_state(ctx).tab[id]
-    if not (entry and entry.layer_id) then error("that hidden pane has closed", 0) end
-    local layer_id = entry.layer_id
+    local layer_id = Layout.float_layers(ctx)[id]
+    if not (State.tab_state(ctx).tab[id] and layer_id) then
+        error("that hidden pane has closed", 0)
+    end
     core.call(
         "session.set_layer_state",
         { session_id = ctx.session_id, layer_id = layer_id, state = "normal", focus = true }

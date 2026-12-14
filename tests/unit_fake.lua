@@ -822,6 +822,43 @@ test("close doesn't fail when only recording it fails", function()
     eq(closed, 1, "closed")
 end)
 
+test("move goes by where Rex shows the pane when recording a move failed", function()
+    local ctx = fake:session()
+    local id = open(ctx, "build", { place = "hidden", hideable = true })
+    local save = I.save_state
+    local function failing() error("can't save rex-beside's state: disk full", 0) end
+    -- Into view, unrecorded: the file still says hidden.
+    I.save_state = failing
+    local _, note = I.move_pane(ctx, "build", "right")
+    I.save_state = save
+    assert(tostring(note):find("couldn't record", 1, true), "warned: " .. tostring(note))
+    eq(state_file()[1].place, "hidden", "file lags")
+    eq(I.move_pane(ctx, "build", "hidden"), id, "hidden again")
+    assert(fake:layer_of(id), "floated, not taken for hidden already")
+    eq(fake:layer_of(id).state, "minimized", "minimized")
+    -- Hidden, unrecorded: the file still says right.
+    I.move_pane(ctx, "build", "right")
+    I.save_state = failing
+    I.move_pane(ctx, "build", "hidden")
+    I.save_state = save
+    eq(state_file()[1].place, "right", "file lags again")
+    eq(#I.hidden_items(ctx), 1, "Show Hidden Pane lists it")
+    I.move_pane(ctx, "build", "right")
+    eq(fake:layer_of(id), nil, "back in view, not taken for right already")
+    eq(fake:geometry(id), "55 0 45 100", "on the right")
+end)
+
+test("close passes on a warning when recording fails", function()
+    local ctx = fake:session()
+    open(ctx, "a")
+    local save = I.save_state
+    I.save_state = function() error("can't save rex-beside's state: disk full", 0) end
+    local closed, warning = I.close_side_panes(ctx, "a")
+    I.save_state = save
+    eq(closed, 1, "closed")
+    assert(tostring(warning):find("disk full", 1, true), "warning: " .. tostring(warning))
+end)
+
 test("move of a pane that isn't there", function()
     local ctx = fake:session()
     fails(
@@ -965,6 +1002,47 @@ test("a slow call whose lock was taken stops and leaves the new holder's lock", 
     f:close()
     os.remove(lock .. "/owner")
     os.remove(lock)
+end)
+
+test("a save that lost its lock after settle tries again without settling twice", function()
+    local ctx = fake:session()
+    open(ctx, "a")
+    local st = I.tab_state(ctx)
+    local lock = I.state_path() .. ".lock"
+    local settled = 0
+    local stale = I.lock_stale
+    I.lock_stale = 1
+    local ok, err = pcall(I.save_state, ctx, st, {}, function()
+        settled = settled + 1
+        -- A waiter took this call for a dead one, and then died itself.
+        local f = assert(io.open(lock .. "/owner", "w"))
+        f:write("other")
+        f:close()
+        return {}
+    end)
+    I.lock_stale = stale
+    assert(ok, "saved on the second try: " .. tostring(err))
+    eq(settled, 1, "settle ran once")
+    eq(#state_file(), 1, "recorded")
+    eq(io.open(lock, "r"), nil, "no lock left")
+end)
+
+test("a call's beat never touches the lock another coroutine holds", function()
+    fake:session()
+    local lock = I.state_path() .. ".lock"
+    local co = coroutine.create(function()
+        I.with_lock(function() coroutine.yield() end)
+    end)
+    assert(coroutine.resume(co))
+    local f = assert(io.open(lock .. "/owner", "r"))
+    local before = f:read("*a")
+    f:close()
+    I.lock_beat()
+    f = assert(io.open(lock .. "/owner", "r"))
+    eq(f:read("*a"), before, "owner file unchanged")
+    f:close()
+    assert(coroutine.resume(co))
+    eq(io.open(lock, "r"), nil, "released")
 end)
 
 test("a JSON object or an entry with a bad time doesn't stop saving", function()
