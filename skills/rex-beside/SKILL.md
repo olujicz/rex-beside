@@ -1,6 +1,6 @@
 ---
 name: rex-beside
-description: Show what the user should look at in a Rex pane beside yours instead of pasting it into chat. Use whenever $REX_BLOCK is set and the user wants to see something (a diff or your changes, a plan or report, a file, output to watch such as a dev server, tests or logs), wants to review your changes; before slow work (deploys, Terraform, Kubernetes, builds, long test suites, migrations, CI); when the user deploys, changes production or works an incident by hand and you should follow in a shared shell; before you edit a git repository, to check for other agents in the same checkout, and to clean up your worktree after a merge. Not for short commands whose output only you need.
+description: Show what the user should look at in a Rex pane beside yours instead of pasting it into chat. Use whenever $REX_BLOCK is set and the user wants to see something (a diff or your changes, a plan or report, a file, output to watch such as a dev server, tests or logs), wants to review your changes; before slow work (deploys, Terraform, Kubernetes, builds, long test suites, migrations, CI); when a command will ask the user something (a [y/N], sudo, a password, a login) or failed for lack of a TTY; when the user deploys, changes production or works an incident by hand and you should follow in a shared shell; before you edit a git repository, to check for other agents in the same checkout, and to clean up your worktree after a merge. Not for short commands whose output only you need.
 ---
 
 # rex-beside
@@ -101,6 +101,29 @@ hidden` unless they want to look at it. A success closes it.
 - When the user asks to see a hidden pane: `beside move LABEL -p right`;
   `-p hidden` puts it back. The process keeps running. Only panes started
   hidden can be moved.
+
+## Commands that ask the user (`prompts`)
+
+Your shell has no terminal, so a command that asks something hangs or
+fails there. Run it in a pane the user answers when it will prompt (a
+`[y/N]` confirmation, an approval step, `sudo`, a password, an
+interactive login such as `gh auth login`), or when it failed for lack of
+a TTY:
+
+```sh
+beside run install -p below -- make install APPROVE=1
+beside wait install --timeout 30s           # 75 while it waits for an answer
+rex capture -b BLOCK-ID --trim --unwrap     # what it shows and asks
+```
+
+- Tell the user in one line what the pane asks and what each answer does.
+  The user types the answer: never type into the pane, never pick an
+  answer for them, and don't add flags that skip the question.
+- Secrets never go through chat: a password is typed only in the pane.
+  Don't ask for one, and don't repeat one you see.
+- Then collect the result with `beside wait LABEL` and check it took
+  effect. Close the pane once it succeeded; leave a failed one open.
+- Never use `-p hidden` for a command that asks something.
 
 ## Shared shell (`cowork`)
 

@@ -598,6 +598,9 @@ The `rex-beside` skill tells an agent to:
   suite, a migration, a CI run) a pane with `run -w --timeout` or `watch`,
   wait for the real end state, tell you how it ended, close the panes of
   work that succeeded and leave failed ones open
+- run a command that asks you something (a `[y/N]`, `sudo`, a password, a
+  login) in a pane below you, tell you what it asks, and leave the answer
+  to you
 - check for other agents before editing, use its own worktree when it shares
   a checkout, and remove that worktree and the merged branch afterwards,
   without forcing either
@@ -626,6 +629,7 @@ require("rex-beside").setup{
     output = true,     -- dev servers, tests and logs in a pane to watch
     slow_work = true,  -- a pane for work that takes a while (-w --timeout, beside watch)
     hidden = true,     -- background work only they read, in a minimized float (-p hidden)
+    prompts = true,    -- commands that ask you (y/N, passwords, logins) run in a pane you answer
     cowork = true,     -- work with you in a shared shell for deploys and production changes
     files = true,      -- open files for you with beside edit or view
     agents = true,     -- check for other agents before editing; clean up worktrees

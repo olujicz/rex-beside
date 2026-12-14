@@ -219,13 +219,14 @@ rm "$XDG_STATE_HOME/rex-beside/panes.json"
 # doctor --features lists what agents use on their own; setup's agent turns
 # some off, doctor shows each, and the session-start hook passes the list on.
 out=$(cli doctor --features) || rp_fail "doctor --features failed: $out"
-[ "$(printf '%s\n' "$out" | grep -c ' on ')" = 9 ] || rp_fail "doctor --features by default: $out"
-[ "$(cli doctor | grep -c '^ok    feature [a-z_]* *on ')" = 9 ] || rp_fail "doctor features lines: $(cli doctor)"
-off=$(rp_harness_with features "{ agent = { slow_work = false, agents = false } }")
+[ "$(printf '%s\n' "$out" | grep -c ' on ')" = 10 ] || rp_fail "doctor --features by default: $out"
+[ "$(cli doctor | grep -c '^ok    feature [a-z_]* *on ')" = 10 ] || rp_fail "doctor features lines: $(cli doctor)"
+off=$(rp_harness_with features "{ agent = { slow_work = false, prompts = false, agents = false } }")
 fcli() { REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$off "$RP_REPO/bin/beside" "$@"; }
 out=$(fcli doctor --features) || rp_fail "doctor --features with some off failed: $out"
 printf '%s\n' "$out" | grep -q '^slow_work  off  ' || rp_fail "doctor --features slow_work: $out"
 printf '%s\n' "$out" | grep -q '^hidden     on   ' || rp_fail "doctor --features hidden: $out"
+printf '%s\n' "$out" | grep -q '^prompts    off  ' || rp_fail "doctor --features prompts: $out"
 printf '%s\n' "$out" | grep -q '^changes    on   ' || rp_fail "doctor --features changes: $out"
 fcli doctor | grep -q "^ok    feature slow_work  off  " || rp_fail "doctor slow_work off: $(fcli doctor)"
 [ "$(fcli --features)" = "$(fcli doctor --features)" ] || rp_fail "0.1.0's --features differs"
@@ -240,6 +241,7 @@ err=$(cli features 2>&1)
 printf '%s' "$err" | grep -q "beside features became beside doctor --features" || rp_fail "beside features: $err"
 out=$(REX_BLOCK=$RP_BLOCK REX_BESIDE_SCRIPT=$off PATH="$RP_REPO/bin:$PATH" "$RP_REPO/hooks/session-start.sh")
 printf '%s\n' "$out" | grep -q '^slow_work  off  ' || rp_fail "hook lacks the features: $out"
+printf '%s\n' "$out" | grep -q '^prompts    off  ' || rp_fail "hook lacks prompts: $out"
 
 # --edit: needs a target, takes no pane options, opens the file in
 # $VISUAL beside us; a second --edit refuses while that editor is open.
