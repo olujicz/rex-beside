@@ -68,6 +68,27 @@ else
     check WARN "agent skill not found in $claude or ~/.agents/skills (optional; see the README)"
 fi
 
+# leaf's own agent integration (leaf agent setup): its skills and its
+# plan-review hooks. Not a problem; the skill says which to use.
+leaf_skills=''
+for d in "$claude/skills" "$HOME/.agents/skills" "$HOME/.cursor/skills" "$HOME/.gemini/config/skills"; do
+    found=''
+    for s in leaf leaf-config leaf-design leaf-plan leaf-review leaf-sim; do
+        [ -e "$d/$s/SKILL.md" ] && found="${found:+$found }$s"
+    done
+    [ -z "$found" ] || leaf_skills="${leaf_skills:+$leaf_skills; }$d ($found)"
+done
+[ -z "$leaf_skills" ] ||
+    check ok "leaf's agent skills in $leaf_skills; beside review is used in place of leaf-review"
+leaf_hooks=''
+for hf in "$claude/settings.json" "${CODEX_HOME:-$HOME/.codex}/hooks.json" \
+    "$HOME/.gemini/config/hooks.json" "$HOME/.grok/hooks/leaf-margin.json" \
+    "$HOME/.cursor/hooks.json" "$HOME/.pi/agent/extensions/leaf-margin.ts"; do
+    grep -qs 'leaf-margin' "$hf" && leaf_hooks="${leaf_hooks:+$leaf_hooks, }$hf"
+done
+[ -z "$leaf_hooks" ] ||
+    check ok "leaf's plan-review hooks in $leaf_hooks; plans leave plan mode through leaf plan, in a pane beside doesn't track"
+
 # Keys: bound when Rex's keymap names beside's actions.
 keys_cfg=$(keys_config)
 keys_in=$(keys_state "$keys_cfg" 2>/dev/null) || keys_in=unreadable

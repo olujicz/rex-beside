@@ -96,11 +96,43 @@ function Reader.view_database(ctx, args)
     return { block_id = block_id, note = note }
 end
 
+-- The viewer pane's argv for target. The leaf reader shows most files
+-- with leaf open, but a whiteboard (.excalidraw) only as its JSON there:
+-- leaf board draws it. A design (.leaf) needs leaf design, which sends the
+-- user's comments to the caller (opts.caller, a block ID). opts.type
+-- (md, rst, html, txt or a language) reads a file whose name doesn't show
+-- its format; opts.configured says reader is setup's file_viewer, which
+-- gets the target as it is.
+function Reader.reader_argv(reader, target, opts)
+    opts = opts or {}
+    if opts.type ~= nil then
+        if opts.configured then
+            error("--type needs the leaf reader, and setup sets file_viewer", 0)
+        end
+        if type(opts.type) ~= "string" or not opts.type:match("^[%w_+-]+$") then
+            error("--type takes md, rst, html, txt or a language name such as py", 0)
+        end
+        return { reader[1], "open", "--type", opts.type, target }
+    end
+    if opts.configured then return core.viewer_argv(reader, target) end
+    local lower = target:lower()
+    if lower:match("%.excalidraw$") then return { reader[1], "board", target } end
+    if lower:match("%.leaf$") then
+        local argv = { reader[1], "design", target }
+        if opts.caller then
+            argv[#argv + 1] = "--reply-to"
+            argv[#argv + 1] = opts.caller
+        end
+        return argv
+    end
+    return core.viewer_argv(reader, target)
+end
+
 -- Shows a file, web page or database beside the caller, in the pane
 -- labelled viewer. args: target (an absolute path, an http(s) address or
 -- a postgres(ql) URL), cwd? (the caller's, for web addresses), pgpassword?
--- (the caller's, for a database), search_path?, place?
--- Without the reader, Markdown still opens in the Markdown pane.
+-- (the caller's, for a database), search_path?, place?, type? (as for
+-- reader_argv). Without the reader, Markdown still opens in the Markdown pane.
 function Reader.view(ctx, args)
     core.require_local(ctx)
     local target = args.target
@@ -131,10 +163,15 @@ function Reader.view(ctx, args)
         cwd = target:match("^(.*)/[^/]*$")
         if cwd == "" then cwd = "/" end
     end
+    local argv = Reader.reader_argv(reader, target, {
+        configured = (M.config or {}).file_viewer ~= nil,
+        type = args.type,
+        caller = ctx.block_id,
+    })
     local block_id, note = Panes.open_beside(ctx, {
         label = "viewer",
         detail = Reader.reader_detail(target),
-        argv = core.viewer_argv(reader, target),
+        argv = argv,
         cwd = cwd,
         place = args.place,
     })

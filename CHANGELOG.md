@@ -5,6 +5,21 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside view` opens an `.excalidraw` whiteboard in `leaf board`, where
+  `leaf open` only showed its JSON, and a `.leaf` design in `leaf design`
+  (macOS), whose comments go to the pane that ran `beside view`.
+- `beside view --type TYPE FILE` reads a file whose name doesn't show its
+  format (`md`, `rst`, `html`, `txt` or a language), through
+  `leaf open --type`.
+- `beside doctor` lists leaf's own agent skills and plan-review hooks
+  (from `leaf agent setup`) when they're installed.
+- The agent skill says which of leaf's skills and beside's commands to
+  use: `beside review` over `leaf-review`, `beside view` for designs,
+  `beside show` for a plan to read and `leaf plan` for a plan to sign off.
+  It and the README say that panes leaf opens itself, such as the editor
+  `e` opens from a review, aren't beside's to close.
+- The README and `beside help view` mention what leaf now opens: 3D
+  models (GLB, FBX, OBJ, STL, USDZ), `.mdx`, boards and designs.
 - `beside review` with leaf 0.16 or later opens `leaf review` instead of
   `leaf diff`: you also note whole files and the whole change, and send
   the review with a verdict. `beside review -w` then prints

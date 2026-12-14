@@ -80,6 +80,40 @@ rp_wait "[ -s '$RP_TMP/leaf.out' ]" 10 || rp_fail "the reader never ran for Mark
 [ "$(cat "$RP_TMP/leaf.out")" = "$(printf 'open\n%s' "$RP_TMP/sub/a.md")" ] ||
     rp_fail "the reader got for Markdown: $(cat "$RP_TMP/leaf.out")"
 
+# A whiteboard opens in leaf board, a design in leaf design that replies
+# to the caller, and --type reaches leaf open.
+: >"$RP_TMP/sub/sketch.excalidraw"
+: >"$RP_TMP/sub/home.leaf"
+: >"$RP_TMP/sub/NOTES"
+# expect_leaf WHAT LINES...: the reader's arguments, one per line.
+expect_leaf() {
+    what=$1; shift
+    rp_wait "[ -s '$RP_TMP/leaf.out' ]" 10 || rp_fail "the reader never ran for $what"
+    [ "$(cat "$RP_TMP/leaf.out")" = "$(printf '%s\n' "$@")" ] ||
+        rp_fail "the reader got for $what: $(cat "$RP_TMP/leaf.out")"
+    rm -f "$RP_TMP/leaf.out"
+}
+rm -f "$RP_TMP/leaf.out"
+act "$RP_TMP/reader" "$RP_TMP/sub/sketch.excalidraw" >/dev/null || rp_fail "view of a board failed"
+expect_leaf board board "$RP_TMP/sub/sketch.excalidraw"
+act "$RP_TMP/reader" "$RP_TMP/sub/home.leaf" >/dev/null || rp_fail "view of a design failed"
+expect_leaf design design "$RP_TMP/sub/home.leaf" --reply-to "$RP_BLOCK"
+PATH="$RP_TMP/reader:$PATH" lp "$plain" view --type md NOTES >/dev/null || rp_fail "view --type failed"
+expect_leaf "--type" open --type md "$RP_TMP/sub/NOTES"
+lp "$plain" view --type md >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--type without a file was accepted"
+lp "$plain" run x --type md -- true >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--type with run was accepted"
+err=$(PATH="$RP_TMP/reader:$PATH" lp "$plain" view --type 'md;x' NOTES 2>&1) && rp_fail "a bad --type was accepted"
+printf '%s' "$err" | grep -q "takes md, rst" || rp_fail "bad --type message: $err"
+err=$(lp "$(dumper v4)" view --type md NOTES 2>&1) && rp_fail "file_viewer took --type"
+printf '%s' "$err" | grep -q "setup sets file_viewer" || rp_fail "file_viewer --type message: $err"
+# setup's file_viewer gets a board as it is.
+lp "$(dumper v5)" view sketch.excalidraw >/dev/null || rp_fail "file_viewer board failed"
+rp_wait "[ -s '$RP_TMP/v5.json' ]" 10 || rp_fail "file_viewer never ran for the board"
+[ "$(jq -c . "$RP_TMP/v5.json")" = "$(jq -cn --arg f "$RP_TMP/sub/sketch.excalidraw" '[$f]')" ] ||
+    rp_fail "file_viewer got for the board: $(jq -c . "$RP_TMP/v5.json")"
+
 # The old leaf can't view a PDF, and says which leaf is needed.
 err=$(act "$RP_TMP/old" "$RP_TMP/sub/my paper.pdf" 2>&1) && rp_fail "view with the old leaf succeeded"
 printf '%s' "$err" | grep -q "needs the leaf from leaf.dipxsy.app" || rp_fail "old leaf message: $err"

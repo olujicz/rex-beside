@@ -80,6 +80,41 @@ eq(
 )
 eq(I.resolve_viewer(nil, finder({})), { "/usr/bin/less" }, "auto less fallback")
 
+-- reader_argv: boards and designs in their own leaf commands, --type
+-- through leaf open, setup's file_viewer untouched.
+local rd = { "/bin/leaf", "open" }
+eq(I.reader_argv(rd, "/a/b.pdf", {}), { "/bin/leaf", "open", "/a/b.pdf" }, "reader pdf")
+eq(
+    I.reader_argv(rd, "/a/S.Excalidraw", {}),
+    { "/bin/leaf", "board", "/a/S.Excalidraw" },
+    "reader board"
+)
+eq(
+    I.reader_argv(rd, "/a/home.leaf", { caller = "block:1" }),
+    { "/bin/leaf", "design", "/a/home.leaf", "--reply-to", "block:1" },
+    "reader design"
+)
+eq(
+    I.reader_argv(rd, "/a/home.leaf", {}),
+    { "/bin/leaf", "design", "/a/home.leaf" },
+    "design, no caller"
+)
+eq(
+    I.reader_argv(rd, "/a/NOTES", { type = "md" }),
+    { "/bin/leaf", "open", "--type", "md", "/a/NOTES" },
+    "reader --type"
+)
+fails(I.reader_argv, "takes md, rst", "bad type", rd, "/a/NOTES", { type = "md x" })
+fails(I.reader_argv, "setup sets file_viewer", "type with file_viewer", { "/bin/z" }, "/a/N", {
+    type = "md",
+    configured = true,
+})
+eq(
+    I.reader_argv({ "/bin/z" }, "/a/b.leaf", { configured = true }),
+    { "/bin/z", "/a/b.leaf" },
+    "file_viewer design"
+)
+
 -- resolve_reader: setup's file_viewer, else only the leaf reader.
 eq(I.resolve_reader({ "zathura" }, finder({ "zathura" })), { "/bin/zathura" }, "config file viewer")
 fails(I.resolve_reader, "file viewer not found: zathura", "missing file viewer", { "zathura" }, all)
