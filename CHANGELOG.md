@@ -5,6 +5,33 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- Two `beside` calls no longer write the state file at once. Before, a
+  call that stalled long enough to have its lock broken could take the
+  lock back from the call that broke it, and panes it recorded could be
+  lost.
+- `beside run LABEL` without `--` and a command is a usage error. Before,
+  it showed a file named LABEL as Markdown (or created `LABEL.md`).
+- `beside close` and `beside move` report success when only recording the
+  change fails: they warn instead of exiting 1 over a pane that did
+  close or move.
+- `beside move LABEL -p PLACE` into a full place where the pane already
+  is leaves it there with a note, instead of trying to move it beside
+  itself.
+- `beside suggest` no longer undoes what a `beside next` running at the
+  same time recorded, which made `next` report the same output twice.
+- `beside edit FILE:LINE` with VS Code, Cursor, Codium or Windsurf opens
+  `-g FILE:LINE`, and with Zed or Sublime Text `FILE:LINE`, instead of
+  also opening an empty file named `+LINE`.
+- `beside edit` with Neovim refuses while another editor's pane is open,
+  with the same message as other editors. A Neovim pane that opened but
+  couldn't open every file says so in a note instead of failing.
+- The palette's Show Hidden Pane no longer fails when a pane opens at the
+  same moment, and its View File Beside refuses a `file_viewer` from
+  `setup{}` (which has no picker) instead of starting it without a file.
+- `beside doctor` no longer warns about a missing Codex hook when
+  `~/.agents` exists but Codex isn't installed.
+- `beside help close` no longer says closing a pane by label needs
+  `--force` while it runs; it never did.
 - New agent feature `prompts` (on by default; `setup{ agent = { prompts = false } }`
   turns it off): a command that asks the user something (a `[y/N]`,
   `sudo`, a password, an interactive login) runs in a pane below them.

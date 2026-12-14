@@ -740,6 +740,24 @@ eq(
     "plain +line and every file"
 )
 eq(I.plain_editor_argv({ "/bin/hx" }, { { path = "/p/x" } }), { "/bin/hx", "/p/x" }, "no line")
+eq(
+    I.plain_editor_argv(
+        { "/bin/code", "--wait" },
+        { { path = "/p/x", line = 9, col = 2 }, { path = "/p/y" } }
+    ),
+    { "/bin/code", "--wait", "-g", "/p/x:9:2", "/p/y" },
+    "VS Code takes -g FILE:LINE:COL, not +LINE"
+)
+eq(
+    I.plain_editor_argv({ "/bin/zed", "--wait" }, { { path = "/p/x", line = 9 } }),
+    { "/bin/zed", "--wait", "/p/x:9" },
+    "Zed takes FILE:LINE"
+)
+eq(
+    I.plain_editor_argv({ "/bin/code" }, { { path = "/p/x" } }),
+    { "/bin/code", "/p/x" },
+    "VS Code, no line"
+)
 local expr = I.nvim_open_expr({ path = "/p/my notes #1.md", line = 4, col = 2 })
 eq(
     expr:find("fnameescape", 1, true) ~= nil and expr:find("drop", 1, true) ~= nil,

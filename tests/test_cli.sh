@@ -57,7 +57,7 @@ for args in "show -p hidden x.md" "view -p hidden x.pdf" "edit -p hidden x.txt" 
     # shellcheck disable=SC2086 # split on purpose
     err=$(cli $args 2>&1)
     [ $? -eq 2 ] || rp_fail "$args was accepted"
-    case $err in *"only run and watch take -p hidden"*) ;; *) rp_fail "$args: $err" ;; esac
+    case $err in *"only run, watch and move take -p hidden"*) ;; *) rp_fail "$args: $err" ;; esac
 done
 err=$(cli watch w -p hidden --bar -- true 2>&1)
 [ $? -eq 2 ] || rp_fail "watch --bar -p hidden was accepted"
@@ -134,6 +134,15 @@ for args in "x -- true" "--review" "notes.md" "-w x -- true"; do
     printf '%s' "$err" | grep -q "^beside: no command .*beside run LABEL -- CMD" || rp_fail "beside $args: $err"
 done
 [ "$(rp_count_label x)" = 0 ] || rp_fail "a flag form opened a pane"
+
+# run takes a command: without -- it is bad usage, never a show.
+for args in "run $RP_REPO/Makefile" "run $RP_TMP/run-notes.md" "run x -k"; do
+    # shellcheck disable=SC2086 # the words are the arguments
+    cli $args >/dev/null 2>&1 </dev/null
+    [ $? -eq 2 ] || rp_fail "beside $args: not exit 2"
+done
+[ ! -e "$RP_TMP/run-notes.md" ] || rp_fail "beside run FILE.md created the file"
+[ "$(rp_count_label markdown)" = 0 ] || rp_fail "beside run FILE opened the Markdown pane"
 
 # Module not loaded: one clear line, exit 1.
 hint='beside: add require("rex-beside").setup{} to your Rex init.lua, or run rex config reload'

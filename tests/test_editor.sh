@@ -119,6 +119,9 @@ rp_wait "[ -s \"$RP_TMP/starts\" ]" 5 || rp_fail "fake editor never started"
 [ "$(rp_count_label editor)" = 1 ] || rp_fail "no editor pane"
 err=$(plain targets="$(targets x.txt:9)" 2>&1) && rp_fail "plain reopen replaced the editor"
 printf '%s' "$err" | grep -q "the editor pane is open" || rp_fail "plain reopen: $err"
+# Neovim refuses too, as it can't reach the other editor either.
+err=$(edit targets="$(targets x.txt)" 2>&1) && rp_fail "nvim opened beside a plain editor"
+printf '%s' "$err" | grep -q "the editor pane is open" || rp_fail "nvim beside plain: $err"
 [ "$(wc -l <"$RP_TMP/starts" | tr -d ' ')" = 1 ] || rp_fail "editor restarted: $(cat "$RP_TMP/starts")"
 rp_do beside_status | jq -r .report | grep -q "^editor	editing	x.txt	" ||
     rp_fail "plain status: $(rp_do beside_status)"

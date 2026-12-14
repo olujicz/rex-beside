@@ -33,4 +33,7 @@ ln -s "$RP_REPO/skills/rex-beside" "$HOME/.agents/skills/rex-beside"
 printf '{"hooks":{"SessionStart":[{"hooks":[{"command":"/x/hooks/session-start.sh"}]}]}}' >"$RP_TMP/codex/hooks.json"
 out=$(CODEX_HOME=$RP_TMP/codex doctor)
 printf '%s\n' "$out" | grep -qx "ok    session-start hook in $RP_TMP/codex/hooks.json" || rp_fail "CODEX_HOME hook: $out"
+# ~/.agents without Codex: install.sh adds no hook, so none is missing.
+out=$(CODEX_HOME=$RP_TMP/no-codex doctor)
+printf '%s\n' "$out" | grep -q "no-codex" && rp_fail "hook checked without Codex: $out"
 exit 0

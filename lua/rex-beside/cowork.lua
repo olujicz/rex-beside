@@ -393,12 +393,20 @@ end
 
 -- Keeps before (the text before the cursor at an empty prompt) in the
 -- cowork shell's entry as its prompt, so line_is_empty can tell text
--- typed after it from the prompt itself.
-local function remember_prompt(ctx, st, entry, before)
+-- typed after it from the prompt itself. Sets only prompt, in the entry
+-- the file holds under the lock: a cowork_next that saved meanwhile keeps
+-- what it saved (seen, pending).
+function Cowork.remember_prompt(ctx, st, entry, before)
     if entry.prompt == before then return end
     entry.prompt = before
     -- Only a help: a state file that can't be written doesn't stop anything.
-    pcall(State.save_state, ctx, st, { entry })
+    pcall(State.save_state, ctx, st, {}, function(entries)
+        for _, e in ipairs(entries) do
+            if e.session_id == ctx.session_id and e.block_id == entry.block_id then
+                e.prompt = before
+            end
+        end
+    end)
 end
 
 -- Types text at the cowork shell's prompt without Enter, when that is safe:
@@ -428,7 +436,7 @@ function Cowork.cowork_suggest(ctx, text)
     if not (before and Cowork.cursor_ready(before, at, entry.prompt)) then
         return refuse("the line isn't empty; suggest in chat")
     end
-    remember_prompt(ctx, st, entry, before)
+    Cowork.remember_prompt(ctx, st, entry, before)
     local bracketed = mode_on(core.terminal_call("modes", s, b), "bracketed_paste", 2004)
     if not core.terminal_call("write", s, b, { data = Cowork.suggest_data(text, bracketed) }) then
         return refuse("couldn't type into the cowork shell")

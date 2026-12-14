@@ -142,9 +142,16 @@ function Reader.view(ctx, args)
 end
 
 -- From the palette: the reader's own picker, in the caller's folder.
+-- A file_viewer from setup has no picker of its own, so it is refused.
 function Reader.view_pick(ctx, args)
     core.require_pane(ctx)
     core.require_local(ctx)
+    if (M.config or {}).file_viewer then
+        error(
+            "the picker needs the leaf reader, and setup sets file_viewer; run beside view FILE",
+            0
+        )
+    end
     local ok, reader = resolve(args)
     if not ok then error(reader, 0) end
     local block_id, note = Panes.open_beside(ctx, {

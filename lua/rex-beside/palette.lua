@@ -401,8 +401,9 @@ function Palette.hidden_items(ctx)
     local st = State.tab_state(ctx)
     local items = {}
     for _, p in ipairs(Panes.pane_list(ctx)) do
+        -- A pane recorded after st was read isn't in it.
         local entry = st.tab[p.id]
-        if entry.place == "hidden" and entry.layer_id then
+        if entry and entry.place == "hidden" and entry.layer_id then
             items[#items + 1] = { id = p.id, title = p.label, subtitle = p.state }
         end
     end

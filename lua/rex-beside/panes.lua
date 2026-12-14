@@ -323,6 +323,23 @@ function Panes.open_hidden(ctx, st, opts)
     return block_id, layer_id
 end
 
+-- Records changed entries once a change has taken place: a failure then
+-- is a warning (the next save drops what is gone anyway), not an error
+-- that says the change didn't happen. Returns the warning, or nil.
+local function save_after(ctx, st, changed)
+    local ok, err = pcall(State.save_state, ctx, st, changed)
+    if ok then return nil end
+    local why = "couldn't record the change: " .. tostring(err)
+    rex.log("warn", "beside: " .. why)
+    return why
+end
+
+-- Both notes, either or neither.
+local function join_notes(a, b)
+    if a and b then return a .. "; " .. b end
+    return a or b
+end
+
 -- Moves the pane labelled label, which must have been started hidden, to
 -- place (right, below or hidden), keeping its process: into view it joins
 -- that stack (or the other, with a note, when there is no room), hidden it
@@ -374,11 +391,30 @@ function Panes.move_pane(ctx, label, place)
         })
         entry.place, entry.layer_id = "hidden", floated.layer_id
         -- Recorded first: a float that stays in view is still a float.
-        State.save_state(ctx, st, { entry })
+        local warning = save_after(ctx, st, { entry })
         Layout.balance(ctx, st)
-        return minimize(floated.layer_id)
+        local id, note = minimize(floated.layer_id)
+        return id, join_notes(note, warning)
     end
-    local plan = Panes.plan_split(ctx, st, { place = place, label = label }, {})
+    -- Planned without the pane itself, which leaves its place: else it
+    -- could be the pane to split beside.
+    local others = {}
+    for id, e in pairs(st.tab) do
+        if id ~= block_id then others[id] = e end
+    end
+    local plan = Panes.plan_split(
+        ctx,
+        setmetatable({ tab = others }, { __index = st }),
+        { place = place, label = label },
+        {}
+    )
+    if plan.place == entry.place then
+        -- No room where it was asked to go, and it is in the other place
+        -- already: it stays.
+        local where = { right = "on the right", below = "below" }
+        return block_id,
+            ("not enough room %s; %s stays %s"):format(where[place], label, where[entry.place])
+    end
     -- Rex moves only a block it shows: restore a minimized float first,
     -- and minimize it again when the move fails.
     local layer_id = entry.place == "hidden" and entry.layer_id
@@ -406,9 +442,9 @@ function Panes.move_pane(ctx, label, place)
         error(err, 0)
     end
     entry.place, entry.layer_id = plan.place, nil
-    State.save_state(ctx, st, { entry })
+    local warning = save_after(ctx, st, { entry })
     Layout.balance(ctx, st)
-    return block_id, plan.note
+    return block_id, join_notes(plan.note, warning)
 end
 
 -- Splits the pane the plan names and starts opts.argv in the new pane;
@@ -650,7 +686,7 @@ function Panes.close_side_panes(ctx, label, force)
         if wanted then ids[#ids + 1] = id end
     end
     local closed = State.close_blocks(ctx, st, ids)
-    State.save_state(ctx, st)
+    save_after(ctx, st)
     if closed > 0 then Layout.balance(ctx, st) end
     return closed
 end
