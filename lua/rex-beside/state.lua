@@ -145,9 +145,15 @@ local function remove_lock(lock)
     os.remove(lock)
 end
 
--- The lock this call holds: its folder and token, and how many times it
--- said it is still working (see State.lock_beat).
-local held = nil
+-- The locks calls hold, by the coroutine each runs in (Rex may run
+-- several actions in one Lua state, each in its own): folder, token, and
+-- how many times the call said it is still working (see State.lock_beat).
+local held = {}
+local function caller() return coroutine.running() or "main" end
+
+-- The error lock_beat raises when another call took the lock.
+local lost_lock =
+    "can't save rex-beside's state: another call took its lock while this one was slow"
 
 -- Whether owner (an owner file's text) is token's, beats or not.
 local function owned_by(owner, token)
@@ -161,17 +167,13 @@ end
 -- writing then would race the new holder, and rewriting the owner file
 -- would make the new holder's lock look like this call's.
 function State.lock_beat()
-    if not held then return end
-    if not owned_by(lock_owner(held.lock), held.token) then
-        error(
-            "can't save rex-beside's state: another call took its lock while this one was slow",
-            0
-        )
-    end
-    held.beats = held.beats + 1
-    local file = io.open(held.lock .. "/owner", "w")
+    local mine = held[caller()]
+    if not mine then return end
+    if not owned_by(lock_owner(mine.lock), mine.token) then error(lost_lock, 0) end
+    mine.beats = mine.beats + 1
+    local file = io.open(mine.lock .. "/owner", "w")
     if file then
-        file:write(held.token, " ", held.beats)
+        file:write(mine.token, " ", mine.beats)
         file:close()
     end
 end
@@ -228,9 +230,10 @@ function State.with_lock(fn)
         file:write(token)
         file:close()
     end
-    held = { lock = lock, token = token, beats = 0 }
+    local key = caller()
+    held[key] = { lock = lock, token = token, beats = 0 }
     local ok, err = pcall(fn, path)
-    held = nil
+    held[key] = nil
     if owned_by(lock_owner(lock), token) then remove_lock(lock) end
     if not ok then error(err, 0) end
 end
@@ -290,7 +293,10 @@ end
 -- -> block) and returns a set of block IDs to leave out (panes it closed);
 -- it may raise to save nothing. Raises when it can't save.
 function State.save_state(ctx, st, changed, settle)
-    State.with_lock(function(path)
+    -- What settle dropped, once it ran: it may have closed panes, so a
+    -- second try reuses it instead of running it again.
+    local dropped
+    local function attempt(path)
         local live, blocks = {}, {}
         for _, block in ipairs(core.list_blocks(ctx.session_id)) do
             live[block.block_id] = true
@@ -320,7 +326,8 @@ function State.save_state(ctx, st, changed, settle)
         })
         State.lock_beat()
         if settle then
-            local drop = settle(entries, blocks) or {}
+            dropped = dropped or settle(entries, blocks) or {}
+            local drop = dropped
             State.lock_beat()
             local kept = {}
             for _, e in ipairs(entries) do
@@ -332,7 +339,14 @@ function State.save_state(ctx, st, changed, settle)
         end
         State.lock_beat()
         write_entries(path, entries)
-    end)
+    end
+    -- A call that lost its lock while slow tries once more, afresh: what
+    -- it did (such as closing panes) is then recorded, not undone.
+    local ok, err = pcall(State.with_lock, attempt)
+    if not ok and err == lost_lock then
+        ok, err = pcall(State.with_lock, attempt)
+    end
+    if not ok then error(err, 0) end
 end
 
 -- Live state for the caller's tab: the entries (this session's dead ones

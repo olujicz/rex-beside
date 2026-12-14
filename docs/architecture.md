@@ -201,7 +201,12 @@ saves its changes with `State.save_state`, which:
   waiters never both break it; a `.lock.break` that stays 5 seconds was
   left by a call that died while breaking, and is removed. A call removes
   the lock only while it holds
-  its own token, and gives up after waiting 15 seconds in all;
+  its own token, and gives up after waiting 15 seconds in all. A beat
+  checks the token first: a call whose lock was broken while it was slow
+  stops, and its save starts once more from the top (without running
+  `settle` again, whose panes may be closed), so it never writes beside
+  the new holder. The held lock is kept per coroutine, as Rex may run
+  several actions in one Lua state;
 - reads the file again, lists the session's panes again, and merges in the
   action's changes (`State.merge_state`): entries it added or changed, and
   ones it removed (`st.removed`). A file that can't be read or decoded, or
@@ -307,24 +312,30 @@ is hidden too (`opts.hideable`, which only `beside_run` sets; any other
 action asking for `hidden` raises, as does a progress bar).
 
 The palette's Show Hidden Panes… (`beside_show_hidden`, `Palette.hidden_menu`)
-lists entries with `place = "hidden"` and a `layer_id` (a float that came
-into view after a failure too), and sets the picked layer `normal` with
+lists the tab's panes that sit in a floating layer by `session.view` (a
+float that came into view after a failure too; not by the state file, which
+lags when recording a move failed), and sets the picked layer `normal` with
 `focus = true`; the state file is untouched.
 
 `beside move LABEL -p PLACE` (action `beside_move`, `Panes.move_pane`)
 moves a pane whose entry has `hidden = true`, keeping its block and
 process; any other pane is refused, since Rex fixed at creation whether it
-closes when its command ends. Into a stack, it restores the float first
+closes when its command ends. It first takes the pane's place from Rex
+(`Layout.float_layers`, and the tiled rects), not the entry, which lags
+when recording an earlier move failed. Into a stack, it restores the float first
 (`session.set_layer_state normal`: Rex moves only a block it shows), plans
-the place with `plan_split` as for a new pane (the other stack, with a
-note, when there is no room), and calls `session.move_block` with the
+the place with `plan_split` as for a new pane, without the pane itself
+(the other stack, with a note, when there is no room; when that is where
+the pane is, it stays there, with a note), and calls `session.move_block` with the
 plan's anchor and split; Rex removes the emptied float. When the move fails,
 the float is minimized again. The entry gets the new `place` and loses
 `layer_id`. Into hidden, `session.float_block` at `Panes.hidden_bounds`
 gives a new float, whose `layer_id` is recorded, then it is minimized; when
 Rex doesn't minimize it, the move has still taken place, so the entry stays
 `hidden` and the action returns a note (it floats in view) instead of
-raising. Both save the entry and even out the stacks. Moving to the place
+raising. Both save the entry and even out the stacks; a failed save once
+the pane has moved is a warning in the note, as for `beside close`, not an
+error. Moving to the place
 it has does nothing, except that `-p hidden` minimizes the recorded float
 again: `reveal.lua` brings a failed pane's float into view without writing
 the state file, so its entry still says `hidden`. `run.sh` keeps the environment it started with, so a

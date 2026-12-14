@@ -364,6 +364,19 @@ function Panes.move_pane(ctx, label, place)
     -- visible pane hidden later would vanish without trace on a failure.
     if not entry.hidden then error("only panes started with -p hidden can be moved", 0) end
     local session = ctx.session_id
+    -- Where the pane is now, by Rex: the state file lags when recording
+    -- an earlier move failed.
+    local layer = Layout.float_layers(ctx)[block_id]
+    if layer then
+        entry.place, entry.layer_id = "hidden", layer
+    elseif entry.place == "hidden" then
+        local _, rects = Layout.window_layout(ctx)
+        local r, c = rects[block_id], rects[ctx.block_id]
+        if r and c then
+            entry.place = r[1] >= c[1] + c[3] - 0.01 and "right" or "below"
+            entry.layer_id = nil
+        end
+    end
     -- A float Rex didn't minimize is a note, not a failure: the pane is
     -- where it was asked to go.
     local function minimize(layer_id)
@@ -668,7 +681,8 @@ end
 -- conversations only then, and never a Neovim with unsaved changes or
 -- another editor, which it can't check), and evens
 -- out what is left. Without a label, a pane whose command still runs is
--- left open unless force; naming the label closes it. Returns the count.
+-- left open unless force; naming the label closes it. Returns the count,
+-- and a warning when recording it failed.
 function Panes.close_side_panes(ctx, label, force)
     local st = State.tab_state(ctx)
     local ids = {}
@@ -686,9 +700,9 @@ function Panes.close_side_panes(ctx, label, force)
         if wanted then ids[#ids + 1] = id end
     end
     local closed = State.close_blocks(ctx, st, ids)
-    save_after(ctx, st)
+    local warning = save_after(ctx, st)
     if closed > 0 then Layout.balance(ctx, st) end
-    return closed
+    return closed, warning
 end
 
 return Panes

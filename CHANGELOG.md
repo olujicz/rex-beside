@@ -12,8 +12,11 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 - `beside run LABEL` without `--` and a command is a usage error. Before,
   it showed a file named LABEL as Markdown (or created `LABEL.md`).
 - `beside close` and `beside move` report success when only recording the
-  change fails: they warn instead of exiting 1 over a pane that did
-  close or move.
+  change fails: they warn on stderr instead of exiting 1 over a pane that
+  did close or move. A later `beside move` and Show Hidden Pane go by where
+  Rex shows the pane, so such a failure doesn't strand it.
+- A save whose lock another call broke while it was slow tries once more,
+  so replacing a pane no longer closes both the old and the new one then.
 - `beside move LABEL -p PLACE` into a full place where the pane already
   is leaves it there with a note, instead of trying to move it beside
   itself.

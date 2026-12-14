@@ -215,7 +215,8 @@ local actions = {
             if not args.label and not args.force and Palette.interactive(actx) then
                 return Palette.close_menu(actx)
             end
-            return { closed = Panes.close_side_panes(actx, args.label, core.truthy(args.force)) }
+            local closed, note = Panes.close_side_panes(actx, args.label, core.truthy(args.force))
+            return { closed = closed, note = note }
         end,
     },
     {
