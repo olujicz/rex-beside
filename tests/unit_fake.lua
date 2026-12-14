@@ -801,6 +801,25 @@ test("move to a full place goes to the other with a note", function()
     eq(note, "not enough room on the right; opened build below", "note")
     eq(fake:geometry(id), "0 55 100 45", "below")
     eq(state_file()[1].place, "below", "recorded place")
+    -- Asked right again with still no room: it stays below, never moved
+    -- beside itself.
+    local before = #fake:calls_of("session.move_block")
+    moved, note = I.move_pane(ctx, "build", "right")
+    eq(moved, id, "same pane again")
+    eq(note, "not enough room on the right; build stays below", "stays note")
+    eq(#fake:calls_of("session.move_block"), before, "not moved")
+    eq(fake:geometry(id), "0 55 100 45", "still below")
+end)
+
+test("close doesn't fail when only recording it fails", function()
+    local ctx = fake:session()
+    open(ctx, "a")
+    local save = I.save_state
+    I.save_state = function() error("can't save rex-beside's state: disk full", 0) end
+    local ok, closed = pcall(I.close_side_panes, ctx, "a")
+    I.save_state = save
+    assert(ok, "doesn't raise: " .. tostring(closed))
+    eq(closed, 1, "closed")
 end)
 
 test("move of a pane that isn't there", function()
@@ -924,6 +943,28 @@ test("a call never removes a lock it no longer owns", function()
     assert(f, "the other call's lock stays")
     eq(f:read("*a"), "other", "its token")
     f:close()
+end)
+
+test("a slow call whose lock was taken stops and leaves the new holder's lock", function()
+    fake:session()
+    local lock = I.state_path() .. ".lock"
+    local ok, err = pcall(I.with_lock, function()
+        -- A waiter took this call for a dead one and holds the lock now.
+        local f = assert(io.open(lock .. "/owner", "w"))
+        f:write("other")
+        f:close()
+        I.lock_beat()
+    end)
+    assert(
+        not ok and tostring(err):find("took its lock", 1, true),
+        "the beat raises: " .. tostring(err)
+    )
+    local f = io.open(lock .. "/owner", "r")
+    assert(f, "the other call's lock stays")
+    eq(f:read("*a"), "other", "its token, not rewritten")
+    f:close()
+    os.remove(lock .. "/owner")
+    os.remove(lock)
 end)
 
 test("a JSON object or an entry with a bad time doesn't stop saving", function()
@@ -1209,6 +1250,19 @@ test("the cowork shell opens on the right once per tab", function()
     eq(state_file()[2].place, "below", "a goes below")
     eq(fake:geometry(a), "0 55 55 45", "a below the caller")
     eq(fake:geometry(id), "55 0 45 100", "the shell keeps its size")
+end)
+
+test("remembering the prompt keeps what a cowork next saved meanwhile", function()
+    local ctx = fake:session()
+    I.open_cowork(ctx, {})
+    local entry, st = I.cowork_entry(ctx)
+    -- A cowork next saves its progress after the suggest read the entry.
+    local saved = state_file()
+    saved[1].seen, saved[1].pending = 7, { "make" }
+    write_state(saved)
+    I.remember_prompt(ctx, st, entry, "$ ")
+    local e = state_file()[1]
+    eq({ e.prompt, e.seen, e.pending }, { "$ ", 7, { "make" } }, "prompt set, progress kept")
 end)
 
 test("the right stack starts after the cowork shell", function()
@@ -1683,6 +1737,59 @@ test("hidden_items lists the tab's hidden panes", function()
         titles[item.title], ids[item.id] = true, true
     end
     eq({ titles.build, titles.tests, ids[a], ids[b] }, { true, true, true, true }, "labels, ids")
+    -- A pane another call recorded between the two reads is passed over.
+    local pane_list = I.pane_list
+    I.pane_list = function(...)
+        local list = pane_list(...)
+        list[#list + 1] = { id = "recorded-meanwhile", label = "late", state = "running" }
+        return list
+    end
+    local ok, more = pcall(I.hidden_items, ctx)
+    I.pane_list = pane_list
+    assert(ok, "doesn't raise: " .. tostring(more))
+    eq(#more, 2, "still two")
+end)
+
+test("a new Neovim that can't open the other files is a note, not an error", function()
+    local ctx = fake:session()
+    local bin = fake.tmp .. "/nvim-bin"
+    os.execute(
+        "mkdir -p '"
+            .. bin
+            .. "' && printf '#!/bin/sh\\n' >'"
+            .. bin
+            .. "/nvim' && chmod +x '"
+            .. bin
+            .. "/nvim'"
+    )
+    local nvim_expr = I.nvim_expr
+    -- It answers, but every :drop fails.
+    I.nvim_expr = function(_, _, expr)
+        if expr == "1" then return true, "1" end
+        return false
+    end
+    local ok, result = pcall(I.edit, ctx, {
+        visual = "nvim",
+        search_path = bin,
+        cwd = fake.tmp,
+        targets = { "a.txt", "b.txt" },
+    })
+    I.nvim_expr = nvim_expr
+    assert(ok, "doesn't raise: " .. tostring(result))
+    eq(#result.block_ids, 1, "the pane opened")
+    assert(
+        tostring(result.note):find("Neovim didn't open", 1, true),
+        "note: " .. tostring(result.note)
+    )
+end)
+
+test("the palette's view picker refuses a file_viewer from setup", function()
+    local ctx = fake:session()
+    local config = M.config
+    M.config = { file_viewer = { "glow", "-p", "{file}" } }
+    local ok, err = pcall(I.view_pick, ctx, {})
+    M.config = config
+    assert(not ok and tostring(err):find("setup sets file_viewer", 1, true), tostring(err))
 end)
 
 test("showing a hidden pane restores and focuses its float", function()

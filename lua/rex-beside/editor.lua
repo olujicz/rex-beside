@@ -77,10 +77,27 @@ function Editor.nvim_start_argv(editor_argv, socket, targets)
     return editor_cmd(editor_argv, { "--listen", socket }, cursor_cmd(first) or first.line, targets)
 end
 
--- Opens every target in any other editor, at the first one's line (the
--- common +LINE form).
+-- Editors that don't take +LINE: those that read FILE:LINE[:COL] after
+-- -g, and those that read it as is. Any other editor gets +LINE, which
+-- would open them a file named +LINE.
+local goto_flag =
+    { code = true, ["code-insiders"] = true, codium = true, cursor = true, windsurf = true }
+local line_suffix = { zed = true, subl = true }
+
+-- Opens every target in any other editor, at the first one's line: the
+-- common +LINE form, or FILE:LINE for editors that read that instead.
 function Editor.plain_editor_argv(editor_argv, targets)
-    return editor_cmd(editor_argv, {}, targets[1].line, targets)
+    local name = editor_argv[1]:match("[^/]+$")
+    local first = targets[1]
+    if first.line and (goto_flag[name] or line_suffix[name]) then
+        local at = first.path .. ":" .. first.line .. (first.col and (":" .. first.col) or "")
+        local rest = { { path = at } }
+        for i = 2, #targets do
+            rest[#rest + 1] = targets[i]
+        end
+        return editor_cmd(editor_argv, goto_flag[name] and { "-g" } or {}, nil, rest)
+    end
+    return editor_cmd(editor_argv, {}, first.line, targets)
 end
 
 -- The --remote-expr that opens target in a running Neovim. :drop switches
@@ -154,6 +171,12 @@ local function short_name(path) return path:match("[^/]+$") or path end
 local function edit_nvim(ctx, editor, targets, focus, place, cwd)
     local nvim = editor.argv[1]
     local st = State.tab_state(ctx)
+    -- Another editor's pane can't be reached and isn't replaced.
+    for _, entry in pairs(st.tab) do
+        if entry.editor and entry.editor ~= "nvim" then
+            error("the editor pane is open; finish there and quit it, then try again", 0)
+        end
+    end
     -- A live editor pane is used, never replaced, even when it doesn't
     -- answer (busy, or its socket file was deleted): it may hold unsaved
     -- changes. A new one starts only when the pane is gone.
@@ -238,7 +261,11 @@ local function edit_nvim(ctx, editor, targets, focus, place, cwd)
                 .. ", so only the first file is open"
             return { block_id }, note and (note .. "; " .. why) or why
         end
-        nvim_open_all(nvim, socket, targets)
+        local opened, err = pcall(nvim_open_all, nvim, socket, targets)
+        if not opened then
+            local why = tostring(err)
+            return { block_id }, note and (note .. "; " .. why) or why
+        end
     end
     return { block_id }, note
 end

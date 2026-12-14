@@ -149,22 +149,31 @@ end
 -- said it is still working (see State.lock_beat).
 local held = nil
 
+-- Whether owner (an owner file's text) is token's, beats or not.
+local function owned_by(owner, token)
+    return owner == token or owner:sub(1, #token + 1) == token .. " "
+end
+
 -- Says the call holding the lock still works: rewrites its owner file
 -- (token and a count), so waiters don't take a slow call for a dead one.
 -- Called between the Rex calls a save makes; does nothing without a lock.
+-- Raises when a waiter took the call for a dead one and broke its lock:
+-- writing then would race the new holder, and rewriting the owner file
+-- would make the new holder's lock look like this call's.
 function State.lock_beat()
     if not held then return end
+    if not owned_by(lock_owner(held.lock), held.token) then
+        error(
+            "can't save rex-beside's state: another call took its lock while this one was slow",
+            0
+        )
+    end
     held.beats = held.beats + 1
     local file = io.open(held.lock .. "/owner", "w")
     if file then
         file:write(held.token, " ", held.beats)
         file:close()
     end
-end
-
--- Whether owner (an owner file's text) is token's, beats or not.
-local function owned_by(owner, token)
-    return owner == token or owner:sub(1, #token + 1) == token .. " "
 end
 
 -- Runs fn(path) while holding the state file's lock: a folder next to it
@@ -321,6 +330,7 @@ function State.save_state(ctx, st, changed, settle)
             end
             entries = kept
         end
+        State.lock_beat()
         write_entries(path, entries)
     end)
 end

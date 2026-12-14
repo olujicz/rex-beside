@@ -42,7 +42,7 @@ beside run devserver -p below -- npm run dev
 beside run tests -p below -w -- npm test       # wait, print its output, exit with its status
 beside run build -p below -w --timeout 30s -- make all   # 75 if still running after 30s
 beside wait build --timeout 90s                # later: its output and status; 75 if still running
-beside watch job -p below --bar [--progress CHECK] --until CHECK -- STATUS-CMD   # small progress bar
+beside watch job --bar [--progress CHECK] --until CHECK -- STATUS-CMD   # small progress bar
 ```
 
 - Without `-w` it prints the pane's block ID and returns at once. Don't use

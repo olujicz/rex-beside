@@ -99,9 +99,11 @@ else
     check WARN "jq not found (install.sh --skills needs it to add the session-start hook); fix: install jq"
 fi
 # The session-start hook, where install.sh linked the skill (a
-# plugin brings its own).
+# plugin brings its own) and the agent is installed: ~/.agents may be
+# there without Codex, and install.sh adds no hook then.
 for hf in "$claude/skills|$claude/settings.json" "$HOME/.agents/skills|${CODEX_HOME:-$HOME/.codex}/hooks.json"; do
     [ -L "${hf%%|*}/rex-beside" ] || continue
+    [ -d "$(dirname "${hf#*|}")" ] || continue
     if grep -qs 'hooks/session-start\.sh' "${hf#*|}"; then
         check ok "session-start hook in ${hf#*|}"
     else

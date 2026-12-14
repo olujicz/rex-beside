@@ -68,7 +68,7 @@ set_place() { # set_place -p PLACE ...
             case $sub in
                 run | watch | move) place=$2 ;;
                 *)
-                    echo "beside: only run and watch take -p hidden" >&2; exit 2
+                    echo "beside: only run, watch and move take -p hidden" >&2; exit 2
                     ;;
             esac
             ;;
@@ -396,8 +396,9 @@ case $mode in
         ;;
 esac
 [ -z "$comments" ] || mode="review-comments"
-# show takes a file, not a command.
+# show takes a file, not a command; run takes a command, not a file.
 [ -z "$run" ] || [ "$sub" != show ] || bad_usage
+[ -n "$run" ] || [ "$sub" != run ] || bad_usage
 
 # The review options belong to --review; --all, --json and -w also to
 # --review-comments.

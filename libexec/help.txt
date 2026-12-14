@@ -153,10 +153,10 @@ Usage: beside status [LABEL]
 Lists this tab's side panes: label, state, block ID and what each is
 doing or how it ended, after [hidden] for a pane in a minimized float.
 [close]
-Usage: beside close [--force] LABEL
+Usage: beside close LABEL
        beside close --finished | --all
 
-Closes the pane labelled LABEL (--force: even while its command runs).
+Closes the pane labelled LABEL, even while its command runs.
 --finished closes every pane rex-beside opened in this tab except the
 editor, the shared shell and commands still running; --all closes the
 running ones too. Closing the editor refuses while Neovim has unsaved
