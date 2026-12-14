@@ -196,6 +196,7 @@ eq(
         "output\ton\tdev servers, tests and logs in a pane to watch",
         "slow_work\ton\ta pane for work that takes a while (-w --timeout, beside watch)",
         "hidden\toff\tbackground work only you read, in a minimized float (-p hidden)",
+        "prompts\ton\tcommands that ask the user (y/N, passwords, logins) run in a pane they answer",
         "cowork\ton\twork with the user in a shared shell for deploys and production changes",
         "files\ton\topen files for the user with beside edit or view",
         "agents\ton\tcheck for other agents before editing; clean up worktrees",
@@ -204,8 +205,8 @@ eq(
     "features report"
 )
 eq(
-    I.features_off({ agent = { slow_work = false, files = false } }),
-    { "slow_work", "files" },
+    I.features_off({ agent = { files = false, prompts = false, slow_work = false } }),
+    { "slow_work", "prompts", "files" },
     "features off"
 )
 eq(I.features_off({}), {}, "no features off")

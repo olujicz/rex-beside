@@ -21,6 +21,7 @@ local agent_features = {
     { "output", "dev servers, tests and logs in a pane to watch" },
     { "slow_work", "a pane for work that takes a while (-w --timeout, beside watch)" },
     { "hidden", "background work only you read, in a minimized float (-p hidden)" },
+    { "prompts", "commands that ask the user (y/N, passwords, logins) run in a pane they answer" },
     { "cowork", "work with the user in a shared shell for deploys and production changes" },
     { "files", "open files for the user with beside edit or view" },
     { "agents", "check for other agents before editing; clean up worktrees" },

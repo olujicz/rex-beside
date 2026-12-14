@@ -5,6 +5,11 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- New agent feature `prompts` (on by default; `setup{ agent = { prompts = false } }`
+  turns it off): a command that asks the user something (a `[y/N]`,
+  `sudo`, a password, an interactive login) runs in a pane below them.
+  The agent says what it asks and what the choices mean, leaves the
+  answer to the user, then checks the result.
 - `beside help beside` shows the list of commands, as `beside help` does,
   instead of saying there is no command `beside`.
 - `beside` keeps its help text and the helpers only some commands need in
