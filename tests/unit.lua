@@ -333,6 +333,12 @@ eq({
     scope_ids(tuicr_like, nil),
     scope_ids(with_staged, "master"),
 }, { "worktree,commits", "worktree", "worktree,staged,commits" }, "review scope items")
+local leaf_like = { scopes = { worktree = {}, staged = {}, commits = {}, branch = {}, base = {} } }
+eq(
+    { scope_ids(leaf_like, "main"), scope_ids(leaf_like, nil) },
+    { "worktree,staged,branch", "worktree,staged" },
+    "review scope items with a branch scope"
+)
 eq(
     I.review_scope_items(tuicr_like, "main", "topic")[2].title,
     "This branch vs main",
@@ -936,7 +942,7 @@ eq({ I.check_review_result("x") }, { nil, "not a JSON object" }, "not a table")
 -- review_json: comments stay an array when empty, counts null when unknown.
 eq(
     I.review_json(I.check_review_result({ status = "nothing_reviewed", comments = {} })),
-    '{"status":"nothing_reviewed","reviewed_files":null,"files":null,"comments":[]}',
+    '{"status":"nothing_reviewed","reviewed_files":null,"files":null,"verdict":null,"review":null,"comments":[]}',
     "json, nothing reviewed"
 )
 
@@ -988,6 +994,57 @@ eq(
     I.review_open_argv(leaf, "commits", "main..HEAD"),
     { "/bin/leaf", "diff", "--range", "main..HEAD" },
     "leaf commits"
+)
+eq(I.review_open_argv(leaf, "branch"), { "/bin/leaf", "diff", "--branch" }, "leaf branch")
+eq(
+    I.review_open_argv(leaf, "branch", nil, "main"),
+    { "/bin/leaf", "diff", "--base", "main" },
+    "leaf branch with a base"
+)
+fails(I.review_open_argv, "tuicr can't review branch changes", "tuicr branch", tuicr, "branch")
+fails(
+    I.review_open_argv,
+    "tuicr can't review a branch against a base it's given",
+    "tuicr base",
+    tuicr,
+    "branch",
+    nil,
+    "main"
+)
+fails(
+    I.review_open_argv,
+    "a base is only for a branch review",
+    "base off branch",
+    leaf,
+    "worktree",
+    nil,
+    "main"
+)
+-- open_argv: leaf review with its result file, when the record has one.
+eq(
+    leaf:open_argv({ "/bin/leaf", "diff", "--staged" }, { result_file = "/s/r/result.json" }),
+    { "/bin/leaf", "review", "--result", "/s/r/result.json", "--staged" },
+    "leaf review argv"
+)
+eq(leaf:open_argv({ "/bin/leaf", "diff" }, {}), { "/bin/leaf", "diff" }, "leaf diff argv kept")
+
+-- leaf_outcome: leaf review's result file as the result's fields.
+eq(
+    I.leaf_outcome({ outcome = "sent", verdict = "request_changes", text = "# Review\n" }),
+    { verdict = "changes_requested", review = "# Review\n" },
+    "leaf outcome sent"
+)
+eq(I.leaf_outcome({ outcome = "closed" }), {}, "leaf outcome closed")
+eq(I.leaf_outcome(nil), {}, "leaf outcome missing")
+eq(
+    { I.leaf_outcome({ outcome = "sent", verdict = "maybe", text = "" }) },
+    { nil, "leaf's review result has no verdict" },
+    "leaf outcome bad verdict"
+)
+eq(
+    { I.leaf_outcome("not json") },
+    { nil, "leaf's review result isn't a JSON object" },
+    "leaf outcome not json"
 )
 
 -- leaf's comments: this review's diff, written since it opened.
@@ -1077,6 +1134,56 @@ eq(
     "leaf commits"
 )
 eq(#I.leaf_result({}, roots, { scope = "worktree" }, false).comments, 0, "leaf no comments")
+-- A branch review's key ends with the base leaf resolved.
+eq(
+    I.leaf_result({
+        { key = "diff:git:/r:branch:origin/main", id = 12, file = "f.lua", body = "branch" },
+        { key = "diff:git:/r:branchy", id = 13, file = "g.lua", body = "not it" },
+    }, roots, { scope = "branch", leaf_last_id = 10 }, false).comments,
+    { { path = "f.lua", body = "branch" } },
+    "leaf branch comments"
+)
+-- With leaf review's outcome: a verdict and its text; closed without a
+-- verdict or a comment is nothing reviewed.
+local sent = I.leaf_result(
+    leaf_comments,
+    roots,
+    { scope = "worktree", leaf_last_id = 5 },
+    false,
+    { verdict = "approved_with_notes", review = "# Review: approved with notes\n\n1. b.lua\n" }
+)
+eq({ sent.status, sent.verdict, #sent.comments }, { "ok", "approved_with_notes", 1 }, "leaf sent")
+eq(
+    I.format_review(sent),
+    "Verdict: approved with notes.\n\n# Review: approved with notes\n\n1. b.lua\n",
+    "leaf sent text"
+)
+eq(
+    I.leaf_result(leaf_comments, roots, { scope = "staged", leaf_last_id = 8 }, false, {}).status,
+    "nothing_reviewed",
+    "leaf closed without anything"
+)
+eq(
+    I.leaf_result(leaf_comments, roots, { scope = "worktree", leaf_last_id = 5 }, false, {}).status,
+    "ok",
+    "leaf closed with a comment"
+)
+eq(
+    I.leaf_result(
+        leaf_comments,
+        roots,
+        { scope = "worktree", leaf_last_id = "unknown" },
+        false,
+        { verdict = "approved", review = "ok" }
+    ).verdict,
+    "approved",
+    "leaf verdict despite unknown ids"
+)
+eq(
+    { I.check_review_result({ status = "ok", verdict = "lgtm", comments = {} }) },
+    { nil, "verdict must be approved, approved_with_notes or changes_requested" },
+    "bad verdict"
+)
 eq(
     { I.leaf_result({ "x" }, roots, { scope = "worktree" }, false) },
     { nil, "leaf printed a comment that isn't a JSON object" },
@@ -1100,11 +1207,10 @@ eq(
     { nil, "review_tool needs open, comments and scopes" },
     "custom incomplete"
 )
-eq(
-    { I.custom_review_tool({ open = { "x" }, comments = { "y" }, scopes = { worktree = "-w" } }) },
-    { nil, "review_tool scopes must map worktree, staged or commits to lists of strings" },
-    "custom bad scopes"
-)
+eq({ I.custom_review_tool({ open = { "x" }, comments = { "y" }, scopes = { worktree = "-w" } }) }, {
+    nil,
+    "review_tool scopes must map worktree, staged, commits, branch or base to lists of strings",
+}, "custom bad scopes")
 
 -- tuicr: the review's session is the newest one touched since it opened,
 -- for its scope; only comments created since it opened unless all.

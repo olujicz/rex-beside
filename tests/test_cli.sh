@@ -292,7 +292,8 @@ fi
 for args in "review --commits" "review --commits X --staged" "review --comments --no-focus" \
     "review -k" "review LABEL" "review --timeout 5" "review --comments --commits X" \
     "review --comments --staged" "review --comments -p right" "review --comments x" \
-    "review --review-comments" "comments --all" \
+    "review --review-comments" "comments --all" "review --branch --staged" "review --base" \
+    "review --staged --base main" "review --base a --base b" "review --comments --branch" \
     "review -- echo" "show --review" "run x --watch -- true" "status --close"; do
     # shellcheck disable=SC2086 # the words are the arguments
     cli $args >/dev/null 2>&1

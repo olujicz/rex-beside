@@ -369,14 +369,16 @@ palette, Play Music Beside… asks what to play.
 ```sh
 beside review -w                        # review uncommitted changes, then print the comments
 beside review -w --commits main..HEAD   # review commits instead
+beside review -w --branch               # this branch, uncommitted changes too, against its merge base
 beside review --comments                # the comments so far, without waiting
 ```
 
 `review` opens your review tool ([leaf](https://leaf.dipxsy.app)'s diff
 view, else [tuicr](https://tuicr.dev/), unless you set
 [`review_tool`](docs/configuration.md#review-tools)) in a pane labelled
-`review`. You read the diff and comment on lines. With `-w`, beside waits
-until you close the review and prints your comments:
+`review`, in a Git or jj repository. You read the diff and comment on
+lines. With `-w`, beside waits until you close the review and prints your
+comments:
 
 ```
 Reviewed 2 of 3 files, 2 comments.
@@ -389,8 +391,11 @@ Handle the empty list here.
 ```
 
 The first line lets an agent tell "approved" from "closed without looking"
-(`Nothing reviewed: ...`). `--json` prints the same as JSON; `--all` adds
-comments from earlier reviews of the same changes.
+(`Nothing reviewed: ...`). In leaf you also note whole files and the whole
+change, and send the review with a verdict: then `-w` prints
+`Verdict: changes requested.` (or `approved`, `approved with notes`) and
+leaf's review, every note under its file. `--json` prints the same as
+JSON; `--all` adds comments from earlier reviews of the same changes.
 
 ### Status and closing
 

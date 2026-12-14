@@ -129,9 +129,11 @@ file_viewer = { "zathura", "{file}" }
 `beside review` uses the first of these it finds:
 
 1. [leaf](https://leaf.dipxsy.app) (`brew install deepanshumishraa/tap/leaf`),
-   as `leaf diff`. It reviews uncommitted, staged (`--staged`) and
-   committed (`--commits`) changes. `leaf-markdown-viewer`, also called
-   `leaf`, is skipped.
+   as `leaf review` (`leaf diff` before leaf 0.16). It reviews uncommitted,
+   staged (`--staged`), committed (`--commits`) and branch (`--branch`,
+   `--base REF`) changes, in Git and jj repositories, and sends a verdict
+   with the comments. `leaf-markdown-viewer`, also called `leaf`, is
+   skipped.
 2. [tuicr](https://tuicr.dev/) (`brew install tuicr`), which has no staged
    scope.
 
@@ -146,14 +148,16 @@ review_tool = {
     worktree = { "--uncommitted" },
     commits = { "--range", "{revset}" },
     -- staged = { ... } if the tool can review only staged changes
+    -- branch = { ... } for --branch, base = { "--base", "{base}" } for --base REF
   },
   comments = { "mytool-comments", "{repo}" },   -- runs after the review closes
 }
 ```
 
 `open` runs in the repository root. `worktree` is what `beside review` asks
-for by default, `commits` is `--commits REVSET` and `staged` is `--staged`
-(tuicr has no staged scope). If `scopes` lacks the kind of review asked
+for by default, `commits` is `--commits REVSET`, `staged` is `--staged`,
+`branch` is `--branch` and `base` is `--base REF` (tuicr has none of the
+last three). If `scopes` lacks the kind of review asked
 for, beside refuses and names the tool.
 
 `comments` also runs in the root, after the review closes, with `{repo}`
@@ -181,7 +185,10 @@ replaced by the root. It prints the comments as JSON on stdout:
 
 `status` is `ok`, or `nothing_reviewed` when the user closed the review
 without doing anything. `reviewed_files` and `files` may be `null`, and a
-comment needs only `body`.
+comment needs only `body`. A tool that sends a verdict adds `verdict`
+(`approved`, `approved_with_notes` or `changes_requested`) and may add
+`review`, the whole review as Markdown; then `beside review -w` prints
+the verdict and that text in place of the comments.
 
 beside passes every comment `comments` prints on to you: `--all` and the
 time the review opened apply to leaf and tuicr only. If your tool keeps

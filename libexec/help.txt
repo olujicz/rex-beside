@@ -131,18 +131,24 @@ Neovim is shared: later files open in the same editor, keeping unsaved
 changes. The editor's label is editor. After -- every argument is a file.
 [review]
 Usage: beside review [-p PLACE] [-w [--timeout DUR]] [--no-focus]
-                     [--commits REVSET | --staged] [--all] [--json]
+                     [--commits REVSET | --staged | --branch | --base REF]
+                     [--all] [--json]
        beside review --comments [-w [--timeout DUR]] [--all] [--json]
 
 Opens your review tool (leaf, else tuicr, or setup's review_tool) on this
-repository's uncommitted changes beside you, with focus there (--no-focus
-keeps it here). --commits REVSET reviews commits instead, --staged only
-staged changes where the tool can. A review that starts a column or row
-takes setup's review_ratio of your pane, else ratio. With -w, waits until
-the review is closed, then prints its comments: a summary line, then each
-comment under its file and line. With --timeout DUR, gives up after DUR
+Git or jj repository's uncommitted changes beside you, with focus there
+(--no-focus keeps it here). --commits REVSET reviews commits instead,
+--staged only staged changes, --branch the branch and its uncommitted
+changes against its merge base (--base REF names the base), where the
+tool can. A review that starts a column or row takes setup's review_ratio
+of your pane, else ratio. With -w, waits until the review is closed, then
+prints its comments: a summary line, then each comment under its file and
+line. leaf also sends a verdict (approved, approved with notes or changes
+requested) and notes on whole files and the whole change: then -w prints
+the verdict, then leaf's review. With --timeout DUR, gives up after DUR
 while the review is still open and exits 75. --json prints the comments as
-JSON; --all includes ones from earlier reviews in the same session.
+JSON, with verdict and review; --all includes ones from earlier reviews in
+the same session.
 
 --comments prints the comments of the review beside last opened for this
 repository, so far, without opening one; with -w, it first waits for that

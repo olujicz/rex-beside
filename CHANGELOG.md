@@ -5,6 +5,19 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- `beside review` with leaf 0.16 or later opens `leaf review` instead of
+  `leaf diff`: you also note whole files and the whole change, and send
+  the review with a verdict. `beside review -w` then prints
+  `Verdict: approved` (or `approved with notes`, `changes requested`) and
+  leaf's review, every note under its file; `--json` adds `verdict` and
+  `review`. Closing leaf without a verdict or a comment is
+  `Nothing reviewed`.
+- `beside review --branch` reviews the branch and its uncommitted changes
+  against its merge base, and `--base REF` against REF, with leaf (or a
+  `review_tool` with `branch` and `base` scopes). The palette's
+  "This branch vs main" uses it with leaf, so uncommitted changes show too.
+- `beside review` works in a Jujutsu (jj) repository without Git, as
+  leaf 0.21.2 does; `--staged` there says jj has no staging area.
 - Two `beside` calls no longer write the state file at once. Before, a
   call that stalled long enough to have its lock broken could take the
   lock back from the call that broke it, and panes it recorded could be
@@ -85,9 +98,10 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 - The help and README no longer say Rex keeps a pane open whenever its
   command fails: it keeps one only after a failure within a quarter of a
   second.
-- The module's protocol is 3: status lines gained the pane's place and
-  whether it was started hidden, `beside_run` takes `place=hidden`, and
-  there is a new `beside_move` action. Run `rex config reload` after
+- The module's protocol is 4: status lines gained the pane's place and
+  whether it was started hidden, `beside_run` takes `place=hidden`,
+  `beside_review` takes `scope=branch` and `base`, and there is a new
+  `beside_move` action. Run `rex config reload` after
   updating.
 - `beside play FILE|URL|WORDS...` plays an audio file, a YouTube,
   SoundCloud, Bandcamp or Spotify link, or the best match for some words
