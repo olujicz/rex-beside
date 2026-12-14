@@ -11,7 +11,8 @@ Opens panes beside your Rex pane, without taking focus.
   watch LABEL -- STATUS-CMD     run STATUS-CMD again and again until it settles
   wait LABEL                    wait for LABEL's command; print what it showed
   show [FILE.md]                show Markdown: FILE (created if missing) or stdin
-  view FILE|URL                 show any file, web page or database in leaf
+  view FILE|URL                 show any file, web page, database, board or
+                                design in leaf
   play FILE|URL|WORDS...        play music in leaf: a file, a link or a search
   edit FILE[:LINE[:COL]]...     open files in your editor
   review [--comments]           review your changes in your review tool, or
@@ -101,12 +102,16 @@ Shows FILE.md (created if missing), or Markdown piped on stdin, in the
 pane labelled markdown. There is one: showing another file replaces it.
 -p is as for beside run.
 [view]
-Usage: beside view [-p PLACE] FILE|URL
+Usage: beside view [-p PLACE] [--type TYPE] FILE|URL
 
 Shows FILE (PDF, EPUB, Word, PowerPoint, Excel, CSV, SQLite databases,
-pictures, HTML, Markdown, code), a web page or a postgres:// URL in the
-pane labelled viewer, with the leaf reader from leaf.dipxsy.app (or
-setup's file_viewer). It reloads when the file changes. There is one:
+pictures, 3D models, HTML, Markdown and MDX, code), a web page or a
+postgres:// URL in the pane labelled viewer, with the leaf reader from
+leaf.dipxsy.app (or setup's file_viewer). An .excalidraw whiteboard opens
+in leaf board, and a .leaf design in leaf design (macOS), which sends the
+comments you send there to the pane that ran beside view. --type (md,
+rst, html, txt or a language such as py) reads a file whose name doesn't
+show its format; it needs the leaf reader. It reloads when the file changes. There is one:
 viewing another file replaces it. Without the reader, Markdown opens in
 the markdown pane as with beside show. A database URL needs leaf 0.20 or
 later. Give its password in PGPASSWORD rather than in the URL: PGPASSWORD

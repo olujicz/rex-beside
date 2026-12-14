@@ -290,6 +290,13 @@ if "$rp" doctor 2>/dev/null | grep -q '^ok    file viewer:'; then
         say "Opened todo.db ($("$rp" status viewer | awk '{ print $1; exit }'))"
         pause
     fi
+    say "A whiteboard (.excalidraw) opens in leaf board, where you and the agent draw;"
+    say "a .leaf design opens on leaf's design canvas, which sends your comments to the agent."
+    printf '%s\n' '{"type":"excalidraw","version":2,"source":"rex-beside demo","elements":[],"appState":{},"files":{}}' >sketch.excalidraw
+    shown "beside view sketch.excalidraw"
+    "$rp" view sketch.excalidraw >/dev/null || exit 1
+    say "Opened sketch.excalidraw ($("$rp" status viewer | awk '{ print $1; exit }'))"
+    pause
     "$rp" close viewer
 else
     say "No file viewer found (beside doctor says why); install leaf from leaf.dipxsy.app to try it. Skipping."

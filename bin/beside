@@ -186,7 +186,7 @@ case ${1:-} in
 esac
 
 mode='' keep='' kflag='' wait='' pos='' run='' place='' tmo='' fix='' peek=''
-suggestion='' comments='' finished='' watch='' every='' until_cmd='' fail_cmd='' progress_cmd='' bar='' scope='' revset='' base='' all='' json='' nofocus='' force=''
+suggestion='' comments='' finished='' watch='' every='' until_cmd='' fail_cmd='' progress_cmd='' bar='' scope='' revset='' base='' all='' json='' nofocus='' force='' viewtype=''
 th_thread='' th_brief='' th_query='' th_to=''
 # Options may come before or after the one positional argument (a label or
 # a file); everything after -- is the command. edit's positional arguments
@@ -307,6 +307,12 @@ while [ $n -gt 0 ]; do
             [ "$sub" = review ] || bad_usage
             comments=1; shift
             n=$((n - 1))
+            ;;
+        --type)
+            { [ "$sub" = view ] && [ $n -ge 2 ] && [ -n "$2" ] && [ -z "$viewtype" ]; } || bad_usage
+            viewtype=$2
+            shift 2
+            n=$((n - 2))
             ;;
         --finished)
             [ "$sub" = close ] || bad_usage
@@ -550,6 +556,7 @@ case $mode in
         set -- target="$target" cwd="$PWD" search_path="$PATH"
         [ -z "$place" ] || set -- "$@" place="$place"
         [ -z "$pgpassword" ] || set -- "$@" pgpassword="$pgpassword"
+        [ -z "$viewtype" ] || set -- "$@" type="$viewtype"
         rex_call beside_view block_id -- "$@"
         exit
         ;;

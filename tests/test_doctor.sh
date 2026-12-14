@@ -36,4 +36,19 @@ printf '%s\n' "$out" | grep -qx "ok    session-start hook in $RP_TMP/codex/hooks
 # ~/.agents without Codex: install.sh adds no hook, so none is missing.
 out=$(CODEX_HOME=$RP_TMP/no-codex doctor)
 printf '%s\n' "$out" | grep -q "no-codex" && rp_fail "hook checked without Codex: $out"
+
+# leaf's own skills and plan-review hooks (leaf agent setup), when there.
+printf '%s\n' "$out" | grep -q "leaf's" && rp_fail "leaf reported without its skills: $out"
+for s in leaf-review leaf-plan; do
+    mkdir -p "$HOME/.claude/skills/$s" && : >"$HOME/.claude/skills/$s/SKILL.md"
+done
+printf '{"hooks":{"PermissionRequest":[{"matcher":"ExitPlanMode","hooks":[{"command":"leaf hook claude # leaf-margin"}]}]}}' \
+    >"$HOME/.claude/settings.json"
+printf '{"hooks":{"Stop":[{"hooks":[{"command":"leaf hook codex # leaf-margin"}]}]}}' >"$RP_TMP/codex/hooks.json"
+out=$(CODEX_HOME=$RP_TMP/codex doctor)
+printf '%s\n' "$out" | grep -qx "ok    leaf's agent skills in $HOME/.claude/skills (leaf-plan leaf-review); .*" ||
+    rp_fail "leaf skills: $out"
+printf '%s\n' "$out" |
+    grep -qx "ok    leaf's plan-review hooks in $HOME/.claude/settings.json, $RP_TMP/codex/hooks.json; .*" ||
+    rp_fail "leaf hooks: $out"
 exit 0

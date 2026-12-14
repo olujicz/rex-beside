@@ -29,8 +29,11 @@ requested`, address every note, then review again.
 - `Reviewed N of M files, no comments.` with N equal to M is an approval.
   An older leaf counts no files: its `No comments.` only says the user
   closed the review without commenting, so ask whether that is an approval.
-- If leaf's own `leaf-review` skill is installed too, use `beside review`:
-  it tracks the pane and returns the same review.
+- If leaf's own `leaf-review` skill is installed too, use `beside review`
+  instead of `leaf review`: it tracks the pane, waits, and returns the
+  same review.
+- Pressing `e` in leaf's review opens the user's editor in a pane leaf
+  creates. It stays open after the review closes; leave it to the user.
 - Never add review comments of your own.
 - Exit 1 means the comments couldn't be read; show the user the message.
   If `beside doctor` reports no review tool, say neither leaf nor tuicr is

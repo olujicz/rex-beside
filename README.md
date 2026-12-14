@@ -191,6 +191,15 @@ brew install deepanshumishraa/tap/leaf
 Another program, `leaf-markdown-viewer`, also installs a `leaf` command but
 only shows Markdown; `beside view` and `beside review` need the reader.
 
+`leaf agent setup` installs leaf's own agent skills (`leaf-review`,
+`leaf-plan`, `leaf-design` and others) and a hook that sends a plan to
+`leaf plan` when an agent leaves plan mode. They work alongside
+rex-beside, and `beside doctor` lists them. The rex-beside skill tells
+agents which to use: `beside review` for your changes, `beside view` for
+designs and boards, `beside show` for a plan you read, and `leaf plan` for
+a plan you sign off with a verdict. Panes leaf opens itself aren't
+tracked by beside.
+
 ## Usage
 
 `beside COMMAND [ARGS...]`. `beside help` lists the commands and
@@ -333,6 +342,10 @@ beside view paper.pdf                  # PDF, EPUB, Word, PowerPoint, Excel, CSV
 beside view https://example.com/post   # a web page
 beside view app.db                     # a SQLite database, refreshed as it changes
 beside view postgres://reader@db/app   # a PostgreSQL database (leaf 0.20 or later)
+beside view model.glb                  # a 3D model: GLB, FBX, OBJ, STL or USDZ
+beside view sketch.excalidraw          # a whiteboard, in leaf board
+beside view home.leaf                  # a design canvas, in leaf design (macOS)
+beside view --type md NOTES            # a file whose name doesn't show its format
 ```
 
 `view` needs [leaf](https://leaf.dipxsy.app) (`brew install
@@ -341,6 +354,13 @@ deepanshumishraa/tap/leaf`), or a viewer you set as
 per tab, labelled `viewer`; viewing another file replaces it, and the file
 reloads when it changes. Without leaf, a Markdown file still opens in the
 Markdown pane. From the palette, View File Beside… opens leaf's own picker.
+
+leaf also opens `.mdx` as Markdown, and 3D models in Rex on macOS. An
+`.excalidraw` board opens in `leaf board`, where you draw and ask the agent
+to draw with `@`; `leaf open` would only show its JSON. A `.leaf` design
+opens in `leaf design`, and the comments you send there (`S`) go to the
+agent that ran `beside view`. `--type` (`md`, `rst`, `html`, `txt` or a
+language such as `py`) passes through to `leaf open --type`.
 
 A PostgreSQL URL reaches leaf through a file only you can read, which is
 deleted once leaf has it, so neither the URL nor your `PGPASSWORD` shows
@@ -656,18 +676,20 @@ The other options (`ratio`, `review_ratio`, `markdown_viewer`, `file_viewer`,
 
 Start with `beside doctor`: most `WARN` and `FAIL` lines end with their fix.
 
-| Symptom                                                | What to do                                                                                                                                  |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `beside: command not found`                            | Add `~/.local/bin` to your `PATH`, or run `install.sh` again.                                                                               |
-| It says to add `setup{}` or to run `rex config reload` | Add `require("rex-beside").setup{}` to your Rex `init.lua`, then run `rex config reload`. After an update, a reload is all it needs.        |
-| `beside: not in a Rex pane`                            | Outside Rex only `beside run LABEL -- CMD`, `doctor` and `version` work. Run the rest in a Rex pane (`$REX_BLOCK` set).                     |
-| A pane opened below instead of on the right (or back)  | There was no room for it there; stderr says so. Close panes you're done with, or make the pane you type in bigger.                          |
-| `beside show` doesn't follow your edits                | Your viewer doesn't reload on change (leaf does). Run `beside show` again, or install [leaf](#leaf).                                        |
-| `beside view` or `beside review` can't use your leaf   | It may be `leaf-markdown-viewer`, which only shows Markdown. Install the [leaf reader](#leaf).                                              |
-| `beside close --finished` or `--all` left panes open   | Both leave the editor, the shared shell and agent conversations, and `--finished` leaves running commands. Close those by their label.      |
-| `beside agents` misses an agent                        | It knows `claude`, `codex`, `opencode`, `pi`, `gemini`, `aider` and `agy`. Another program isn't listed.                                    |
-| A handoff says there are several threads, or none      | Pass the thread with `--thread ID`; `beside resume` lists them. Handoffs of captured threads need Atuin 18.25 or later.                     |
-| Agents don't use beside on their own                   | `beside doctor` checks the skill and its session-start hook. Start a new agent session after installing them; Codex asks to trust the hook. |
+| Symptom                                                     | What to do                                                                                                                                        |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `beside: command not found`                                 | Add `~/.local/bin` to your `PATH`, or run `install.sh` again.                                                                                     |
+| It says to add `setup{}` or to run `rex config reload`      | Add `require("rex-beside").setup{}` to your Rex `init.lua`, then run `rex config reload`. After an update, a reload is all it needs.              |
+| `beside: not in a Rex pane`                                 | Outside Rex only `beside run LABEL -- CMD`, `doctor` and `version` work. Run the rest in a Rex pane (`$REX_BLOCK` set).                           |
+| A pane opened below instead of on the right (or back)       | There was no room for it there; stderr says so. Close panes you're done with, or make the pane you type in bigger.                                |
+| `beside show` doesn't follow your edits                     | Your viewer doesn't reload on change (leaf does). Run `beside show` again, or install [leaf](#leaf).                                              |
+| `beside view` or `beside review` can't use your leaf        | It may be `leaf-markdown-viewer`, which only shows Markdown. Install the [leaf reader](#leaf).                                                    |
+| `beside close --finished` or `--all` left panes open        | Both leave the editor, the shared shell and agent conversations, and `--finished` leaves running commands. Close those by their label.            |
+| An editor stays open after a leaf review closes             | Pressing `e` in leaf's review opens your editor in a pane leaf makes, which beside doesn't track. Quit the editor to close it.                    |
+| A leaf plan, review or design pane isn't in `beside status` | leaf opened it itself (its skills and plan-mode hook do). beside only tracks panes it opens, such as `beside review` and `beside view FILE.leaf`. |
+| `beside agents` misses an agent                             | It knows `claude`, `codex`, `opencode`, `pi`, `gemini`, `aider` and `agy`. Another program isn't listed.                                          |
+| A handoff says there are several threads, or none           | Pass the thread with `--thread ID`; `beside resume` lists them. Handoffs of captured threads need Atuin 18.25 or later.                           |
+| Agents don't use beside on their own                        | `beside doctor` checks the skill and its session-start hook. Start a new agent session after installing them; Codex asks to trust the hook.       |
 
 ## Uninstall
 

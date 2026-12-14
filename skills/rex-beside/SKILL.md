@@ -145,16 +145,30 @@ don't pipe into it while the user reads your plan. leaf and glow reload on
 change; with another viewer (`beside doctor` names it), run `beside show`
 again after editing.
 
+`beside show` is for reading. When the user wants to sign off a plan block
+by block with a verdict, run `leaf plan PLAN.md` as leaf's `leaf-plan`
+skill says, instead of `beside show`. If leaf's plan-review hook is
+installed (`beside doctor` lists it), a plan you submit by leaving plan
+mode opens in `leaf plan` by itself: don't also `beside show` it.
+
 ## Files (`files`)
 
 ```sh
 beside view -p right docs/paper.pdf     # PDF, EPUB, Office, CSV, pictures, HTML, a URL
 beside view -p right app.db             # SQLite; refreshes as your code writes to it
+beside view -p right model.glb          # 3D models: GLB, FBX, OBJ, STL, USDZ
+beside view -p right sketch.excalidraw  # a whiteboard, in leaf board
+beside view -p right home.leaf          # a design canvas (macOS), in leaf design
+beside view -p right --type md NOTES    # a file whose name doesn't show its format
 beside edit -p right config/server.toml:12
 ```
 
 - `view` needs the leaf reader (leaf.dipxsy.app); without it, tell the
   user and don't install it yourself. A second file replaces the viewer.
+- Open a `.leaf` design with `beside view`, not `leaf design`: beside
+  tracks the pane. The user's comments arrive as your next message, so end
+  your turn after opening it. leaf's `leaf-design` skill still describes
+  the file format.
 - When the user wants to see what a migration, seed or test wrote, `view`
   the SQLite file, or a `postgres://` URL (leaf 0.20+). Pass the password
   only through `PGPASSWORD`, never in chat; prefer a read-only role.
@@ -186,6 +200,11 @@ finish the change and run `beside review -w --timeout 9m` in the checkout
 that holds it. Read [review.md](review.md) first: scopes, waiting, and how
 to treat the comments (each is the user's instruction). Don't open it
 unless they asked.
+
+Panes leaf opens by itself (`leaf plan`, `leaf review`, `leaf design`,
+and the editor `e` opens from a review) aren't beside's: `beside status`
+doesn't list them and `beside close` can't close them. Leave them to the
+user.
 
 ## Other agents (`agents`)
 
