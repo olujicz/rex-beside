@@ -181,13 +181,19 @@ local actions = {
         args = {
             scope = "string?",
             revset = "string?",
+            base = "string?",
             cwd = "string?",
             search_path = "string?",
             focus = "string?",
             place = "string?",
         },
         run = function(actx, args)
-            if not args.scope and not args.revset and Palette.interactive(actx) then
+            if
+                not args.scope
+                and not args.revset
+                and not args.base
+                and Palette.interactive(actx)
+            then
                 return Palette.review_menu(actx, args)
             end
             return Review.open_review(actx, args)

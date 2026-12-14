@@ -485,7 +485,8 @@ function Palette.review_base(cwd, search_path)
 end
 
 -- Review choices: uncommitted changes, staged ones when the tool can
--- review them, and the branch against base when there is one.
+-- review them, and the branch against base when there is one: with its
+-- uncommitted changes when the tool can, else its commits.
 function Palette.review_scope_items(tool, base, current)
     local items = {
         {
@@ -498,7 +499,14 @@ function Palette.review_scope_items(tool, base, current)
     if tool.scopes.staged then
         items[#items + 1] = { id = "staged", title = "Staged changes", icon = "document" }
     end
-    if base and tool.scopes.commits then
+    if base and tool.scopes.base then
+        items[#items + 1] = {
+            id = "branch",
+            title = "This branch vs " .. base,
+            subtitle = "Uncommitted changes too, against the merge base",
+            icon = "branch",
+        }
+    elseif base and tool.scopes.commits then
         items[#items + 1] = {
             id = "commits",
             title = "This branch vs " .. base,
@@ -532,6 +540,7 @@ function Palette.review_menu(ctx, args)
     end
     chosen.cwd, chosen.scope = cwd, scope
     if scope == "commits" then chosen.revset = base .. "..HEAD" end
+    if scope == "branch" and base then chosen.base = base end
     return Review.open_review(ctx, chosen)
 end
 

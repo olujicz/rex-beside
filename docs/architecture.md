@@ -238,14 +238,16 @@ Asking for a pane with its label is an error.
 
 ## Reviews
 
-`beside review` opens a review tool on the caller's repository, and the
+`beside review` opens a review tool on the caller's repository (its Git
+root, else `jj root` for a Jujutsu repository without Git), and the
 comments come back through the `beside_review_comments` action.
 
 A review tool is an adapter table in `review.lua`: the program, the argv
 that opens it with a `{scope}` element, the args each scope (`worktree`,
-`staged`, `commits`) puts there, and a `result` function that turns the
-tool's comments into the common result (`status`, `reviewed_files`, `files`,
-`comments`), which `format_review` prints as text and `review_json` as
+`staged`, `commits`, `branch`, and `base` for a branch with a named base)
+puts there, and a `result` function that turns the tool's comments into
+the common result (`status`, `reviewed_files`, `files`, `verdict`,
+`review`, `comments`), which `format_review` prints as text and `review_json` as
 JSON. leaf and tuicr are built in, tried in that order; a tool's optional
 `usable` skips a program of the same name that can't review (the leaf
 that only shows Markdown). A `review_tool` table from `setup{}` becomes an
@@ -266,6 +268,18 @@ Its optional `before_open` adds the newest id to the record as the review
 opens; its comments are those on the review's key with a larger id. When
 leaf's comments can't be read then, the id is `"unknown"` and reading the
 comments fails, saying to use `--all`, rather than pass old ones off as new.
+A branch review's key ends with the base leaf resolved, so it matches by
+prefix (`:branch:`).
+
+A leaf whose `--help` lists `leaf review` opens the review there instead
+of in `leaf diff` (the tool's `open_argv` swaps it), with
+`--result FILE`: `before_open` makes a folder under `reviews/` beside the
+state file and records `result_file` in it. leaf writes
+`{"outcome":"sent","verdict","text"}` there when the user sends the
+review, or `{"outcome":"closed"}`; the result then carries the verdict and
+leaf's text, which `format_review` prints in place of the comments. No
+verdict and no comment is `nothing_reviewed`. A result file goes with its
+record when a later review drops it, or when the pane fails to open.
 
 With `-w`, `bin/beside` runs `rex wait` on the pane (with `--for` when
 `--timeout` is given), then asks `beside_review_comments` with

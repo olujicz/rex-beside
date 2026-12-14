@@ -7,6 +7,7 @@ in one), once the change is finished:
 beside review -w --timeout 9m                      # uncommitted changes
 beside review -w --timeout 9m --staged             # or staged ones
 beside review -w --timeout 9m --commits main..HEAD # or commits
+beside review -w --timeout 9m --branch             # or the whole branch
 ```
 
 It opens the user's review tool beside you, with focus there, and waits
@@ -22,9 +23,14 @@ review). Don't also paste the diff into chat.
 - `Nothing reviewed: ...` means they closed it without commenting. If they
   only asked to see the changes, that's the end of it; if they asked for a
   review, ask what they want.
+- `Verdict: ...` (from leaf) is the user's decision: `approved` means
+  done; `approved with notes`, apply every numbered note; `changes
+requested`, address every note, then review again.
 - `Reviewed N of M files, no comments.` with N equal to M is an approval.
-  leaf counts no files: its `No comments.` only says the user closed the
-  review without commenting, so ask whether that is an approval.
+  An older leaf counts no files: its `No comments.` only says the user
+  closed the review without commenting, so ask whether that is an approval.
+- If leaf's own `leaf-review` skill is installed too, use `beside review`:
+  it tracks the pane and returns the same review.
 - Never add review comments of your own.
 - Exit 1 means the comments couldn't be read; show the user the message.
   If `beside doctor` reports no review tool, say neither leaf nor tuicr is

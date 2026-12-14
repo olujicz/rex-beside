@@ -14,8 +14,17 @@ local function optional(v, kind)
     return nil
 end
 
+-- A review's verdict, as leaf sends it.
+local verdicts = {
+    approved = "approved",
+    approved_with_notes = "approved with notes",
+    changes_requested = "changes requested",
+}
+
 -- A decoded result (a review tool's output, or a custom tool's JSON),
--- checked and normalized: status, reviewed_files?, files?, comments, each
+-- checked and normalized: status, reviewed_files?, files?, verdict?
+-- (approved, approved_with_notes or changes_requested), review? (the
+-- whole review as Markdown, which holds every comment), comments, each
 -- { path?, start_line?, end_line?, side?, type?, body, resolved? }. Returns
 -- nil and why when it isn't one.
 function Review.check_review_result(t)
@@ -24,6 +33,10 @@ function Review.check_review_result(t)
         return nil, "status must be ok or nothing_reviewed"
     end
     if type(t.comments) ~= "table" then return nil, "comments must be a list" end
+    if t.verdict ~= nil and not verdicts[t.verdict] then
+        return nil, "verdict must be approved, approved_with_notes or changes_requested"
+    end
+    if t.review ~= nil and type(t.review) ~= "string" then return nil, "review must be a string" end
     local comments = {}
     for i, c in ipairs(t.comments) do
         if type(c) ~= "table" or type(c.body) ~= "string" then
@@ -43,6 +56,8 @@ function Review.check_review_result(t)
         status = t.status,
         reviewed_files = optional(t.reviewed_files, "number"),
         files = optional(t.files, "number"),
+        verdict = t.verdict,
+        review = t.review,
         comments = comments,
     }
 end
@@ -87,10 +102,15 @@ local function plural(n, word)
     return ("%d %s%s"):format(n, word, n == 1 and "" or "s")
 end
 
--- The plain text an agent reads: a summary line, then each comment.
+-- The plain text an agent reads: a summary line, then each comment, or,
+-- with a verdict and the review's own text, the verdict, then that text.
 function Review.format_review(result)
     if result.status == "nothing_reviewed" then
         return "Nothing reviewed: the review was closed without comments or reviewed files.\n"
+    end
+    if result.verdict and result.review then
+        local text = result.review:gsub("%s+$", "")
+        return ("Verdict: %s.\n\n%s\n"):format(verdicts[result.verdict], text)
     end
     local n = #result.comments
     local summary = plural(n, "comment") .. "."
@@ -115,24 +135,31 @@ end
 function Review.review_json(result)
     local function field(v) return v == nil and "null" or rex.json.encode(v) end
     local list = sorted_comments(result)
-    return ('{"status":%s,"reviewed_files":%s,"files":%s,"comments":%s}'):format(
+    return ('{"status":%s,"reviewed_files":%s,"files":%s,"verdict":%s,"review":%s,"comments":%s}'):format(
         field(result.status),
         field(result.reviewed_files),
         field(result.files),
+        field(result.verdict),
+        field(result.review),
         #list > 0 and rex.json.encode(list) or "[]"
     )
 end
 
 -- ---- Review tools -----------------------------------------------------------
 -- A tool is a table: name, program, open (argv with a {scope} element),
--- scopes (scope -> args that replace {scope}; {revset} in them is filled
--- in), and result(repo, record, run, all) -> a checked result, or nil and
--- why. Optional: usable(path, probe) -> whether the program found is the
--- right one, and before_open(repo, run) -> fields to add to the review's
--- record before the pane opens.
+-- scopes (scope -> args that replace {scope}; {revset} and {base} in them
+-- are filled in), and result(repo, record, run, all) -> a checked result,
+-- or nil and why. Scopes: worktree, staged, commits (a revset), branch
+-- (the working tree against the branch's merge base) and base (branch,
+-- against a base the caller names). Optional: usable(path, probe) ->
+-- whether the program found is the right one, before_open(repo, run) ->
+-- fields to add to the review's record before the pane opens, and
+-- open_argv(argv, record) -> the pane's argv in place of argv.
 -- run(argv) runs a program in the repo: ok, stdout, stderr.
 
-local scope_names = { worktree = true, staged = true, commits = true }
+local scope_names = { worktree = true, staged = true, commits = true, branch = true }
+local tool_scope_names =
+    { worktree = true, staged = true, commits = true, branch = true, base = true }
 
 -- An ISO 8601 time (see core.epoch) as UTC "YYYY-MM-DDTHH:MM:SS", which
 -- compares as a string; nil when it isn't one.
@@ -225,16 +252,46 @@ function tuicr.result(self, repo, record, run, all)
 end
 
 -- leaf (leaf.dipxsy.app) keeps diff comments in its own store, each under
--- its diff's key: "diff:git:ROOT:" then "working", "staged" or
--- "range:REVSET", ROOT being the repository's resolved path. Comment ids
--- only grow, so a review's own comments are those after the newest id when
--- it opened.
+-- its diff's key: "diff:git:ROOT:" then "working", "staged",
+-- "range:REVSET" or "branch:BASE", ROOT being the repository's resolved
+-- path (a Jujutsu repository's too). Comment ids only grow, so a review's
+-- own comments are those after the newest id when it opened.
+--
+-- A leaf with leaf review (0.16 and later) opens the review there instead
+-- of in leaf diff: the user also notes whole files and the whole change,
+-- and sends it with a verdict, which leaf writes to the record's
+-- result_file as {"outcome":"sent","verdict","text"} or
+-- {"outcome":"closed"}.
 
--- The end of the key leaf saves a review's comments under.
+-- The end of the key leaf saves a review's comments under, and whether it
+-- is only the start of it: leaf names the base a branch review resolved to.
 function Review.leaf_key_tail(record)
     if record.scope == "staged" then return "staged" end
     if record.scope == "commits" then return "range:" .. tostring(record.revset) end
+    if record.scope == "branch" then return "branch:", true end
     return "working"
+end
+
+-- leaf review's verdicts as beside's.
+local leaf_verdicts = {
+    approve = "approved",
+    approve_with_notes = "approved_with_notes",
+    request_changes = "changes_requested",
+}
+
+-- What leaf review wrote to the result file, decoded, as fields for the
+-- result: verdict and review when it was sent, none when it was closed
+-- without a verdict or wrote nothing (the pane closed first). Returns nil
+-- and why when it isn't leaf's result.
+function Review.leaf_outcome(outcome)
+    if outcome == nil then return {} end
+    if type(outcome) ~= "table" then return nil, "leaf's review result isn't a JSON object" end
+    if outcome.outcome == "closed" then return {} end
+    local verdict = leaf_verdicts[outcome.verdict]
+    if outcome.outcome ~= "sent" or not verdict or type(outcome.text) ~= "string" then
+        return nil, "leaf's review result has no verdict"
+    end
+    return { verdict = verdict, review = outcome.text }
 end
 
 -- The newest comment id in leaf comments --json, or 0.
@@ -251,20 +308,40 @@ end
 -- record.leaf_last_id were written before the review opened and are left
 -- out unless all; when that id is "unknown", only all gives comments. leaf counts no reviewed files, and closing it without a
 -- comment is a review with no comments.
-function Review.leaf_result(comments, roots, record, all)
+-- outcome: Review.leaf_outcome's fields, for a review opened in leaf
+-- review. With a verdict, the review's text holds its comments, so when
+-- they can't be told from older ones, comments is empty. Closed without a
+-- verdict or a comment, nothing was reviewed.
+function Review.leaf_result(comments, roots, record, all, outcome)
     if record.leaf_last_id == "unknown" and not all then
+        if outcome and outcome.verdict then
+            return Review.check_review_result({
+                status = "ok",
+                verdict = outcome.verdict,
+                review = outcome.review,
+                comments = {},
+            })
+        end
         return nil,
             "leaf's comments couldn't be read when the review opened, so this review's can't be told from older ones; run beside review --comments --all"
     end
+    local tail, prefix = Review.leaf_key_tail(record)
     local keys = {}
     for _, root in ipairs(roots) do
-        keys["diff:git:" .. root .. ":" .. Review.leaf_key_tail(record)] = true
+        keys[#keys + 1] = "diff:git:" .. root .. ":" .. tail
     end
-    local since = record.leaf_last_id or 0
+    local function ours(key)
+        if type(key) ~= "string" then return false end
+        for _, k in ipairs(keys) do
+            if key == k or (prefix and key:sub(1, #k) == k) then return true end
+        end
+        return false
+    end
+    local since = type(record.leaf_last_id) == "number" and record.leaf_last_id or 0
     local list = {}
     for _, c in ipairs(comments or {}) do
         if type(c) ~= "table" then return nil, "leaf printed a comment that isn't a JSON object" end
-        if keys[c.key] and (all or (type(c.id) == "number" and c.id > since)) then
+        if ours(c.key) and (all or (type(c.id) == "number" and c.id > since)) then
             list[#list + 1] = {
                 path = c.file,
                 start_line = c.start_line,
@@ -274,7 +351,14 @@ function Review.leaf_result(comments, roots, record, all)
             }
         end
     end
-    return Review.check_review_result({ status = "ok", comments = list })
+    local status = "ok"
+    if outcome and not outcome.verdict and #list == 0 then status = "nothing_reviewed" end
+    return Review.check_review_result({
+        status = status,
+        verdict = outcome and outcome.verdict,
+        review = outcome and outcome.review,
+        comments = list,
+    })
 end
 
 -- leaf comments --json, decoded: a list, or nil and why.
@@ -290,18 +374,76 @@ local leaf = {
     name = "leaf",
     program = "leaf",
     open = { "leaf", "diff", "{scope}" },
-    scopes = { worktree = {}, staged = { "--staged" }, commits = { "--range", "{revset}" } },
+    scopes = {
+        worktree = {},
+        staged = { "--staged" },
+        commits = { "--range", "{revset}" },
+        branch = { "--branch" },
+        base = { "--base", "{base}" },
+    },
 }
 
 -- Only the reader from leaf.dipxsy.app reviews; leaf-markdown-viewer is
 -- also called leaf.
 function leaf.usable(path, probe) return Viewer.is_leaf_reader(path, probe) end
 
+-- A new folder, readable only by you, for leaf review's result file:
+-- under the state file's folder, where review records point to it.
+function Review.results_dir() return (State.state_path():gsub("/[^/]*$", "")) .. "/reviews" end
+
+local function new_result_file()
+    local dir = Review.results_dir()
+    rex.exec({ "/bin/mkdir", "-p", dir })
+    local ok, made = core.exec_ok({ "/usr/bin/env", "mktemp", "-d", dir .. "/XXXXXX" })
+    if not ok then return nil end
+    return (made.stdout:gsub("\n$", "")) .. "/result.json"
+end
+
+-- Removes a review record's result file and its folder, if it has one
+-- under results_dir.
+function Review.remove_result(record)
+    local file = type(record) == "table" and record.result_file
+    if type(file) ~= "string" then return end
+    local dir = file:gsub("/result%.json$", "")
+    local prefix = Review.results_dir() .. "/"
+    if dir == file or dir:sub(1, #prefix) ~= prefix or dir:find("/", #prefix + 1, true) then
+        return
+    end
+    rex.exec({ "/bin/rm", "-rf", dir })
+end
+
 -- When leaf's comments can't be read, the newest id is "unknown", and
--- leaf_result won't pass older comments off as this review's.
+-- leaf_result won't pass older comments off as this review's. A leaf
+-- with leaf review gets a result file.
 function leaf.before_open(self, _, run)
     local list = leaf_comments(self, run)
-    return { leaf_last_id = list and Review.leaf_last_id(list) or "unknown" }
+    local fields = { leaf_last_id = list and Review.leaf_last_id(list) or "unknown" }
+    local _, help = run({ self.path, "--help" })
+    if type(help) == "string" and help:find("leaf review [", 1, true) then
+        fields.result_file = new_result_file()
+    end
+    return fields
+end
+
+-- leaf review in place of leaf diff, writing to the record's result file.
+function leaf.open_argv(_, argv, record)
+    if not record.result_file or argv[2] ~= "diff" then return argv end
+    local out = { argv[1], "review", "--result", record.result_file }
+    for i = 3, #argv do
+        out[#out + 1] = argv[i]
+    end
+    return out
+end
+
+-- The result file, decoded; nil when there is none.
+local function read_result(path)
+    local file = io.open(path, "r")
+    if not file then return nil end
+    local text = file:read("*a")
+    file:close()
+    local ok, value = pcall(rex.json.decode, text or "")
+    if not ok then return "not json" end
+    return value
 end
 
 function leaf.result(self, repo, record, run, all)
@@ -310,7 +452,13 @@ function leaf.result(self, repo, record, run, all)
     local roots = { repo }
     local ok, real = run({ "/bin/pwd", "-P" })
     if ok then roots[2] = (real:gsub("\n$", "")) end
-    return Review.leaf_result(list, roots, record, all)
+    local outcome
+    if record.result_file then
+        local reason
+        outcome, reason = Review.leaf_outcome(read_result(record.result_file))
+        if not outcome then return nil, reason end
+    end
+    return Review.leaf_result(list, roots, record, all, outcome)
 end
 
 -- Tried in order when setup names no review_tool.
@@ -331,9 +479,9 @@ function Review.custom_review_tool(t)
         return nil, "review_tool needs open, comments and scopes"
     end
     for scope, args in pairs(t.scopes) do
-        if not scope_names[scope] or not core.is_string_list(args) then
+        if not tool_scope_names[scope] or not core.is_string_list(args) then
             return nil,
-                "review_tool scopes must map worktree, staged or commits to lists of strings"
+                "review_tool scopes must map worktree, staged, commits, branch or base to lists of strings"
         end
     end
     if t.name ~= nil and type(t.name) ~= "string" then
@@ -407,17 +555,23 @@ end
 
 -- The pane's argv for a scope: open with its program's path, and the
 -- scope's args (revset filled in) in place of {scope}.
-function Review.review_open_argv(tool, scope, revset)
-    local args = tool.scopes[scope]
-    if not args then error(("%s can't review %s changes"):format(tool.name, scope), 0) end
+function Review.review_open_argv(tool, scope, revset, base)
+    if base == "" then base = nil end
+    if base and scope ~= "branch" then error("a base is only for a branch review", 0) end
+    local args = tool.scopes[base and "base" or scope]
+    if not args then
+        local what = base and "a branch against a base it's given" or (scope .. " changes")
+        error(("%s can't review %s"):format(tool.name, what), 0)
+    end
     if scope == "commits" and (not revset or revset == "") then
         error("--commits needs a revset", 0)
     end
+    local fill = { revset = revset or "", base = base or "" }
     local argv = { tool.path }
     for i = 2, #tool.open do
         if tool.open[i] == "{scope}" then
             for _, a in ipairs(args) do
-                argv[#argv + 1] = (a:gsub("{revset}", function() return revset end))
+                argv[#argv + 1] = (a:gsub("{(%a+)}", function(k) return fill[k] end))
             end
         else
             argv[#argv + 1] = tool.open[i]
@@ -428,14 +582,21 @@ end
 
 -- ---- Opening a review and reading it back ---------------------------------
 
--- The root of the git repository cwd is in, with git from search_path.
--- Raises when it isn't in one.
-local function repo_of(cwd, search_path)
+-- The root of the repository cwd is in and its kind: "git", else "jj"
+-- for a Jujutsu repository without Git beside it. git and jj come from
+-- search_path. Raises when it isn't in one.
+function Review.repo_of(cwd, search_path)
     local ok, root =
         core.exec_ok({ Viewer.git(search_path), "-C", cwd, "rev-parse", "--show-toplevel" })
-    if not ok then error(cwd .. " is not in a git repository", 0) end
-    return (root.stdout:gsub("\n$", ""))
+    if ok then return (root.stdout:gsub("\n$", "")), "git" end
+    local jj = Viewer.find_executable("jj", search_path)
+    if jj then
+        local in_jj, jj_root = core.exec_ok({ jj, "root" }, { cwd = cwd })
+        if in_jj then return (jj_root.stdout:gsub("\n$", "")), "jj" end
+    end
+    error(cwd .. " is not in a git or jj repository", 0)
 end
+local repo_of = Review.repo_of
 
 -- A runner for a tool's commands: in the repo, on the caller's PATH.
 local function runner(repo, search_path)
@@ -450,25 +611,29 @@ local function runner(repo, search_path)
 end
 
 -- Opens a review of the caller's changes beside it. args: scope?
--- (worktree, staged or commits; default worktree), revset?, cwd?,
--- search_path?, focus? ("0" keeps focus here), place?. Returns { block_id,
--- tool, note? }.
+-- (worktree, staged, commits or branch; default worktree), revset?, base?
+-- (a branch review's base), cwd?, search_path?, focus? ("0" keeps focus
+-- here), place?. Returns { block_id, tool, note? }.
 function Review.open_review(ctx, args)
     core.require_local(ctx)
     local cwd = args.cwd or core.caller_cwd(ctx)
-    local repo = repo_of(cwd, args.search_path)
+    local repo, kind = repo_of(cwd, args.search_path)
     local scope = args.scope or "worktree"
-    if not scope_names[scope] then error("scope must be worktree, staged or commits", 0) end
+    if not scope_names[scope] then error("scope must be worktree, staged, commits or branch", 0) end
+    if scope == "staged" and kind == "jj" then
+        error("jj has no staging area; review without --staged", 0)
+    end
     local tool = Review.resolve_review_tool(
         (core.M.config or {}).review_tool,
         function(name) return Viewer.find_executable(name, args.search_path) end
     )
-    local argv = Review.review_open_argv(tool, scope, args.revset)
+    local argv = Review.review_open_argv(tool, scope, args.revset, args.base)
     local record = {
         tool = tool.custom or tool.name,
         repo = repo,
         scope = scope,
         revset = args.revset,
+        base = args.base ~= "" and args.base or nil,
         opened_at = os.date("!%Y-%m-%dT%H:%M:%S"),
     }
     if tool.before_open then
@@ -476,7 +641,8 @@ function Review.open_review(ctx, args)
             record[k] = v
         end
     end
-    local block_id, note = Panes.open_beside(ctx, {
+    if tool.open_argv then argv = tool:open_argv(argv, record) end
+    local opened, block_id, note = pcall(Panes.open_beside, ctx, {
         label = "review",
         argv = argv,
         cwd = repo,
@@ -489,9 +655,15 @@ function Review.open_review(ctx, args)
         detail = ("Reviewing %s changes with %s"):format(scope, tool.name),
         fields = { review = record },
     })
-    -- Records of earlier reviews of this repo whose pane is gone go; a
-    -- review still open (in another tab) keeps its record.
+    if not opened then
+        Review.remove_result(record)
+        error(block_id, 0)
+    end
+    -- Records of earlier reviews of this repo whose pane is gone go, with
+    -- their result files; a review still open (in another tab) keeps its
+    -- record.
     local st = State.tab_state(ctx)
+    local gone = {}
     for _, e in ipairs(st.entries) do
         if
             e.session_id == ctx.session_id
@@ -501,9 +673,13 @@ function Review.open_review(ctx, args)
             and e.review.repo == repo
         then
             st.removed[e.block_id] = true
+            gone[#gone + 1] = e.review
         end
     end
     State.save_state(ctx, st)
+    for _, r in ipairs(gone) do
+        Review.remove_result(r)
+    end
     return { block_id = block_id, tool = tool.name, note = note }
 end
 

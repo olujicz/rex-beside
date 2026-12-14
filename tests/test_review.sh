@@ -102,7 +102,7 @@ case $err in *"no review that rex-beside opened for $REPO2"*) ;; *) rp_fail "no 
 before=$(rp_count_label review)
 err=$(REX_BLOCK=$RP_BLOCK rex do "$H" --action beside_review cwd="$PLAIN" search_path="$PATH" 2>&1) &&
     rp_fail "review outside a repo succeeded"
-case $err in *"$PLAIN is not in a git repository"*) ;; *) rp_fail "not a repo message: $err" ;; esac
+case $err in *"$PLAIN is not in a git or jj repository"*) ;; *) rp_fail "not a repo message: $err" ;; esac
 [ "$(rp_count_label review)" = "$before" ] || rp_fail "a pane opened outside a repo"
 T=$(rp_harness_with tuicr "{ review_tool = 'tuicr' }")
 err=$(REX_BLOCK=$RP_BLOCK rex do "$T" --action beside_review cwd="$REPO" search_path=/nonexistent 2>&1) &&
@@ -272,5 +272,77 @@ out=$(rl beside_review_comments) || rp_fail "leaf comments failed: $out"
 
 a.txt:2 (new)
 Why b?" ] || rp_fail "leaf text: $(printf '%s' "$out" | jq -r .text)"
+
+# ---- leaf review: a verdict and the whole review ---------------------------
+# A leaf whose usage has leaf review opens there with a result file, which
+# the fake fills from LR/outcome.json when it quits.
+LR=$RP_TMP/leafreview
+mkdir -p "$LR/bin"
+cat >"$LR/bin/leaf" <<EOF
+#!/bin/sh
+case \${1:-} in
+    --help) printf '%s\n' 'Usage: leaf [open] [file.pdf | file.md]' '       leaf review [--wait | --print] [diff options] [source]' ;;
+    review) shift; printf '%s\n' "\$@" >"$LR/args"; [ "\$1" = --result ] || exit 9
+        while [ ! -e "$LR/quit" ]; do sleep 0.1; done; rm -f "$LR/quit"
+        [ ! -e "$LR/outcome.json" ] || cp "$LR/outcome.json" "\$2" ;;
+    comments) echo '[]' ;;
+esac
+EOF
+chmod +x "$LR/bin/leaf"
+rr() {
+    a=$1; shift
+    REX_BLOCK=$RP_BLOCK rex do "$plain" --action "$a" cwd="$REPO" search_path="$LR/bin:$PATH" "$@"
+}
+lr_quit() {
+    : >"$LR/quit"
+    rp_wait "[ \"\$(rp_count_label review)\" = 0 ]" 10 || rp_fail "leaf review pane didn't close ($1)"
+}
+out=$(rr beside_review scope=branch base=main focus=0) || rp_fail "leaf review failed: $out"
+rp_wait "[ -s '$LR/args' ]" 10 || rp_fail "leaf review never ran"
+result=$(sed -n 2p "$LR/args")
+case $result in */reviews/*/result.json) ;; *) rp_fail "result file: $result" ;; esac
+[ "$(sed -n '3,$p' "$LR/args" | tr '\n' ' ')" = "--base main " ] ||
+    rp_fail "leaf review args: $(cat "$LR/args")"
+printf '%s' '{"outcome":"sent","verdict":"request_changes","text":"# Review: changes requested\n\n1. a.txt\n"}' >"$LR/outcome.json"
+lr_quit verdict
+out=$(rr beside_review_comments) || rp_fail "leaf review comments failed: $out"
+[ "$(printf '%s' "$out" | jq -r .text)" = "Verdict: changes requested.
+
+# Review: changes requested
+
+1. a.txt" ] || rp_fail "leaf review text: $(printf '%s' "$out" | jq -r .text)"
+printf '%s' "$out" | jq -e '.json | fromjson | .verdict == "changes_requested"' >/dev/null ||
+    rp_fail "leaf review json: $out"
+# Closed without a verdict or a comment: nothing reviewed. The earlier
+# review's result file goes with its record.
+rm -f "$LR/outcome.json" "$LR/args"
+rr beside_review focus=0 >/dev/null || rp_fail "second leaf review failed"
+rp_wait "[ -s '$LR/args' ]" 10 || rp_fail "second leaf review never ran"
+[ ! -e "$result" ] || rp_fail "the earlier result file stayed"
+lr_quit closed
+out=$(rr beside_review_comments) || rp_fail "closed leaf review comments failed: $out"
+printf '%s' "$out" | jq -e '.status == "nothing_reviewed"' >/dev/null || rp_fail "closed leaf review: $out"
+
+# ---- jj: a Jujutsu repository without Git ----------------------------------
+# A fake jj says PLAIN is its root; staged changes are refused there.
+mkdir -p "$LR/jj"
+# shellcheck disable=SC2016 # $1 is for the fake jj, not this shell
+printf '#!/bin/sh\n[ "$1" = root ] && pwd -P\n' >"$LR/jj/jj"
+chmod +x "$LR/jj/jj"
+rj() {
+    a=$1; shift
+    REX_BLOCK=$RP_BLOCK rex do "$plain" --action "$a" cwd="$PLAIN" search_path="$LR/jj:$LR/bin:$PATH" "$@"
+}
+out=$(rj beside_review scope=staged focus=0 2>&1) && rp_fail "staged in jj worked: $out"
+case $out in *"jj has no staging area"*) ;; *) rp_fail "staged in jj: $out" ;; esac
+rm -f "$LR/args"
+out=$(rj beside_review focus=0) || rp_fail "jj review failed: $out"
+rp_wait "[ -s '$LR/args' ]" 10 || rp_fail "jj review never ran"
+lr_quit jj
+rj beside_review_comments >/dev/null || rp_fail "jj review comments failed"
+# Without jj, PLAIN is in no repository.
+out=$(REX_BLOCK=$RP_BLOCK rex do "$plain" --action beside_review cwd="$PLAIN" search_path="$LR/bin:/usr/bin:/bin" 2>&1) &&
+    rp_fail "review outside a repository worked: $out"
+case $out in *"is not in a git or jj repository"*) ;; *) rp_fail "outside a repository: $out" ;; esac
 
 exit 0
