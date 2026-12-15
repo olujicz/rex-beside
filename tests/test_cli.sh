@@ -306,7 +306,7 @@ cli agents x 2>/dev/null
 cli agents -k 2>/dev/null
 [ $? -eq 2 ] || rp_fail "--agents took -k"
 out=$(cli agents) || rp_fail "--agents failed: $out"
-printf '%s\n' "$out" | grep -qvE '^(no other agents|[0-9]+ +(claude|codex|opencode|pi|gemini|aider) )' &&
+printf '%s\n' "$out" | grep -qvE '^(no other agents|[0-9]+ +(claude|codex|opencode|pi|gemini|aider|agy) )' &&
     rp_fail "--agents output: $out"
 # Commands, each with its own help.
 out=$(cli run sub -w -- echo from-run) || rp_fail "beside run: $out"

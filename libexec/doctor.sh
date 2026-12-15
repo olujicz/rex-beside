@@ -54,18 +54,18 @@ else
 fi
 skills=''
 claude=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
-for d in "$claude/skills" "$HOME/.agents/skills"; do
+for d in "$claude/skills" "$HOME/.agents/skills" "$HOME/.gemini/config/skills"; do
     [ -e "$d/rex-beside/SKILL.md" ] && skills="${skills:+$skills, }$d"
 done
 # Plugin installs keep their own copy somewhere under plugins/.
-for d in "$claude/plugins" "$HOME/.codex/plugins"; do
+for d in "$claude/plugins" "$HOME/.codex/plugins" "$HOME/.gemini/config/plugins"; do
     [ -d "$d" ] && [ -n "$(find "$d" -path '*/skills/rex-beside/SKILL.md' 2>/dev/null | sed -n 1p)" ] &&
         skills="${skills:+$skills, }$d"
 done
 if [ -n "$skills" ]; then
     check ok "agent skill in $skills"
 else
-    check WARN "agent skill not found in $claude or ~/.agents/skills (optional; see the README)"
+    check WARN "agent skill not found in $claude, ~/.agents/skills or ~/.gemini/config (optional; see the README)"
 fi
 
 # leaf's own agent integration (leaf agent setup): its skills and its
@@ -122,7 +122,9 @@ fi
 # The session-start hook, where install.sh linked the skill (a
 # plugin brings its own) and the agent is installed: ~/.agents may be
 # there without Codex, and install.sh adds no hook then.
-for hf in "$claude/skills|$claude/settings.json" "$HOME/.agents/skills|${CODEX_HOME:-$HOME/.codex}/hooks.json"; do
+for hf in "$claude/skills|$claude/settings.json" \
+    "$HOME/.agents/skills|${CODEX_HOME:-$HOME/.codex}/hooks.json" \
+    "$HOME/.gemini/config/skills|$HOME/.gemini/config/hooks.json"; do
     [ -L "${hf%%|*}/rex-beside" ] || continue
     [ -d "$(dirname "${hf#*|}")" ] || continue
     if grep -qs 'hooks/session-start\.sh' "${hf#*|}"; then

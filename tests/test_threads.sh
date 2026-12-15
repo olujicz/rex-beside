@@ -13,6 +13,7 @@ log=$RP_TMP/atuin.log
 # folder, a subagent's thread, then the Claude thread the pane runs.
 cat >"$RP_TMP/threads.ndjson" <<EOF
 {"atuin_id":"cdx1","session_id":"u-cdx1","harness":"codex","cwd":"$repo","title":"codex work","updated_at":"2099-01-01T00:00:00Z"}
+{"atuin_id":"agy1","session_id":"u-agy1","harness":"antigravity","cwd":"$repo","title":"agy work","updated_at":"2099-01-01T00:00:00Z"}
 {"atuin_id":"sub1","session_id":"u-sub1","harness":"claude-code","cwd":"$repo","parent_kind":"subagent"}
 {"atuin_id":"cla1","session_id":"u-cla1","harness":"claude-code","cwd":"$repo","title":"claude work","updated_at":"2099-01-01T00:00:00Z"}
 {"atuin_id":"old1","session_id":"u-old1","harness":"pi","cwd":"/elsewhere","title":"old pi work"}
@@ -108,6 +109,31 @@ from_codex beside_handoff to=codex 2>&1 | grep -q 'no conversation of this pane.
 mv "$RP_TMP/threads.fresh" "$RP_TMP/threads.ndjson"
 rex block close -s "$RP_SESSION" "$fork_codex" || rp_fail "close Codex fork"
 rex block close -s "$RP_SESSION" "$codex_source" || rp_fail "close fake Codex source"
+
+ln -s "$(command -v sleep)" "$RP_TMP/bin/agy"
+agy_source=$(rex run -s "$RP_SESSION" --shell=none --focus=false --split=right -b "$RP_BLOCK" -c "$repo" \
+    --label 'agy' --json -- "$RP_TMP/bin/agy" 120 | jq -r '.block_ids[0]') || rp_fail "open agy source"
+from_agy() { REX_BLOCK=$agy_source rex do "$RP_HARNESS" --action "$@" search_path="$path"; }
+
+out=$(from_agent beside_handoff to=agy focus=0) || rp_fail "Claude to agy: $out"
+cross_agy=$(printf '%s' "$out" | jq -r .block_id)
+[ "$(label_of "$cross_agy")" = "agy 2" ] || rp_fail "Claude to agy label: $(label_of "$cross_agy")"
+rp_wait "grep -q '^resume cla1 --in antigravity$' '$log'" || rp_fail "Claude to agy conversion not run"
+rex block close -s "$RP_SESSION" "$cross_agy" || rp_fail "close converted agy pane"
+
+out=$(from_agy beside_handoff to=claude focus=0) || rp_fail "agy to Claude: $out"
+agy_to_claude=$(printf '%s' "$out" | jq -r .block_id)
+[ "$(printf '%s' "$out" | jq -r .thread)" = agy1 ] || rp_fail "agy to Claude source thread: $out"
+rp_wait "grep -q '^resume agy1 --in claude-code$' '$log'" || rp_fail "agy conversion not run"
+rex block close -s "$RP_SESSION" "$agy_to_claude" || rp_fail "close agy converted Claude pane"
+
+out=$(from_agy beside_handoff to=agy focus=0) || rp_fail "agy to agy: $out"
+fork_agy=$(printf '%s' "$out" | jq -r .block_id)
+[ "$(label_of "$fork_agy")" = "agy 2" ] || rp_fail "agy fork label: $out"
+rp_wait "grep -q '^resume agy1 --fork$' '$log'" || rp_fail "agy fork not run"
+rex block close -s "$RP_SESSION" "$fork_agy" || rp_fail "close agy fork"
+rex block close -s "$RP_SESSION" "$agy_source" || rp_fail "close fake agy source"
+
 from_agent beside_handoff to=vim 2>&1 | grep -q "to must be" || rp_fail "unknown agent"
 
 # Resuming the conversation the pane runs is refused; another one opens.
@@ -148,7 +174,12 @@ printf '%s\n%s\n%s\n' "\$#" "\$PWD" "\$1" >"$RP_TMP/brief.log"
 exec "$(command -v sleep)" 30
 EOF
 cp "$RP_TMP/brief-bin/codex" "$RP_TMP/brief-bin/claude"
-chmod +x "$RP_TMP/brief-bin/codex" "$RP_TMP/brief-bin/claude"
+cat >"$RP_TMP/brief-bin/agy" <<EOF
+#!/bin/sh
+printf '%s\n%s\n%s\n%s\n' "\$#" "\$PWD" "\$1" "\$2" >"$RP_TMP/brief.log"
+exec "$(command -v sleep)" 30
+EOF
+chmod +x "$RP_TMP/brief-bin/codex" "$RP_TMP/brief-bin/claude" "$RP_TMP/brief-bin/agy"
 printf '%s\n' 'Continue the fixture.' >"$repo/next steps.md"
 brief_action() {
     REX_BLOCK=$agent rex do "$RP_HARNESS" --action beside_handoff \
@@ -164,6 +195,15 @@ for dest in codex claude; do
     grep -Fq "$repo/next steps.md" "$RP_TMP/brief.log" || rp_fail "brief path absent from prompt"
     rex block close -s "$RP_SESSION" "$brief_block" || rp_fail "close brief pane"
 done
+rm -f "$RP_TMP/brief.log"
+out=$(brief_action to=agy brief="next steps.md") || rp_fail "brief to agy: $out"
+brief_block=$(printf '%s' "$out" | jq -r .block_id)
+rp_wait "test -s '$RP_TMP/brief.log'" || rp_fail "brief agy did not run"
+[ "$(sed -n '1p' "$RP_TMP/brief.log")" = 2 ] || rp_fail "agy brief args: $(cat "$RP_TMP/brief.log")"
+[ "$(sed -n '2p' "$RP_TMP/brief.log")" = "$repo" ] || rp_fail "agy brief cwd"
+[ "$(sed -n '3p' "$RP_TMP/brief.log")" = "--prompt-interactive" ] || rp_fail "agy brief flag"
+grep -Fq "$repo/next steps.md" "$RP_TMP/brief.log" || rp_fail "agy brief path absent from prompt"
+rex block close -s "$RP_SESSION" "$brief_block" || rp_fail "close agy brief pane"
 brief_action to=codex brief=missing.md 2>&1 | grep -q 'not a readable file' || rp_fail "missing brief"
 brief_action to=codex brief=. 2>&1 | grep -q 'not a readable file' || rp_fail "directory brief"
 brief_action to=codex brief="next steps.md" thread=cla1 2>&1 | grep -q 'mutually exclusive' || rp_fail "brief and thread"

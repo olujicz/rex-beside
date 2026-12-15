@@ -5,6 +5,12 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
 
 ## Unreleased
 
+- Antigravity (`agy`) support: native plugin manifest
+  (`.antigravity-plugin/plugin.json`) and root `hooks.json`, `--agy` JSON
+  output in `hooks/session-start.sh`, skill and hook installation in
+  `install.sh --skills` and checks in `beside doctor` for
+  `~/.gemini/config`, and `beside handoff` / `beside resume` / `--brief`
+  support for `agy` (Atuin's `antigravity` harness).
 - `beside view` opens an `.excalidraw` whiteboard in `leaf board`, where
   `leaf open` only showed its JSON, and a `.leaf` design in `leaf design`
   (macOS), whose comments go to the pane that ran `beside view`.

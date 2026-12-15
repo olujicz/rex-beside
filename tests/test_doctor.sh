@@ -37,6 +37,17 @@ printf '%s\n' "$out" | grep -qx "ok    session-start hook in $RP_TMP/codex/hooks
 out=$(CODEX_HOME=$RP_TMP/no-codex doctor)
 printf '%s\n' "$out" | grep -q "no-codex" && rp_fail "hook checked without Codex: $out"
 
+# Antigravity (~/.gemini/config): skill, plugin and session-start hook.
+mkdir -p "$HOME/.gemini/config/skills" "$HOME/.gemini/config/plugins/rex-beside/skills/rex-beside"
+ln -s "$RP_REPO/skills/rex-beside" "$HOME/.gemini/config/skills/rex-beside"
+: >"$HOME/.gemini/config/plugins/rex-beside/skills/rex-beside/SKILL.md"
+printf '{"rex-beside":{"SessionStart":[{"type":"command","command":"/x/hooks/session-start.sh --agy"}]}}' \
+    >"$HOME/.gemini/config/hooks.json"
+out=$(CODEX_HOME=$RP_TMP/codex doctor)
+printf '%s\n' "$out" | grep -q "$HOME/.gemini/config/skills" || rp_fail "agy skill not reported: $out"
+printf '%s\n' "$out" | grep -q "$HOME/.gemini/config/plugins" || rp_fail "agy plugin not reported: $out"
+printf '%s\n' "$out" | grep -qx "ok    session-start hook in $HOME/.gemini/config/hooks.json" || rp_fail "agy hook: $out"
+
 # leaf's own skills and plan-review hooks (leaf agent setup), when there.
 printf '%s\n' "$out" | grep -q "leaf's" && rp_fail "leaf reported without its skills: $out"
 for s in leaf-review leaf-plan; do

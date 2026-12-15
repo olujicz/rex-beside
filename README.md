@@ -138,25 +138,33 @@ codex plugin marketplace add olujicz/rex-beside
 codex plugin add rex-beside@rex-beside
 ```
 
+Antigravity (`agy`):
+
+```sh
+agy plugin install ~/src/rex-beside
+```
+
 Start a new session afterwards so the agent loads the skill.
 
-Both plugins also bring a hook (`hooks/hooks.json`) that runs at the start
-of each session. In a Rex pane it tells the agent to use beside on its own,
-without waiting to be asked, and lists the
-[agent features](#agent-features) you turned off. Outside Rex it prints
-nothing. Codex asks you to trust a new hook once before it runs it.
+All three plugins also bring a hook (`hooks/hooks.json` for Claude Code and
+Codex, `hooks.json` for Antigravity) that runs at the start of each session.
+In a Rex pane it tells the agent to use beside on its own, without waiting to
+be asked, and lists the [agent features](#agent-features) you turned off.
+Outside Rex it prints nothing (an empty `{}` for Antigravity). Codex asks you
+to trust a new hook once before it runs it.
 
 #### Without a plugin marketplace
 
 Run `install.sh --skills`. For each agent you have installed, it links the
-skill into `~/.claude/skills` (Claude Code) or `~/.agents/skills` (Codex),
-and adds the session-start hook to `~/.claude/settings.json` or
-`~/.codex/hooks.json` once, leaving the rest of the file as it is.
+skill into `~/.claude/skills` (Claude Code), `~/.agents/skills` (Codex) or
+`~/.gemini/config/skills` (Antigravity), and adds the session-start hook to
+`~/.claude/settings.json`, `~/.codex/hooks.json` or
+`~/.gemini/config/hooks.json` once, leaving the rest of the file as it is.
 `--uninstall` takes the hook out again.
 
 Adding the hook needs `jq`. Without it, or when a file isn't valid JSON,
-the installer says so and you add the hook yourself. It has the same form
-in either file; use the path to your checkout:
+the installer says so and you add the hook yourself. Claude Code and Codex
+use the same form; use the path to your checkout:
 
 ```json
 {
@@ -169,6 +177,21 @@ in either file; use the path to your checkout:
             "command": "~/src/rex-beside/hooks/session-start.sh"
           }
         ]
+      }
+    ]
+  }
+}
+```
+
+In `~/.gemini/config/hooks.json` for Antigravity (`agy`), pass `--agy`:
+
+```json
+{
+  "rex-beside": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "~/src/rex-beside/hooks/session-start.sh --agy"
       }
     ]
   }
@@ -520,24 +543,26 @@ nothing is typed into another agent's pane and focus stays where it is.
 ### Hand off or resume a conversation
 
 ```sh
-beside handoff codex                 # convert a Claude Code thread or fork a Codex thread
-beside handoff claude                # convert a Codex thread or fork a Claude Code thread
-beside handoff --brief next.md codex  # fresh session with a local handoff brief
+beside handoff codex                 # convert a thread or fork a Codex thread
+beside handoff claude                # convert a thread or fork a Claude Code thread
+beside handoff agy                   # convert a thread or fork an Antigravity thread
+beside handoff --brief next.md codex # fresh session with a local handoff brief
 beside resume 01a22dde2405           # an earlier conversation, by its Atuin id
 beside resume --search "dns cutover" # or the best match for some words
 ```
 
-With Atuin capturing threads (`atuin setup --threads`), Codex and Claude Code
-can hand off to each other. A handoff to the same agent forks the thread
-into a new session. Cross-agent handoffs also accept the existing `pi` and
-`opencode` targets. Use `--thread ID` if several conversations match or none changed since
-the agent started.
+With Atuin capturing threads (`atuin setup --threads`), Codex, Claude Code
+and Antigravity (`agy`) can hand off to each other. A handoff to the same
+agent forks the thread into a new session. Cross-agent handoffs also accept
+the existing `pi` and `opencode` targets. Use `--thread ID` if several
+conversations match or none changed since the agent started.
 
-Use `--brief FILE` to start a fresh Codex or Claude Code session from a local
-Markdown brief. The new session receives the path and reads the brief from
-disk. Each brief opens a fresh pane and works without Atuin. `beside doctor`
-checks the local Atuin executable, thread lookup, output capture and support
-for `resume --fork`. Thread history and command output capture are separate.
+Use `--brief FILE` to start a fresh Codex, Claude Code or Antigravity session
+from a local Markdown brief. The new session receives the path and reads the
+brief from disk. Each brief opens a fresh pane and works without Atuin.
+`beside doctor` checks the local Atuin executable, thread lookup, output
+capture and support for `resume --fork`. Thread history and command output
+capture are separate.
 
 `beside resume` reopens an earlier conversation, in its own agent or with
 `--in AGENT` in another. IDs accept unique prefixes. Handoff and resume open a
@@ -700,7 +725,8 @@ Start with `beside doctor`: most `WARN` and `FAIL` lines end with their fix.
    plugin's entry from Amber's list if you installed it that way.
 3. Run `rex config reload`.
 4. Remove the agent skill: `/plugin uninstall rex-beside@rex-beside` in
-   Claude Code, `codex plugin remove rex-beside@rex-beside` for Codex.
+   Claude Code, `codex plugin remove rex-beside@rex-beside` for Codex, or
+   `agy plugin uninstall rex-beside` for Antigravity.
 
 Open side panes stay until you close them. The state file
 (`~/.local/state/rex-beside/panes.json`, or the folder `beside doctor`

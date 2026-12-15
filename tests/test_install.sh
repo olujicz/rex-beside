@@ -134,6 +134,33 @@ inst_skills --uninstall >/dev/null || rp_fail "uninstall with the Codex hook fai
 [ "$(settings=$codex_hooks ours)" = 0 ] || rp_fail "uninstall left the Codex hook"
 rm -f "$settings" "$codex_hooks"
 
+# With Antigravity (~/.gemini/config), --skills links the skill and adds the
+# named SessionStart hook to hooks.json with --agy, preserving other hooks.
+agy_hooks=$RP_TMP/home/.gemini/config/hooks.json
+rm -rf "$RP_TMP/home/.gemini"
+inst_skills >/dev/null || rp_fail "skills install without agy failed"
+[ -e "$agy_hooks" ] && rp_fail "wrote an agy hooks.json without ~/.gemini/config"
+mkdir -p "$RP_TMP/home/.gemini/config"
+agy_ours() { jq --arg h "$hook" '[to_entries[] | select((.value | type) == "object") | .value.SessionStart[]? | select(.command == ("\"" + $h + "\" --agy") or .command == ($h + " --agy"))] | length' "$agy_hooks"; }
+out=$(inst_skills) || rp_fail "skills install with agy failed: $out"
+points_into_repo "$RP_TMP/home/.gemini/config/skills/rex-beside" || rp_fail "no agy skill link"
+[ "$(agy_ours)" = 1 ] || rp_fail "no hook in agy hooks.json: $(cat "$agy_hooks")"
+printf '%s' "$out" | grep -qF "added the session-start hook to $agy_hooks" || rp_fail "no agy hook message: $out"
+inst_skills >/dev/null || rp_fail "second agy skills install failed"
+[ "$(agy_ours)" = 1 ] || rp_fail "agy hook added twice"
+# Other hooks in ~/.gemini/config/hooks.json stay untouched.
+cat >"$agy_hooks" <<EOF
+{"other":{"Stop":[{"type":"command","command":"keep-me"}]},"rex-beside":{"SessionStart":[{"type":"command","command":"$hook --agy"}]}}
+EOF
+inst_skills >/dev/null || rp_fail "agy install over existing hooks.json failed"
+[ "$(agy_ours)" = 1 ] || rp_fail "agy hook duplicated beside hand-added hook"
+inst_skills --uninstall >/dev/null || rp_fail "uninstall with agy failed"
+[ -L "$RP_TMP/home/.gemini/config/skills/rex-beside" ] && rp_fail "agy skill link left"
+[ "$(agy_ours)" = 0 ] || rp_fail "uninstall left the agy hook: $(cat "$agy_hooks")"
+[ "$(jq -r '.other.Stop[0].command' "$agy_hooks")" = "keep-me" ] || rp_fail "uninstall changed other agy hooks"
+[ "$(jq 'has("rex-beside")' "$agy_hooks")" = false ] || rp_fail "uninstall left empty rex-beside hook object"
+rm -rf "$RP_TMP/home/.gemini"
+
 # Someone else's skill with the same name is never replaced.
 mkdir -p "$RP_TMP/home/.claude/skills/rex-beside"
 err=$(inst_skills 2>&1) && rp_fail "replaced a foreign skill"

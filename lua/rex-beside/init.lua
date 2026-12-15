@@ -314,8 +314,8 @@ local actions = {
     {
         name = "beside_handoff",
         title = "Hand Off Conversation…",
-        description = "Opens a handoff in a side pane: continue or fork a captured conversation with Atuin, or start Claude Code or Codex with a local brief.",
-        keywords = "handoff hand off agent conversation thread atuin claude codex",
+        description = "Opens a handoff in a side pane: continue or fork a captured conversation with Atuin, or start Claude Code, Codex or Antigravity with a local brief.",
+        keywords = "handoff hand off agent conversation thread atuin claude codex agy antigravity",
         args = {
             to = "string?",
             thread = "string?",
@@ -327,7 +327,7 @@ local actions = {
         run = function(actx, args)
             if not args.to then
                 if Palette.interactive(actx) then return Palette.handoff_menu(actx) end
-                error("to is required: claude, codex, pi or opencode", 0)
+                error("to is required: claude, codex, agy, pi or opencode", 0)
             end
             return Threads.handoff(actx, {
                 to = args.to,

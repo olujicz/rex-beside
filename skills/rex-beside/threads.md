@@ -8,22 +8,23 @@ to check local Atuin after an Atuin MCP error.
 ```sh
 beside handoff codex           # continue in Codex, or fork from Codex
 beside handoff claude          # continue in Claude Code, or fork from Claude Code
+beside handoff agy             # continue in Antigravity, or fork from Antigravity
 beside handoff --brief NEXT.md codex
 beside resume THREAD-ID        # "where were we" / "that thing from yesterday": reopen it beside you
 beside resume --search "WORDS" # the same, best match for some words
 ```
 
-- Codex and Claude Code hand off in either direction. A handoff to the same
-  agent creates a new session through Atuin's `resume --fork`. Cross-agent
-  handoffs also accept `pi` and `opencode`. For captured threads, the command
-  finds your conversation: Claude Code's by its session, other agents' as the one
-  your agent has been busy with in the folder you started in. When
-  another agent of your kind works in the same folder, or none of your
-  agent's conversations changed since it started, it refuses and names the
-  candidates: pass yours with `--thread ID`.
+- Codex, Claude Code and Antigravity (`agy`) hand off in any direction. A
+  handoff to the same agent creates a new session through Atuin's
+  `resume --fork`. Cross-agent handoffs also accept `pi` and `opencode`. For
+  captured threads, the command finds your conversation: Claude Code's by its
+  session, other agents' as the one your agent has been busy with in the
+  folder you started in. When another agent of your kind works in the same
+  folder, or none of your agent's conversations changed since it started, it
+  refuses and names the candidates: pass yours with `--thread ID`.
 - If Atuin lookup fails, or the user wants a fresh session from a brief, write
   the task, ownership, constraints and relevant file paths to a local file.
-  Use `beside handoff --brief FILE AGENT` with `codex` or `claude`.
+  Use `beside handoff --brief FILE AGENT` with `codex`, `claude` or `agy`.
 - A shortened id must match one conversation only; otherwise it says
   "ambiguous id" and you give more of it.
 - Before `handoff`, finish what you're writing so the other agent gets the
