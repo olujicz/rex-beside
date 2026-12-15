@@ -8,7 +8,22 @@ cd "$(dirname "$0")/.." || exit 1
 # Short, since a Unix socket's path may be at most about 100 bytes long.
 dir=$(mktemp -d /tmp/beside-rex.XXXXXX) || exit 1
 server=''
-trap '[ -z "$server" ] || { kill "$server"; wait "$server"; } 2>/dev/null; rm -rf "$dir"' EXIT
+# Stops the server. One that hasn't ended 10 seconds after TERM is killed, so
+# that it can't keep a finished test run (a CI job) open.
+# shellcheck disable=SC2329 # the EXIT trap calls it
+stop_server() {
+    [ -n "$server" ] || return 0
+    kill "$server" 2>/dev/null
+    (sleep 10 && kill -KILL "$server") >/dev/null 2>&1 &
+    killer=$!
+    wait "$server" 2>/dev/null
+    if [ $? -eq 137 ]; then
+        echo "scratch.sh: the Rex server didn't stop on TERM, so it was killed; its log ends:" >&2
+        tail -n 20 "$dir/log" >&2
+    fi
+    kill "$killer" 2>/dev/null
+}
+trap 'stop_server; rm -rf "$dir"' EXIT
 trap 'exit 1' HUP INT TERM
 unset REX_BLOCK REX_SESSION REX_WINDOW REX_CLIENT
 : >"$dir/init.lua"

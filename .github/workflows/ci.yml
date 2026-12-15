@@ -67,7 +67,7 @@ jobs:
   # Every test, on a server of their own, with the latest stable Rex.
   rex:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Install LuaJIT and Neovim
