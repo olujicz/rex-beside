@@ -30,6 +30,12 @@ rp_wait "[ -s '$RP_TMP/v2.json' ]" 10 || rp_fail "viewer never ran for the URL"
 [ "$(jq -c . "$RP_TMP/v2.json")" = '["https://example.org/post"]' ] ||
     rp_fail "viewer got $(jq -c . "$RP_TMP/v2.json")"
 
+# Rex checks the action's arguments by name. An argument called type must not
+# make it read the list of arguments as a JSON Schema, which breaks key bindings.
+err=$(REX_BLOCK=$RP_BLOCK rex do "$RP_HARNESS" --action beside_view nope=1 2>&1) &&
+    rp_fail "beside_view took an unknown argument"
+printf '%s' "$err" | grep -q 'no argument named "nope"' || rp_fail "beside_view's arguments aren't checked: $err"
+
 # A missing file is an error, not a new file; view needs a target and
 # takes no -k or -w.
 err=$(lp "$RP_HARNESS" view nope.pdf 2>&1) && rp_fail "missing file succeeded"

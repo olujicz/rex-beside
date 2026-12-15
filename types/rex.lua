@@ -31,7 +31,7 @@
 ---@field description string?
 ---@field category string? palette group, default "Actions"
 ---@field keywords string? extra words for palette search
----@field args table<string, string>?
+---@field args table<string, any>? NAME = "string?" pairs, or a JSON Schema
 ---@field run fun(ctx: RexActionContext, args: table): any
 
 ---@class RexPickItem

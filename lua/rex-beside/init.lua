@@ -109,13 +109,19 @@ local actions = {
         title = "View File Beside…",
         description = "Shows a file, web page or database (PDF, EPUB, Office files, CSV, SQLite, PostgreSQL URLs, pictures, 3D models, whiteboards, designs, Markdown, code) in leaf beside the calling pane; from the palette, opens leaf's own picker in your folder.",
         keywords = "view viewer reader leaf pdf epub document web database sqlite postgres csv",
+        -- A full JSON Schema: in the short form, Rex takes the argument named
+        -- type for the schema's own type and refuses key bindings.
         args = {
-            target = "string?",
-            cwd = "string?",
-            search_path = "string?",
-            place = "string?",
-            pgpassword = "string?",
-            type = "string?",
+            type = "object",
+            additionalProperties = false,
+            properties = {
+                target = { type = "string" },
+                cwd = { type = "string" },
+                search_path = { type = "string" },
+                place = { type = "string" },
+                pgpassword = { type = "string" },
+                type = { type = "string" },
+            },
         },
         run = function(actx, args)
             if not args.target then
