@@ -13,6 +13,7 @@ local Viewer = core.module("viewer")
 local harnesses = {
     { name = "claude", harness = "claude-code", title = "Claude Code" },
     { name = "codex", harness = "codex", title = "Codex" },
+    { name = "agy", harness = "antigravity", title = "Antigravity" },
     { name = "pi", harness = "pi", title = "Pi" },
     { name = "opencode", harness = "opencode", title = "opencode" },
 }
@@ -23,7 +24,9 @@ end
 Threads.harnesses = harnesses
 
 -- The harnesses supported for same-agent forks and fresh brief handoffs.
-function Threads.can_fork(harness) return harness == "codex" or harness == "claude-code" end
+function Threads.can_fork(harness)
+    return harness == "codex" or harness == "claude-code" or harness == "antigravity"
+end
 
 -- The harness for an agent name (claude, claude-code, codex, ...), or nil.
 function Threads.harness_for(name)
@@ -430,8 +433,16 @@ local function open_thread(ctx, t, to, opts)
     return { block_id = block_id, note = note, thread = t.atuin_id, title = title, agent = agent }
 end
 
+-- Start a fresh agent with a local brief prompt. Antigravity takes an
+-- initial interactive prompt via --prompt-interactive; Claude Code and
+-- Codex take it as a positional argument.
+function Threads.brief_argv(exe, to, prompt, path)
+    local argv = to == "antigravity" and { exe, "--prompt-interactive", prompt } or { exe, prompt }
+    return with_path(argv, path)
+end
+
 local function open_brief(ctx, to, opts)
-    if not Threads.can_fork(to) then error("--brief requires claude or codex", 0) end
+    if not Threads.can_fork(to) then error("--brief requires claude, codex or agy", 0) end
     local cwd = core.caller_cwd(ctx)
     if not cwd or cwd == "" then error("could not determine the calling pane's directory", 0) end
     local path = opts.brief
@@ -450,14 +461,19 @@ local function open_brief(ctx, to, opts)
     local prompt = "Read the local handoff brief at "
         .. rex.json.encode(path)
         .. " and continue the task described there."
-    local block_id, note =
-        open_agent(ctx, State.tab_state(ctx), agent, with_path({ exe, prompt }, opts.search_path), {
+    local block_id, note = open_agent(
+        ctx,
+        State.tab_state(ctx),
+        agent,
+        Threads.brief_argv(exe, to, prompt, opts.search_path),
+        {
             cwd = cwd,
             place = opts.place,
             focus = opts.focus,
             title = title,
             fields = { agent = true, agent_name = agent },
-        })
+        }
+    )
     return { block_id = block_id, note = note, title = title, agent = agent }
 end
 
@@ -467,7 +483,7 @@ function Threads.handoff(ctx, opts)
     core.require_pane(ctx)
     core.require_local(ctx)
     local to = Threads.harness_for(opts.to)
-    if not to then error("to must be claude, codex, pi or opencode", 0) end
+    if not to then error("to must be claude, codex, agy, pi or opencode", 0) end
     if opts.brief then
         if opts.thread then error("--brief and --thread are mutually exclusive", 0) end
         return open_brief(ctx, to, opts)
@@ -475,7 +491,9 @@ function Threads.handoff(ctx, opts)
     opts.atuin = atuin_path(opts.search_path)
     local t, caller = caller_thread(ctx, opts.atuin, opts.thread)
     if t.harness == to then
-        if not Threads.can_fork(to) then error("same-agent handoff requires claude or codex", 0) end
+        if not Threads.can_fork(to) then
+            error("same-agent handoff requires claude, codex or agy", 0)
+        end
         if caller ~= to and not opts.thread then
             error(
                 "could not identify the source agent for this fork; pass --thread ID or use --brief FILE",
@@ -496,7 +514,7 @@ function Threads.resume_thread(ctx, opts)
     core.require_pane(ctx)
     core.require_local(ctx)
     local to = opts.to and Threads.harness_for(opts.to)
-    if opts.to and not to then error("to must be claude, codex, pi or opencode", 0) end
+    if opts.to and not to then error("to must be claude, codex, agy, pi or opencode", 0) end
     opts.atuin = atuin_path(opts.search_path)
     local t, why
     if opts.thread then

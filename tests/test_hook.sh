@@ -9,6 +9,8 @@ hook=$RP_REPO/hooks/session-start.sh
 [ -x "$hook" ] || rp_fail "hooks/session-start.sh is missing or not executable"
 jq -e '.hooks.SessionStart[0].hooks[0].command | contains("${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh")' \
     "$RP_REPO/hooks/hooks.json" >/dev/null || rp_fail "hooks/hooks.json doesn't run the hook"
+jq -e '.["rex-beside"].SessionStart[0].command == "./hooks/session-start.sh --agy"' \
+    "$RP_REPO/hooks.json" >/dev/null || rp_fail "hooks.json doesn't run the agy hook"
 
 # A PATH with beside, and one without it (sh's own tools only).
 mkdir -p "$RP_TMP/withbin"
@@ -22,5 +24,25 @@ out=$(REX_BLOCK=block:test PATH="$base" "$hook") || rp_fail "hook failed without
 out=$(REX_BLOCK=block:test PATH="$RP_TMP/withbin:$base" "$hook") || rp_fail "hook failed in Rex"
 case $out in *diff*"rex-beside skill"*) ;; *) rp_fail "hook output in Rex: $out" ;; esac
 case $out in *"production"*"beside cowork"*) ;; *) rp_fail "hook doesn't mention the shared shell: $out" ;; esac
+
+# With --agy, the hook outputs valid protojson for Antigravity's SessionStart.
+out=$(env -u REX_BLOCK PATH="$RP_TMP/withbin:$base" "$hook" --agy) || rp_fail "agy hook failed outside Rex"
+[ "$out" = "{}" ] || rp_fail "agy hook outside Rex: $out"
+out=$(REX_BLOCK=block:test PATH="$base" "$hook" --agy) || rp_fail "agy hook failed without beside"
+[ "$out" = "{}" ] || rp_fail "agy hook without beside: $out"
+out=$(REX_BLOCK=block:test PATH="$RP_TMP/withbin:$base" "$hook" --agy) || rp_fail "agy hook failed in Rex"
+msg=$(printf '%s\n' "$out" | jq -er '.injectSteps[0].systemMessage.systemMessage') || rp_fail "agy hook invalid JSON: $out"
+case $msg in *diff*"beside cowork"*"rex-beside skill"*) ;; *) rp_fail "agy hook message: $msg" ;; esac
+
+# Multiline features output with quotes and backslashes stays valid JSON.
+mkdir -p "$RP_TMP/stubbin"
+cat >"$RP_TMP/stubbin/beside" <<'EOF'
+#!/bin/sh
+printf 'output\ton\nplans\toff "quoted" \\path\n'
+EOF
+chmod +x "$RP_TMP/stubbin/beside"
+out=$(REX_BLOCK=block:test PATH="$RP_TMP/stubbin:$base" "$hook" --agy) || rp_fail "agy hook with features failed"
+msg=$(printf '%s\n' "$out" | jq -er '.injectSteps[0].systemMessage.systemMessage') || rp_fail "agy hook features invalid JSON: $out"
+case $msg in *'plans	off "quoted" \path'*) ;; *) rp_fail "agy hook features escaping: $msg" ;; esac
 
 exit 0

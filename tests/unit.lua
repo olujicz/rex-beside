@@ -1484,12 +1484,29 @@ eq({
     I.harness_for("claude"),
     I.harness_for("claude-code"),
     I.harness_for("codex"),
+    I.harness_for("agy"),
+    I.harness_for("antigravity"),
     I.harness_for("vim"),
-}, { "claude-code", "claude-code", "codex" }, "harness_for")
+}, { "claude-code", "claude-code", "codex", "antigravity", "antigravity" }, "harness_for")
 eq(
-    { I.harness_agent("claude-code"), I.harness_agent("pi") },
-    { "claude", "pi" },
+    { I.harness_agent("claude-code"), I.harness_agent("antigravity"), I.harness_agent("pi") },
+    { "claude", "agy", "pi" },
     "agent name of a harness"
+)
+eq(
+    { I.can_fork("claude-code"), I.can_fork("codex"), I.can_fork("antigravity"), I.can_fork("pi") },
+    { true, true, true, false },
+    "can_fork"
+)
+eq(
+    I.brief_argv("/bin/claude", "claude-code", "hi", "/p"),
+    { "/usr/bin/env", "PATH=/p", "/bin/claude", "hi" },
+    "brief_argv claude"
+)
+eq(
+    I.brief_argv("/bin/agy", "antigravity", "hi", "/p"),
+    { "/usr/bin/env", "PATH=/p", "/bin/agy", "--prompt-interactive", "hi" },
+    "brief_argv agy"
 )
 do
     local ndjson = table.concat({
@@ -1614,6 +1631,11 @@ eq(
     I.resume_argv("/bin/atuin", "c1", "codex", "/p"),
     { "/usr/bin/env", "PATH=/p", "/bin/atuin", "resume", "c1", "--in", "codex" },
     "resume in another agent"
+)
+eq(
+    I.resume_argv("/bin/atuin", "c1", "antigravity", "/p"),
+    { "/usr/bin/env", "PATH=/p", "/bin/atuin", "resume", "c1", "--in", "antigravity" },
+    "resume in agy"
 )
 eq(I.resume_argv("/bin/atuin", "c1"), { "/bin/atuin", "resume", "c1" }, "resume in its own agent")
 eq(I.thread_title({ title = "  a\n b " }), " a b ", "title on one line")

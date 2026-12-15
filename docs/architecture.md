@@ -50,7 +50,7 @@ options and Atuin) come from the `beside_doctor` action
 (`Config.doctor_report`). `libexec/doctor.sh` checks what needs no Rex server, so
 that the report still helps outside a pane: `rex` itself, the pane, the
 agent skill and session-start hooks in the caller's `CLAUDE_CONFIG_DIR`,
-`CODEX_HOME` and home folder, the keys and `jq`.
+`CODEX_HOME`, `~/.gemini/config` and home folder, the keys and `jq`.
 
 ### Lua modules
 
@@ -570,16 +570,17 @@ is the conversation; none (the newest may be weeks old and another
 agent's) and several (two agents of the same kind in one folder) are
 refused, naming the ids to pass with `--thread`.
 
-Codex and Claude Code use `atuin resume ID --fork` when the destination
-matches the source. It checks for `--fork` support first. Cross-agent handoff
-uses `--in HARNESS`. Side-pane state
-retains the source thread, destination and fork mode so repeat requests can
-reuse the right pane. Labels are suffixed when another pane already uses the
-base label. The caller's pane and other conversations stay open.
+Codex, Claude Code and Antigravity (`agy`) use `atuin resume ID --fork` when
+the destination matches the source. It checks for `--fork` support first.
+Cross-agent handoff uses `--in HARNESS`. Side-pane state retains the source
+thread, destination and fork mode so repeat requests can reuse the right pane.
+Labels are suffixed when another pane already uses the base label. The caller's
+pane and other conversations stay open.
 
 `--brief FILE` takes a separate path. It resolves and checks the local file,
-then starts the selected agent with a single prompt argument referencing
-the path. Paths on the CLI resolve against the command's directory.
+then starts the selected agent with a prompt referencing the path (positional
+for Claude Code and Codex, `--prompt-interactive` for `agy`). Paths on the CLI
+resolve against the command's directory.
 The CLI checks that the loaded module supports brief handoffs before
 opening a pane. The brief path skips Atuin entirely. The doctor action probes local thread
 lookup with a one-record limit and separately reads the resolved thread

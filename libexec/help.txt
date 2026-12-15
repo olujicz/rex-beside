@@ -217,12 +217,13 @@ shift as agents come and go; scripts should use the block ID.
 [handoff]
 Usage: beside handoff [-p PLACE] [--no-focus] [--thread ID | --brief FILE] AGENT
 
-Opens AGENT (claude, codex, pi or opencode) beside you. Codex and Claude
-Code can hand off in either direction or fork into a new session of
-the same agent.
+Opens AGENT (claude, codex, agy, pi or opencode) beside you. Codex,
+Claude Code and Antigravity (agy) can hand off in any direction or fork
+into a new session of the same agent.
 Atuin supplies the captured conversation. Use --thread ID to select it.
-Use --brief FILE to start a fresh claude or codex session with a readable
-local brief when a captured conversation is unavailable or unnecessary.
+Use --brief FILE to start a fresh claude, codex or agy session with a
+readable local brief when a captured conversation is unavailable or
+unnecessary.
 Prints the new pane's block ID, agent and title.
 [resume]
 Usage: beside resume [-p PLACE] [--no-focus] [--in AGENT] THREAD

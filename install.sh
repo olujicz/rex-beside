@@ -2,17 +2,18 @@
 # Installs rex-beside from this checkout by symlinking its files. It never
 # edits your Rex init.lua (only --uninstall takes out the block beside keys
 # --install added); it prints the line to add. With --skills it adds
-# the session-start hook to Claude Code's settings.json and Codex's
-# hooks.json (needs jq).
+# the session-start hook to Claude Code's settings.json, Codex's
+# hooks.json and Antigravity's ~/.gemini/config/hooks.json (needs jq).
 #
 # Usage: install.sh [--prefix DIR] [--config-dir DIR] [--bin-only] [--skills] [--uninstall]
 #   --prefix DIR      where the beside command goes (default ~/.local/bin)
 #   --config-dir DIR  where the rex-beside module goes (default: the folder of your init.lua)
 #   --bin-only        link only the command (for Amber's build step)
-#   --skills          also link the agent skill into ~/.claude/skills and
-#                     ~/.agents/skills (Codex), for the agents you have, and
-#                     add the session-start hook to ~/.claude/settings.json
-#                     and ~/.codex/hooks.json
+#   --skills          also link the agent skill into ~/.claude/skills,
+#                     ~/.agents/skills (Codex) and ~/.gemini/config/skills
+#                     (Antigravity), for the agents you have, and add the
+#                     session-start hook to ~/.claude/settings.json,
+#                     ~/.codex/hooks.json and ~/.gemini/config/hooks.json
 #   --uninstall       remove the links this checkout made, the skill's and
 #                     the hook's too
 set -u
@@ -24,7 +25,7 @@ config_dir=$(dirname "$config_file")
 bin_only='' skills='' uninstall=''
 tab=$(printf '\t')
 
-usage() { sed -n '7,17s/^# \{0,1\}//p' "$0"; }
+usage() { sed -n '8,18s/^# \{0,1\}//p' "$0"; }
 while [ $# -gt 0 ]; do
     case $1 in
         --prefix)
@@ -63,6 +64,7 @@ skill_dirs() {
     claude=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
     [ -d "$claude" ] && echo "$claude/skills"
     { [ -d "${CODEX_HOME:-$HOME/.codex}" ] || [ -d "$HOME/.agents" ]; } && echo "$HOME/.agents/skills"
+    [ -d "$HOME/.gemini/config" ] && echo "$HOME/.gemini/config/skills"
     return 0
 }
 
@@ -79,19 +81,27 @@ links() {
 }
 
 # The session-start hook (hooks/session-start.sh), for Claude Code in its
-# settings.json and for Codex in its hooks.json; both take the same format.
-# A linked skill doesn't get the plugins' hooks/hooks.json, so --skills adds
-# the hook itself. jq rewrites a file in place (through a link, keeping its
-# mode), and only when it holds a JSON object.
+# settings.json, for Codex in its hooks.json (both take the same format),
+# and for Antigravity in ~/.gemini/config/hooks.json (named top-level hook
+# with a flat SessionStart list, invoked with --agy). A linked skill doesn't
+# get the plugins' hook files, so --skills adds the hook itself. jq rewrites
+# a file in place (through a link, keeping its mode), and only when it holds
+# a JSON object.
 claude_dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 codex_dir=${CODEX_HOME:-$HOME/.codex}
+agy_dir=$HOME/.gemini/config
 hook=$repo/hooks/session-start.sh
 # A hook entry is ours when its command is this checkout's hook, quoted or not.
 # shellcheck disable=SC2016 # $hook is jq's --arg, not the shell's
-hook_jq='def ours: ((.command? // "") | tostring | ltrimstr("\"") | rtrimstr("\"")) == $hook;'
+hook_jq='def ours: ((.command? // "") | tostring | ltrimstr("\"") | rtrimstr("\"")) == $hook;
+def agy_ours: ((.command? // "") | tostring) as $c | ($c == $hook) or ($c == ("\"" + $hook + "\"")) or ($c == ($hook + " --agy")) or ($c == ("\"" + $hook + "\" --agy"));'
 
 hook_count() { # hook_count FILE
     jq --arg hook "$hook" "$hook_jq"' [.hooks.SessionStart[]?.hooks[]? | select(ours)] | length' "$1"
+}
+
+agy_hook_count() { # agy_hook_count FILE
+    jq --arg hook "$hook" "$hook_jq"' [to_entries[] | select((.value | type) == "object") | .value.SessionStart[]? | select(agy_ours)] | length' "$1"
 }
 
 # link_target FILE: the file FILE leads to through links (FILE itself
@@ -160,6 +170,41 @@ remove_hook() { # remove_hook FILE
         echo "removed the session-start hook from $1"
 }
 
+add_agy_hook() { # add_agy_hook FILE
+    if ! command -v jq >/dev/null 2>&1; then
+        echo "Note: jq not found, so the session-start hook wasn't added to $1; see the README."
+        return 0
+    fi
+    if [ ! -e "$1" ] && ! printf '{}\n' >"$1"; then
+        echo "install.sh: couldn't create $1" >&2
+        return 1
+    fi
+    if ! settings_ok "$1"; then
+        echo "install.sh: $1 isn't valid JSON, so the session-start hook wasn't added; add it by hand (see the README)" >&2
+        return 1
+    fi
+    [ "$(agy_hook_count "$1")" = 0 ] || return 0
+    # shellcheck disable=SC2016 # $hook is jq's --arg, not the shell's
+    if ! settings_edit "$1" '.["rex-beside"].SessionStart = ((.["rex-beside"].SessionStart // []) + [{type: "command", command: ("\"" + $hook + "\" --agy"), timeout: 10}])'; then
+        echo "install.sh: couldn't add the session-start hook to $1" >&2
+        return 1
+    fi
+    echo "added the session-start hook to $1"
+}
+
+remove_agy_hook() { # remove_agy_hook FILE
+    command -v jq >/dev/null 2>&1 || return 0
+    [ -f "$1" ] && settings_ok "$1" || return 0
+    [ "$(agy_hook_count "$1")" != 0 ] || return 0
+    settings_edit "$1" 'with_entries(
+        if (.value | type) == "object" and (.value.SessionStart? | type) == "array" then
+            .value.SessionStart |= map(select(agy_ours | not))
+            | if .value.SessionStart == [] then del(.value.SessionStart) else . end
+        else . end
+    ) | if .["rex-beside"] == {} then del(.["rex-beside"]) else . end' &&
+        echo "removed the session-start hook from $1"
+}
+
 ours() { [ -L "$1" ] && case $(readlink "$1") in "$repo"/*) true ;; *) false ;; esac; }
 
 if [ -n "$uninstall" ]; then
@@ -169,6 +214,7 @@ if [ -n "$uninstall" ]; then
     done
     remove_hook "$claude_dir/settings.json"
     remove_hook "$codex_dir/hooks.json"
+    remove_agy_hook "$agy_dir/hooks.json"
     # Without the module, Rex can't load a config that still requires it.
     if grep -qF -- '-- >>> rex-beside keys >>>' "$config_file" 2>/dev/null; then
         REX_CONFIG=$config_file sh "$repo/bin/beside" keys --uninstall ||
@@ -210,8 +256,11 @@ fi
 if [ -n "$skills" ] && [ -d "$codex_dir" ]; then
     add_hook "$codex_dir/hooks.json" || status=1
 fi
+if [ -n "$skills" ] && [ -d "$agy_dir" ]; then
+    add_agy_hook "$agy_dir/hooks.json" || status=1
+fi
 if [ -n "$skills" ] && [ -z "$(skill_dirs)" ]; then
-    echo "Note: found neither ~/.claude nor ~/.codex, so the agent skill wasn't linked."
+    echo "Note: found neither ~/.claude, ~/.codex nor ~/.gemini/config, so the agent skill wasn't linked."
 fi
 if [ -z "$bin_only" ]; then
     echo "Add this line to $config_file: require(\"rex-beside\").setup{}"

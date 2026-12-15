@@ -163,7 +163,7 @@ shown "beside doctor --features"
 pause
 
 step "Hand off a conversation"
-say "Codex and Claude Code can continue each other's captured conversations."
+say "Codex, Claude Code and Antigravity (agy) can continue each other's captured conversations."
 say "Choosing the same agent opens a fork beside you."
 shown "beside handoff claude"
 say "Use a local brief for a fresh session without Atuin."
