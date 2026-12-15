@@ -70,7 +70,7 @@ amber.setup({
   plugins = {
     {
       "olujicz/rex-beside",
-      version = "^0.1.0",
+      version = "^0.3.0",
       opts = {
         ratio = 40,
         markdown_viewer = { "glow", "-p", "-w", "100", "{file}" },

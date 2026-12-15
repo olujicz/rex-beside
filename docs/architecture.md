@@ -368,7 +368,8 @@ Everything runs in a pane; nothing is detached. A command's pane is its
 only record, so closing the pane stops the command. To keep that from
 happening by accident, `open_beside` refuses to replace a pane whose
 command still runs (`run.sh` reports `working`, or the entry is
-`wrapped` and `run.sh` still runs without having reported yet) unless
+`wrapped` and `run.sh` still runs while the pane's last report isn't its
+own: none yet, or one from the command itself, without `app=beside`) unless
 `force`, and a bare
 `beside_close` leaves such panes open unless `force`. Closing by label
 always closes. Viewers, editors and reviews aren't commands and aren't
@@ -386,7 +387,8 @@ even with `force`.
   looks). That exits 1 on a timeout too, so `bin/beside` asks
   `beside_status` for the pane's state. Only an ended state (`done`,
   `error`, `idle`, `exited`) goes on as `-w`; any other, including one not
-  reported yet, exits 75.
+  reported yet, exits 75. An ended state the command reported itself while
+  `run.sh` still runs shows as `running`, so it isn't taken for the end.
 - **`beside wait LABEL`** finds the pane's block ID with `beside_status` and does
   the same. It reads the pane, so the pane must still be open.
 - **`beside watch`** is `beside_run` with `watch=1`: Lua runs `watch.sh` under
@@ -408,8 +410,10 @@ even with `force`.
 | 130    | A watch was stopped with Ctrl+C.                              |
 | 1      | A watch's `--fail` check matched.                             |
 
-Any other status is the command's own. Rex can't pass an environment to a
-new terminal, so a command pane gets Rex's: `bin/beside` sends the caller's
+Any other status is the command's own. A command pane gets Rex's
+environment, not the caller's. Rex can set variables in a new terminal (the
+`env` option, checked on 1.0.1), but rex-beside doesn't use that yet:
+`bin/beside` sends the caller's
 `PATH` as `search_path`, and the pane runs `/usr/bin/env PATH=... run.sh`,
 so the command at least finds programs where the caller does.
 

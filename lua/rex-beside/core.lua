@@ -199,13 +199,13 @@ function C.caller_size(ctx)
     if size then return size.columns, size.rows, size.cell_width_px, size.cell_height_px end
 end
 
--- The state and message a pane's program last reported, and when (the
--- record's updated_at), or nil.
+-- The state and message a pane's program last reported, when (the
+-- record's updated_at), and the app that reported it, or nil.
 function C.program_state(session_id, block_id)
     local status = C.terminal_call("program_status", session_id, block_id)
     for _, record in ipairs(status and status.records or {}) do
         if record.id == nil and record.state then
-            return record.state, record.msg or "", record.updated_at
+            return record.state, record.msg or "", record.updated_at, record.app
         end
     end
 end

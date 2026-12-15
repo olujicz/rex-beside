@@ -67,16 +67,26 @@ end
 -- fills what it gets.
 Panes.bar_rows = 4
 
+-- The app run.sh and watch.sh report as (see status.sh).
+local own_app = "beside"
+
+-- Whether the pane's own process still runs.
+local function process_runs(ctx, block_id)
+    local process = core.terminal_call("process", ctx.session_id, block_id)
+    return process ~= nil and process.child ~= nil
+end
+
 -- True while a command pane rex-beside opened still runs its command:
 -- run.sh reports working. Viewers, editors and reviews aren't commands.
 function Panes.command_running(ctx, block_id, entry)
     if not entry or entry.editor or entry.review then return false end
-    local state = core.program_state(ctx.session_id, block_id)
-    if state ~= nil or not entry.wrapped then return state == "working" end
+    local state, _, _, app = core.program_state(ctx.session_id, block_id)
+    if not entry.wrapped or app == own_app then return state == "working" end
     -- run.sh hasn't reported yet (a busy machine, or it only just
-    -- started): its command runs while run.sh does.
-    local process = core.terminal_call("process", ctx.session_id, block_id)
-    return process ~= nil and process.child ~= nil
+    -- started), or the command replaced its report with one of its own
+    -- (blocked at a question, done with a step): its command runs while
+    -- run.sh does.
+    return process_runs(ctx, block_id)
 end
 
 -- Raises when the pane labelled label still runs its command and force
@@ -613,7 +623,13 @@ end
 function Panes.pane_state(ctx, block_id, entry)
     if entry and entry.editor then return "editing", Editor.editor_detail(entry) end
     if entry and entry.cowork then return Cowork.cowork_state(ctx, block_id) end
-    local state, msg = core.program_state(ctx.session_id, block_id)
+    local state, msg, _, app = core.program_state(ctx.session_id, block_id)
+    -- A command's own done, error or idle isn't its end, which run.sh
+    -- reports: beside wait would take it for one.
+    local ended = state == "done" or state == "error" or state == "idle"
+    if ended and entry and entry.wrapped and app ~= own_app and process_runs(ctx, block_id) then
+        return "running", msg
+    end
     if state then return state, msg end
     local process = core.terminal_call("process", ctx.session_id, block_id)
     if process and process.child then return "running", entry and entry.detail or "" end

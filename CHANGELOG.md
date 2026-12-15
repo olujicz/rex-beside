@@ -1,9 +1,19 @@
 # Changelog
 
 Versions follow [Semantic Versioning](https://semver.org). Releases are
-tagged `vX.Y.Z`, which is what Amber's `version = "^0.1.0"` ranges match.
+tagged `vX.Y.Z`, which is what Amber's `version = "^0.3.0"` ranges match
+(before 1.0, only releases with the same second number).
 
 ## Unreleased
+
+- A command that reports a status of its own to Rex (`blocked` at a
+  question, `done` after a step) still counts as running until it exits.
+  Before, `beside run` with its label replaced it and `beside close` closed
+  it without `--force`, and after `done`, `error` or `idle`, `--timeout` with
+  `-w` or `beside wait` was ignored. `beside status` shows such a pane as
+  `running`, or `blocked` while it waits for you.
+- The README's Amber example installs 0.3.x. Its `^0.1.0` range stayed on
+  0.1.0; change it in your `init.lua` too, then run `amber update`.
 
 - Antigravity (`agy`) support: native plugin manifest
   (`.antigravity-plugin/plugin.json`) and root `hooks.json`, `--agy` JSON
