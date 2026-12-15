@@ -65,7 +65,7 @@ done
 if [ -n "$skills" ]; then
     check ok "agent skill in $skills"
 else
-    check WARN "agent skill not found in $claude, ~/.agents/skills or ~/.gemini/config (optional; see the README)"
+    check WARN "agent skill not found in $claude, ~/.agents/skills or ~/.gemini/config (optional; see docs/agents.md)"
 fi
 
 # leaf's own agent integration (leaf agent setup): its skills and its

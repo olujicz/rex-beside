@@ -21,9 +21,8 @@ make hooks   # lint before each commit
 ```
 
 CI runs ShellCheck 0.12.0 and shfmt 3.15.0 (`SHELLCHECK_VERSION` and
-`SHFMT_VERSION` in `.github/workflows/ci.yml`); versions disagree on what
-they flag and how they format, so use the same ones, and raise them
-together.
+`SHFMT_VERSION` in `.github/workflows/ci.yml`). Versions disagree on what they
+flag and how they format, so use the same ones, and raise them together.
 
 To try your changes in Rex, run `./install.sh` from your clone. It links
 the module folder and the `beside` command, so Rex runs whatever the clone
@@ -46,22 +45,23 @@ make test-stress    # two full suites at once, twice: finds races a busy machine
 
 CI runs `make lint` on macOS, `make test-offline` on macOS and Linux, and
 `make test-scratch` on macOS with the latest stable Rex. Run `make test`
-before you open a pull request, and `make test-stress` when you change how panes start, end or close.
-`tests/unit_fake.lua` runs the pane logic (placement, replacing, closing,
-the state file, the cowork shell) against `tests/fake_rex.lua`, an
-in-memory Rex, so CI covers it too; when the Lua starts using another Rex
-call, teach the fake that call. The
-tests make their own Rex sessions and temp folders and remove them. If a
-layout test fails while other tests run in Rex, run it again on its own
-before you look for a bug.
+before you open a pull request, and `make test-stress` when you change how
+panes start, end or close.
+
+`tests/unit_fake.lua` runs the pane logic (placement, replacing, closing, the
+state file, the cowork shell) against `tests/fake_rex.lua`, an in-memory Rex,
+so CI covers it too. When the Lua starts using another Rex call, teach the
+fake that call. The tests make their own Rex sessions and temp folders and
+remove them. If a layout test fails while other tests run in Rex, run it again
+on its own before you look for a bug.
 
 New behaviour needs a test in `tests/`. Fix the cause of a shellcheck
 warning; disable one only with a comment that says why.
 
-When the command's behaviour changes, update `README.md`, the skill in
-`skills/rex-beside/` and `demo/run.sh` in the same commit.
-`tests/test_demo.sh` runs the demo. Record user-visible changes in
-`CHANGELOG.md`.
+When the command's behaviour changes, update `docs/usage.md`, the skill in
+`skills/rex-beside/` and `demo/run.sh` in the same commit, and `README.md`
+when its examples change. `tests/test_demo.sh` runs the demo. Record
+user-visible changes in `CHANGELOG.md`.
 
 ## Write for both shells and both systems
 
@@ -75,7 +75,8 @@ When the command's behaviour changes, update `README.md`, the skill in
 ## Release
 
 1. Set the new version in `bin/beside`, `lua/rex-beside/core.lua`,
-   `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`.
+   `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and
+   `.antigravity-plugin/plugin.json`.
 2. Give it a dated section in `CHANGELOG.md` that lists the user-visible
    changes.
 3. Run `make lint test`. `tests/test_versions.sh` checks that the versions

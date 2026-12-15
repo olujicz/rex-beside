@@ -1,8 +1,8 @@
 # Configuring rex-beside
 
 Everything you can set for rex-beside: the `setup{}` options, the Markdown
-viewer, the file viewer, the review tool and the palette actions. For the commands
-themselves, see the [README](../README.md#usage) and `beside help COMMAND`.
+viewer, the file viewer, the review tool and the palette actions.
+[Using beside](usage.md) covers the commands themselves.
 
 **Contents:** [Options](#options) · [A full example](#a-full-example) ·
 [Markdown viewers](#markdown-viewers) · [File viewer](#file-viewer) ·
@@ -27,9 +27,10 @@ a warning and falls back to the default, so a typo never stops the rest of
 `init.lua` from loading.
 
 `agent` turns off the features agents use on their own: `changes`, `plans`,
-`output`, `slow_work`, `hidden`, `prompts`, `cowork`, `files`, `agents` and `threads`. All are on unless you
-set one to `false`. `wake` is the other way round: `true` turns it on. The README's
-[Agent features](../README.md#agent-features) says what each covers.
+`output`, `slow_work`, `hidden`, `prompts`, `cowork`, `files`, `agents` and
+`threads`. All are on unless you set one to `false`. `wake` is the other way
+round: `true` turns it on. [Agent features](agents.md#agent-features) says
+what each covers.
 
 The editor isn't a `setup{}` option: `beside edit` uses `$VISUAL`, then
 `$EDITOR`, then `nvim`, then `vi`. Their words are split as the shell
@@ -70,7 +71,7 @@ amber.setup({
   plugins = {
     {
       "olujicz/rex-beside",
-      version = "^0.3.0",
+      version = "^0.4.0",
       opts = {
         ratio = 40,
         markdown_viewer = { "glow", "-p", "-w", "100", "{file}" },
@@ -114,8 +115,8 @@ Other terminal viewers that work: `mdfried`, `mdt` (md-tui), `frogmouth`,
 `beside view` shows any file or web page. Without `file_viewer` it uses the
 reader from [leaf.dipxsy.app](https://leaf.dipxsy.app) as `leaf open`; it
 reads PDF, EPUB, Word, PowerPoint, Excel, CSV, pictures, HTML, Markdown and
-code, and reloads a file when it changes. `leaf-markdown-viewer` can't, so
-with it `beside view` only opens Markdown, in the Markdown pane.
+code. It reloads a file when it changes. `leaf-markdown-viewer` can't do this,
+so with it `beside view` only opens Markdown, in the Markdown pane.
 
 To use another viewer, give its command, with `{file}` as for
 `markdown_viewer`:
@@ -187,24 +188,22 @@ replaced by the root. It prints the comments as JSON on stdout:
 without doing anything. `reviewed_files` and `files` may be `null`, and a
 comment needs only `body`. A tool that sends a verdict adds `verdict`
 (`approved`, `approved_with_notes` or `changes_requested`) and may add
-`review`, the whole review as Markdown; then `beside review -w` prints
-the verdict and that text in place of the comments.
+`review`, the whole review as Markdown. Then `beside review -w` prints the
+verdict and that text in place of the comments.
 
 beside passes every comment `comments` prints on to you: `--all` and the
 time the review opened apply to leaf and tuicr only. If your tool keeps
 comments from earlier reviews, `comments` must leave those out itself.
 
-If `comments` exits non-zero or prints anything but this object, the
-comments couldn't be read: `beside` says so with the tool's stderr and
-exits 1. `beside review --json` and `beside review --comments --json` print the same
-shape.
+If `comments` exits non-zero or prints anything but this object, the comments
+couldn't be read. `beside` says so with the tool's stderr and exits 1. `beside
+review --json` and `beside review --comments --json` print the same shape.
 
-With leaf, beside reads the comments leaf saved on the diff it opened,
-written after the review opened; `--all` adds the earlier ones on the same
-diff. If leaf's comments couldn't be read as the review opened, beside
-can't tell the new ones from the old: it says so, and `--all` shows them
-all. leaf counts no reviewed files, so its result has no
-`Reviewed N of M files` line.
+With leaf, beside reads the comments leaf saved on the diff it opened, written
+after the review opened; `--all` adds the earlier ones on the same diff. If
+leaf's comments couldn't be read as the review opened, beside can't tell the
+new ones from the old. It says so, and `--all` shows them all. leaf counts no
+reviewed files, so its result has no `Reviewed N of M files` line.
 
 With tuicr, beside reads the comments of the review it opened. tuicr keeps
 one session per change, so `--all` adds the comments from earlier reviews
@@ -244,7 +243,7 @@ the module for `beside doctor`.
 
 The `beside` command calls the same actions with arguments, as do
 `rex do beside_run label=tests argv='["npm","test"]'` and scripts. To put the actions on keys, run `beside keys --install` (see
-[Palette and keys](../README.md#palette-and-keys)), or use `rex.bind` in
+[Palette and keys](usage.md#palette-and-keys)), or use `rex.bind` in
 your `init.lua`, for example `rex.bind("ctrl+cmd+m", "beside_markdown")`.
 
 The Markdown and editor actions run `git` and look up programs on the

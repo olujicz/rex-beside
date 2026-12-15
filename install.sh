@@ -154,7 +154,7 @@ settings_ok() { jq -e 'type == "object"' "$1" >/dev/null 2>&1; }
 
 add_hooks() { # add_hooks claude|codex FILE
     if ! command -v jq >/dev/null 2>&1; then
-        echo "Note: jq not found, so the hooks weren't added to $2; see the README."
+        echo "Note: jq not found, so the hooks weren't added to $2; see docs/agents.md."
         return 0
     fi
     if [ ! -e "$2" ] && ! printf '{}\n' >"$2"; then
@@ -162,7 +162,7 @@ add_hooks() { # add_hooks claude|codex FILE
         return 1
     fi
     if ! settings_ok "$2"; then
-        echo "install.sh: $2 isn't valid JSON, so the hooks weren't added; add them by hand (see the README)" >&2
+        echo "install.sh: $2 isn't valid JSON, so the hooks weren't added; add them by hand (see docs/agents.md)" >&2
         return 1
     fi
     ah_status=0
@@ -201,7 +201,7 @@ EOF
 
 add_agy_hook() { # add_agy_hook FILE
     if ! command -v jq >/dev/null 2>&1; then
-        echo "Note: jq not found, so the session-start hook wasn't added to $1; see the README."
+        echo "Note: jq not found, so the session-start hook wasn't added to $1; see docs/agents.md."
         return 0
     fi
     if [ ! -e "$1" ] && ! printf '{}\n' >"$1"; then
@@ -209,7 +209,7 @@ add_agy_hook() { # add_agy_hook FILE
         return 1
     fi
     if ! settings_ok "$1"; then
-        echo "install.sh: $1 isn't valid JSON, so the session-start hook wasn't added; add it by hand (see the README)" >&2
+        echo "install.sh: $1 isn't valid JSON, so the session-start hook wasn't added; add it by hand (see docs/agents.md)" >&2
         return 1
     fi
     [ "$(agy_hook_count "$1")" = 0 ] || return 0
