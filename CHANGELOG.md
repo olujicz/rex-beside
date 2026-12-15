@@ -1,10 +1,12 @@
 # Changelog
 
 Versions follow [Semantic Versioning](https://semver.org). Releases are
-tagged `vX.Y.Z`, which is what Amber's `version = "^0.3.0"` ranges match
+tagged `vX.Y.Z`, which is what Amber's `version = "^0.4.0"` ranges match
 (before 1.0, only releases with the same second number).
 
-## Unreleased
+## 0.4.0 (2026-12-16)
+
+### Added
 
 - `beside run --asks` is for a command that asks you something: its pane
   reports `blocked` until it exits, so Rex marks the tab as waiting for you.
@@ -15,38 +17,60 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.3.0"` ranges match
 - `wake`, a feature that is off by default: with `agent = { wake = true }`,
   an idle Claude Code session gets a new turn when a pane it opened ends.
   `beside news` lists those panes for any agent.
-- `make test-scratch` runs the tests on a Rex server of their own, and CI
-  runs them all that way with the latest stable Rex.
-- A command that reports a status of its own to Rex (`blocked` at a
-  question, `done` after a step) still counts as running until it exits.
-  Before, `beside run` with its label replaced it and `beside close` closed
-  it without `--force`, and after `done`, `error` or `idle`, `--timeout` with
-  `-w` or `beside wait` was ignored. `beside status` shows such a pane as
-  `running`, or `blocked` while it waits for you.
-- The README's Amber example installs 0.3.x. Its `^0.1.0` range stayed on
-  0.1.0; change it in your `init.lua` too, then run `amber update`.
-
+- `beside run` and `beside watch` take `-p hidden`: the pane opens in a
+  minimized floating layer of your tab, out of sight. It closes when its
+  command succeeds or is stopped, or a watch settles. When the command fails,
+  the pane comes into view without taking focus. `-k` keeps a succeeded or
+  stopped one, still hidden. `-w` reads its output, then closes it.
+  `beside status` marks such panes `[hidden]`. It needs a Rex with floating
+  layers, and `--bar` can't be hidden.
+- `beside move LABEL -p PLACE` brings a pane started with `-p hidden` into
+  view (`-p right` or `-p below`) or hides it again (`-p hidden`), keeping
+  its command running. Panes started visible can't be moved.
+- The palette's Show Hidden Panes… (`beside_show_hidden`) lists the tab's
+  hidden panes and brings the one you pick into view with the cursor, with
+  no key of its own.
+- `beside review --branch` reviews the branch and its uncommitted changes
+  against its merge base, and `--base REF` against REF, with leaf (or a
+  `review_tool` with `branch` and `base` scopes). The palette's
+  "This branch vs main" uses it with leaf, so uncommitted changes show too.
+- `beside play FILE|URL|WORDS...` plays an audio file, a YouTube,
+  SoundCloud, Bandcamp or Spotify link, or the best match for some words
+  in leaf, in a `music` pane just big enough for the player's controls:
+  a strip below you or a column beside you, whichever takes less of your
+  pane. Another one replaces it in the same slot. The
+  palette's Play Music Beside… asks what to play.
+- `beside view --type TYPE FILE` reads a file whose name doesn't show its
+  format (`md`, `rst`, `html`, `txt` or a language), through
+  `leaf open --type`.
+- `beside view` opens an `.excalidraw` whiteboard in `leaf board`, where
+  `leaf open` only showed its JSON, and a `.leaf` design in `leaf design`
+  (macOS), whose comments go to the pane that ran `beside view`.
 - Antigravity (`agy`) support: native plugin manifest
   (`.antigravity-plugin/plugin.json`) and root `hooks.json`, `--agy` JSON
   output in `hooks/session-start.sh`, skill and hook installation in
   `install.sh --skills` and checks in `beside doctor` for
   `~/.gemini/config`, and `beside handoff` / `beside resume` / `--brief`
   support for `agy` (Atuin's `antigravity` harness).
-- `beside view` opens an `.excalidraw` whiteboard in `leaf board`, where
-  `leaf open` only showed its JSON, and a `.leaf` design in `leaf design`
-  (macOS), whose comments go to the pane that ran `beside view`.
-- `beside view --type TYPE FILE` reads a file whose name doesn't show its
-  format (`md`, `rst`, `html`, `txt` or a language), through
-  `leaf open --type`.
+- New agent feature `prompts` (on by default; `setup{ agent = { prompts = false } }`
+  turns it off): a command that asks the user something (a `[y/N]`,
+  `sudo`, a password, an interactive login) runs in a pane below them.
+  The agent says what it asks and what the choices mean, leaves the
+  answer to the user, then checks the result.
+- New agent feature `hidden` (on by default; `setup{ agent = { hidden = false } }`
+  turns it off): agents run background work only they read in a hidden
+  pane, and say when a failure brings one into view.
+- `beside review` works in a Jujutsu (jj) repository without Git, as
+  leaf 0.21.2 does; `--staged` there says jj has no staging area.
 - `beside doctor` lists leaf's own agent skills and plan-review hooks
   (from `leaf agent setup`) when they're installed.
-- The agent skill says which of leaf's skills and beside's commands to
-  use: `beside review` over `leaf-review`, `beside view` for designs,
-  `beside show` for a plan to read and `leaf plan` for a plan to sign off.
-  It and the README say that panes leaf opens itself, such as the editor
-  `e` opens from a review, aren't beside's to close.
-- The README and `beside help view` mention what leaf now opens: 3D
-  models (GLB, FBX, OBJ, STL, USDZ), `.mdx`, boards and designs.
+
+### Changed
+
+- A `beside run` pane whose command fails stays open, so you see why,
+  however long the command ran. Before, Rex kept it only when the command
+  failed within a quarter of a second. A success or a stop still closes
+  it, and `-k` still keeps it.
 - `beside review` with leaf 0.16 or later opens `leaf review` instead of
   `leaf diff`: you also note whole files and the whole change, and send
   the review with a verdict. `beside review -w` then prints
@@ -54,27 +78,54 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.3.0"` ranges match
   leaf's review, every note under its file; `--json` adds `verdict` and
   `review`. Closing leaf without a verdict or a comment is
   `Nothing reviewed`.
-- `beside review --branch` reviews the branch and its uncommitted changes
-  against its merge base, and `--base REF` against REF, with leaf (or a
-  `review_tool` with `branch` and `base` scopes). The palette's
-  "This branch vs main" uses it with leaf, so uncommitted changes show too.
-- `beside review` works in a Jujutsu (jj) repository without Git, as
-  leaf 0.21.2 does; `--staged` there says jj has no staging area.
+- `beside run LABEL` without `--` and a command is a usage error. Before,
+  it showed a file named LABEL as Markdown (or created `LABEL.md`).
+- `beside` keeps its help text and some helpers in `libexec/`, next to
+  `bin/`, and finds them through the link `install.sh` makes. A copy of
+  `bin/beside` on its own, without the checkout, now stops with a message
+  saying so.
+- The agent skill says which of leaf's skills and beside's commands to
+  use: `beside review` over `leaf-review`, `beside view` for designs,
+  `beside show` for a plan to read and `leaf plan` for a plan to sign off.
+  It and the README say that panes leaf opens itself, such as the editor
+  `e` opens from a review, aren't beside's to close.
+- The README and `beside help view` mention what leaf now opens: 3D
+  models (GLB, FBX, OBJ, STL, USDZ), `.mdx`, boards and designs.
+- The README is shorter. The full command guide, the agent setup and
+  troubleshooting moved to `docs/`.
+- The README's Amber example installs 0.4.x. The `^0.1.0` range it showed
+  before stayed on 0.1.0. Change it in your `init.lua` too, then run
+  `amber update`.
+- `make test-scratch` runs the tests on a Rex server of their own, and CI
+  runs them all that way with the latest stable Rex.
+- The module's protocol is 5. Run `rex config reload` after updating.
+
+### Fixed
+
+- A command that reports a status of its own to Rex (`blocked` at a
+  question, `done` after a step) still counts as running until it exits.
+  Before, `beside run` with its label replaced it and `beside close` closed
+  it without `--force`, and after `done`, `error` or `idle`, `--timeout` with
+  `-w` or `beside wait` was ignored. `beside status` shows such a pane as
+  `running`, or `blocked` while it waits for you.
+- A command that has only just started counts as running: `beside run`
+  with its label no longer replaces it without `--force`, and closing the
+  finished panes keeps it. Before, on a busy machine, it counted as
+  finished until it first reported its state.
+- A review tool that fails keeps its pane open with the error, however
+  long it ran first, and `beside review -w` says it failed. Before, one
+  that took longer than a quarter of a second to fail lost its pane, and
+  the review said nothing was reviewed.
+- A review pane no longer sometimes stays open and finished after a review on
+  a busy machine.
 - Two `beside` calls no longer write the state file at once. Before, a
   call that stalled long enough to have its lock broken could take the
   lock back from the call that broke it, and panes it recorded could be
   lost.
-- `beside run LABEL` without `--` and a command is a usage error. Before,
-  it showed a file named LABEL as Markdown (or created `LABEL.md`).
-- `beside close` and `beside move` report success when only recording the
-  change fails: they warn on stderr instead of exiting 1 over a pane that
-  did close or move. A later `beside move` and Show Hidden Pane go by where
-  Rex shows the pane, so such a failure doesn't strand it.
+- `beside close` reports success when only recording the change fails. It
+  warns on stderr instead of exiting 1 over a pane that did close.
 - A save whose lock another call broke while it was slow tries once more,
   so replacing a pane no longer closes both the old and the new one then.
-- `beside move LABEL -p PLACE` into a full place where the pane already
-  is leaves it there with a note, instead of trying to move it beside
-  itself.
 - `beside suggest` no longer undoes what a `beside next` running at the
   same time recorded, which made `next` report the same output twice.
 - `beside edit FILE:LINE` with VS Code, Cursor, Codium or Windsurf opens
@@ -83,78 +134,21 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.3.0"` ranges match
 - `beside edit` with Neovim refuses while another editor's pane is open,
   with the same message as other editors. A Neovim pane that opened but
   couldn't open every file says so in a note instead of failing.
-- The palette's Show Hidden Pane no longer fails when a pane opens at the
-  same moment, and its View File Beside refuses a `file_viewer` from
-  `setup{}` (which has no picker) instead of starting it without a file.
-- `beside doctor` no longer warns about a missing Codex hook when
-  `~/.agents` exists but Codex isn't installed.
-- `beside help close` no longer says closing a pane by label needs
-  `--force` while it runs; it never did.
-- New agent feature `prompts` (on by default; `setup{ agent = { prompts = false } }`
-  turns it off): a command that asks the user something (a `[y/N]`,
-  `sudo`, a password, an interactive login) runs in a pane below them.
-  The agent says what it asks and what the choices mean, leaves the
-  answer to the user, then checks the result.
-- `beside help beside` shows the list of commands, as `beside help` does,
-  instead of saying there is no command `beside`.
-- `beside` keeps its help text and the helpers only some commands need in
-  `libexec/`, next to `bin/`, and finds them through the link `install.sh`
-  makes. A copy of `bin/beside` on its own, without the checkout, now
-  stops with a message saying so. Commands behave as before.
-- A `beside run` pane whose command fails stays open, so you see why,
-  however long the command ran. Before, Rex kept it only when the command
-  failed within a quarter of a second. A success or a stop still closes
-  it, and `-k` still keeps it.
-- A command that has only just started counts as running: `beside run`
-  with its label no longer replaces it without `--force`, and closing the
-  finished panes keeps it. Before, on a busy machine, it counted as
-  finished until it first reported its state.
-- A hidden pane whose command succeeded no longer sometimes stays, minimized
-  and finished, on a busy machine. The job that closes it could die from
-  the pane's hangup before it began to ignore it; the same goes for a
-  review pane closing after a review.
-- A review tool that fails keeps its pane open with the error, however
-  long it ran first, and `beside review -w` says it failed. Before, one
-  that took longer than a quarter of a second to fail lost its pane, and
-  the review said nothing was reviewed.
-- New agent feature `hidden` (on by default; `setup{ agent = { hidden = false } }`
-  turns it off): agents run background work only they read in a hidden
-  pane, and say when a failure brings one into view.
-- `beside run` and `beside watch` take `-p hidden`: the pane opens in a
-  minimized floating layer of your tab, out of sight. It closes when its
-  command succeeds (or a watch settles, or either is stopped); when the
-  command fails, it comes into view by itself without taking focus. `-k`
-  keeps a succeeded or stopped one, still hidden; `-w` reads its output, then closes
-  it. `beside status` marks such panes `[hidden]`. `--bar` can't be hidden.
-- `beside move LABEL -p PLACE` brings a pane started with `-p hidden` into
-  view (`-p right` or `-p below`) or hides it again (`-p hidden`), keeping
-  its command running. Panes started visible can't be moved.
-- The palette's Show Hidden Panes… (`beside_show_hidden`) lists the tab's
-  hidden panes and brings the one you pick into view with the cursor, with
-  no key of its own.
-- On a Rex without floating layers, `-p hidden` says it needs a newer Rex
-  instead of failing with Rex's raw error.
-- When the module loaded in Rex is too old for what a command sends,
-  beside says to run `rex config reload` instead of only showing the
-  module's error.
-- The help and README no longer say Rex keeps a pane open whenever its
-  command fails: it keeps one only after a failure within a quarter of a
-  second.
-- The module's protocol is 4: status lines gained the pane's place and
-  whether it was started hidden, `beside_run` takes `place=hidden`,
-  `beside_review` takes `scope=branch` and `base`, and there is a new
-  `beside_move` action. Run `rex config reload` after
-  updating.
-- `beside play FILE|URL|WORDS...` plays an audio file, a YouTube,
-  SoundCloud, Bandcamp or Spotify link, or the best match for some words
-  in leaf, in a `music` pane just big enough for the player's controls:
-  a strip below you or a column beside you, whichever takes less of your
-  pane. Another one replaces it in the same slot. The
-  palette's Play Music Beside… asks what to play.
+- The palette's View File Beside refuses a `file_viewer` from `setup{}`
+  (which has no picker) instead of starting it without a file.
 - `beside agents` finds an agent while it runs another program in its
   pane, such as `git` or a test, and knows the Antigravity CLI (`agy`)
   and OpenCode started from its npm package. Handoffs find such an
   agent's conversation too.
+- When the module loaded in Rex is too old for what a command sends,
+  beside says to run `rex config reload` instead of only showing the
+  module's error.
+- `beside doctor` no longer warns about a missing Codex hook when
+  `~/.agents` exists but Codex isn't installed.
+- `beside help close` no longer says closing a pane by label needs
+  `--force` while it runs; it never did.
+- `beside help beside` shows the list of commands, as `beside help` does,
+  instead of saying there is no command `beside`.
 
 ## 0.3.0 (2026-12-04)
 
