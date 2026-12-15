@@ -49,10 +49,8 @@ jobs:
       - name: Lint
         run: make lint
 
-  # The pane tests need a running Rex server, so CI runs what doesn't: the
-  # installer and version tests, the unit tests, and the pane logic against
-  # a fake Rex (tests/unit_fake.lua) under LuaJIT. Run `make test` locally
-  # before merging.
+  # What needs no Rex: the installer and version tests, the unit tests, and
+  # the pane logic against a fake Rex (tests/unit_fake.lua) under LuaJIT.
   test:
     strategy:
       matrix:
@@ -65,3 +63,16 @@ jobs:
           if command -v brew >/dev/null; then brew install luajit; else sudo apt-get install -y luajit; fi
       - name: Offline tests
         run: make test-offline
+
+  # Every test, on a server of their own, with the latest stable Rex.
+  rex:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install LuaJIT and Neovim
+        run: brew install luajit neovim
+      - name: Install Rex
+        run: sh tests/ci/install-rex.sh "$RUNNER_TEMP/rex"
+      - name: All tests
+        run: make test-scratch

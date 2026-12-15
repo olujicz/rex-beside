@@ -113,6 +113,20 @@ for state in blocked 'done'; do
     cli close own || rp_fail "own $state: close"
 done
 
+# --asks: blocked while it runs (Rex marks the tab), and still running.
+cli run --asks ask -- sh -c 'sleep 4; exit 5' >/dev/null || rp_fail "ask: start"
+rp_wait "cli status ask | grep -q '^ask  *blocked.*Waiting for you: sh'" 10 || rp_fail "ask: $(cli status ask)"
+status=$(rex api call "com.superlogical.terminal.program_status" \
+    "{\"session_id\":\"$RP_SESSION\",\"block_id\":\"$(cli status ask | grep -o 'block:[^ ]*')\"}")
+printf '%s' "$status" | jq -e '.records[0] | .state == "blocked" and .kind == "question"' >/dev/null ||
+    rp_fail "ask: reported $status"
+cli run ask -- true >/dev/null 2>&1 && rp_fail "ask: replaced while it asks"
+cli wait ask --timeout 1 >/dev/null 2>&1
+[ $? -eq 75 ] || rp_fail "ask: wait --timeout"
+cli wait ask >/dev/null 2>&1
+[ $? -eq 5 ] || rp_fail "ask: exit status"
+cli status ask | grep -q '^ask  *error' || rp_fail "ask: after it ended: $(cli status ask)"
+
 # Usage errors.
 cli run --timeout 5 l -- true >/dev/null 2>&1
 [ $? -eq 2 ] || rp_fail "--timeout without -w"

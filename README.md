@@ -151,21 +151,26 @@ All three plugins also bring a hook (`hooks/hooks.json` for Claude Code and
 Codex, `hooks.json` for Antigravity) that runs at the start of each session.
 In a Rex pane it tells the agent to use beside on its own, without waiting to
 be asked, and lists the [agent features](#agent-features) you turned off.
-Outside Rex it prints nothing (an empty `{}` for Antigravity). Codex asks you
+For Claude Code and Codex a second hook notes your files when you send a
+prompt, for `beside review --turn`, and for Claude Code a third one can
+[wake it](#wake-an-idle-agent).
+Outside Rex they do nothing (the first prints an empty `{}` for Antigravity). Codex asks you
 to trust a new hook once before it runs it.
 
 #### Without a plugin marketplace
 
 Run `install.sh --skills`. For each agent you have installed, it links the
 skill into `~/.claude/skills` (Claude Code), `~/.agents/skills` (Codex) or
-`~/.gemini/config/skills` (Antigravity), and adds the session-start hook to
+`~/.gemini/config/skills` (Antigravity), and adds the hooks to
 `~/.claude/settings.json`, `~/.codex/hooks.json` or
 `~/.gemini/config/hooks.json` once, leaving the rest of the file as it is.
-`--uninstall` takes the hook out again.
+`--uninstall` takes them out again.
 
-Adding the hook needs `jq`. Without it, or when a file isn't valid JSON,
-the installer says so and you add the hook yourself. Claude Code and Codex
-use the same form; use the path to your checkout:
+Adding the hooks needs `jq`. Without it, or when a file isn't valid JSON,
+the installer says so and you add them yourself. Claude Code and Codex
+use the same form; use the path to your checkout (`UserPromptSubmit` with
+`hooks/turn-start.sh` goes next to this one, and
+[hooks/wake.json](hooks/wake.json) shows the two for waking Claude Code):
 
 ```json
 {
@@ -279,6 +284,16 @@ beside move devserver -p hidden   # back into its minimized float
 Only panes started with `-p hidden` can be moved: Rex decides when a pane
 opens whether it closes when its command ends. One moved into view keeps
 that behaviour: it closes when its command succeeds and stays when it fails.
+
+### Commands that ask you
+
+A command that will ask you something gets `--asks`. Its pane then reports
+`blocked` instead of `working` until it exits, so Rex marks the tab as
+waiting for you:
+
+```sh
+beside run login --asks -p below -- gh auth login
+```
 
 ### Slow commands
 
@@ -414,6 +429,7 @@ palette, Play Music Beside… asks what to play.
 beside review -w                        # review uncommitted changes, then print the comments
 beside review -w --commits main..HEAD   # review commits instead
 beside review -w --branch               # this branch, uncommitted changes too, against its merge base
+beside review -w --turn                 # only what changed since your last prompt
 beside review --comments                # the comments so far, without waiting
 ```
 
@@ -433,6 +449,12 @@ Looks good otherwise.
 src/app.ts:42 (new)
 Handle the empty list here.
 ```
+
+`--turn` compares the files as they are now with how they were when you last
+sent a prompt in that pane, committed or not. The turn-start hook notes that
+(for Claude Code and Codex, in the Git repository the agent runs in) as a
+commit no branch holds, which Git removes by itself later. It leaves your
+index, branches and files alone. Any tool that reviews commits can show it.
 
 The first line lets an agent tell "approved" from "closed without looking"
 (`Nothing reviewed: ...`). In leaf you also note whole files and the whole
@@ -685,11 +707,12 @@ require("rex-beside").setup{
     files = true,      -- open files for you with beside edit or view
     agents = true,     -- check for other agents before editing; clean up worktrees
     threads = true,    -- hand off a conversation or resume a captured thread
+    wake = false,      -- wake an idle Claude Code session when a pane it opened ends
   },
 }
 ```
 
-All are on unless you set one to `false`. With a feature off, an agent does
+All but `wake` are on unless you set one to `false`. With a feature off, an agent does
 what it would without rex-beside and uses that feature only when you ask
 for a pane. Your own `beside` commands keep every feature. `beside doctor`
 lists them (`beside doctor --features` lists only them); the session-start hook hands that list to agents.
@@ -697,6 +720,19 @@ lists them (`beside doctor --features` lists only them); the session-start hook 
 The other options (`ratio`, `review_ratio`, `markdown_viewer`, `file_viewer`,
 `review_tool`) are in
 [docs/configuration.md](docs/configuration.md).
+
+### Wake an idle agent
+
+An agent hears how a pane ended only while it waits for it. With
+`wake = true`, Claude Code also hears about it after its turn has ended: when
+a `run`, a `watch` or a `review` it opened ends, a new turn starts with a
+line such as `tests: error, Exit 1 after 42s`. Results it already read and
+commands you stopped don't wake it. It is off by default because each wake
+is a turn you didn't ask for.
+
+Waking goes through Claude Code's own background hooks, so nothing is
+typed into its pane. beside wakes no other agent; those can ask with
+`beside news`.
 
 ## Troubleshooting
 
@@ -746,6 +782,8 @@ rex-beside runs on your machine and sends nothing anywhere itself.
 - The state file holds pane IDs, labels and places. For the shared shell
   it also keeps its prompt and the few hundred bytes of text before where
   it last read, to find its place again.
+- The turn-start hook keeps a snapshot of your files in your repository's own
+  `.git` folder, where Git later removes it. It is never pushed.
 - A database password from `PGPASSWORD` goes to a file only you can read,
   which the viewer pane deletes as it starts.
 
@@ -763,7 +801,8 @@ make lint    # StyLua, lua-language-server, shfmt, shellcheck, Prettier
 make test    # all tests; needs a running local Rex server
 ```
 
-CI runs the lint and `make test-offline` (the tests that need no Rex).
+CI runs the lint, `make test-offline` (the tests that need no Rex) and
+`make test-scratch` (every test on a Rex server of its own).
 [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, checks and releases;
 [docs/architecture.md](docs/architecture.md) explains how the parts fit
 together.

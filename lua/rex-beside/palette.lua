@@ -486,8 +486,9 @@ end
 
 -- Review choices: uncommitted changes, staged ones when the tool can
 -- review them, and the branch against base when there is one: with its
--- uncommitted changes when the tool can, else its commits.
-function Palette.review_scope_items(tool, base, current)
+-- uncommitted changes when the tool can, else its commits. turn: whether
+-- the caller's last prompt was noted, to offer what changed since.
+function Palette.review_scope_items(tool, base, current, turn)
     local items = {
         {
             id = "worktree",
@@ -496,6 +497,14 @@ function Palette.review_scope_items(tool, base, current)
             icon = "document",
         },
     }
+    if turn and tool.scopes.commits then
+        items[#items + 1] = {
+            id = "turn",
+            title = "Last turn",
+            subtitle = "Since your last prompt in this pane",
+            icon = "document",
+        }
+    end
     if tool.scopes.staged then
         items[#items + 1] = { id = "staged", title = "Staged changes", icon = "document" }
     end
@@ -531,7 +540,12 @@ function Palette.review_menu(ctx, args)
     local scope = Palette.picked(rex.ui.pick({
         title = "Review Changes Beside",
         confirm = "Review",
-        items = Palette.review_scope_items(tool, base, current),
+        items = Palette.review_scope_items(
+            tool,
+            base,
+            current,
+            Review.turn_start(ctx.block_id, cwd, args.search_path) ~= nil
+        ),
     }))
     if not scope then return nil end
     local chosen = {}

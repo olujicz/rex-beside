@@ -14,7 +14,8 @@ Config.default_ratio = default_ratio
 
 -- What agents use on their own, as the skill's sections name them. All are
 -- on; setup{ agent = { NAME = false } } turns one off, and agents then use
--- it only when the user asks for a pane.
+-- it only when the user asks for a pane. One marked off_by_default is the
+-- other way round: agent = { NAME = true } turns it on.
 local agent_features = {
     { "changes", "show your changes and diffs with beside review" },
     { "plans", "plans and reports you write in the Markdown pane" },
@@ -26,10 +27,22 @@ local agent_features = {
     { "files", "open files for the user with beside edit or view" },
     { "agents", "check for other agents before editing; clean up worktrees" },
     { "threads", "hand off a conversation or resume a captured thread" },
+    {
+        "wake",
+        "wakes an idle Claude Code session when a pane it opened ends",
+        off_by_default = true,
+    },
 }
 local known_features = {}
 for _, f in ipairs(agent_features) do
-    known_features[f[1]] = true
+    known_features[f[1]] = f
+end
+
+-- Whether the feature name is on in config (nil before setup).
+function Config.feature_on(config, name)
+    local set = ((config or {}).agent or {})[name]
+    if set == nil then return not known_features[name].off_by_default end
+    return set
 end
 
 local function check_agent(v, warn)
@@ -42,7 +55,12 @@ local function check_agent(v, warn)
         if not known_features[name] then
             warn("unknown agent feature " .. tostring(name))
         elseif type(on) ~= "boolean" then
-            warn(("agent.%s must be true or false; leaving it on"):format(name))
+            warn(
+                ("agent.%s must be true or false; leaving it %s"):format(
+                    name,
+                    known_features[name].off_by_default and "off" or "on"
+                )
+            )
         else
             agent[name] = on
         end
@@ -62,9 +80,10 @@ end
 -- What --features prints: NAME, on or off, and what it covers, one
 -- tab-separated line per feature.
 function Config.features_report(config)
-    local agent, lines = config.agent or {}, {}
+    local lines = {}
     for i, f in ipairs(agent_features) do
-        lines[i] = table.concat({ f[1], agent[f[1]] == false and "off" or "on", f[2] }, "\t")
+        lines[i] =
+            table.concat({ f[1], Config.feature_on(config, f[1]) and "on" or "off", f[2] }, "\t")
     end
     return table.concat(lines, "\n")
 end

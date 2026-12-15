@@ -17,6 +17,8 @@ Rex server.
 | `reveal.lua`            | `rex do`, by run.sh | Brings a hidden pane whose command failed into view.                    |
 | `watch.sh`              | a side pane         | Runs a `beside watch` status command until it settles, under `run.sh`.  |
 | `status.sh`             | a side pane         | Sourced by both: the OSC 7501 report of a pane's state and progress.    |
+| `snapshot.sh`           | hooks, the server   | Prints a commit of a repository's files as they are, for `--turn`.      |
+| `hooks/`                | the agent           | Start-of-session note, turn snapshots and waking Claude Code.           |
 | `database.sh`           | a side pane         | Reads and deletes a database URL's file, then runs leaf on the URL.     |
 | `skills/rex-beside/`    | the agent           | Tells coding agents when and how to use `beside`.                       |
 
@@ -37,7 +39,7 @@ it finds next to its own folder through the link `install.sh` made:
 | ------------ | -------------------------------------------------------------------------------------------------------- |
 | `help.txt`   | The help: the section after `[run]` is `beside help run`, the one after `[beside]` is `beside help`.     |
 | `client.lua` | The client `rex_call` runs with `rex do` (see below), and the printers that format results for commands. |
-| `wait.sh`    | Waiting: `-w`, `wait`, `review -w`, `review --comments` and `next`.                                      |
+| `wait.sh`    | Waiting: `-w`, `wait`, `review -w`, `review --comments`, `next` and `news`.                              |
 | `keys.sh`    | `beside keys`: printing, adding and removing the block of key bindings.                                  |
 | `doctor.sh`  | `beside doctor`'s checks that need no Rex server.                                                        |
 
@@ -81,6 +83,7 @@ never through a local copy made when the module loads.
 | `palette`  | Asking for arguments when an action runs from the palette or a key, and the file pickers. |
 | `review`   | `review`: review tool adapters, the review record, comment output.                        |
 | `cowork`   | `cowork`, `suggest`, `next`: the shared shell, read from outside.                         |
+| `news`     | `news`: which panes the caller opened have ended, for the wake hook.                      |
 | `threads`  | `handoff`, `resume`: Atuin's agent threads, continued in a pane beside the caller.        |
 
 ## A call from start to end
@@ -170,6 +173,7 @@ The file is a JSON array with one entry per pane:
 | `session_id`               | The Rex session.                                                        |
 | `block_id`                 | The pane.                                                               |
 | `window_id`                | The tab it was opened in.                                               |
+| `owner`                    | The pane that opened it, for `beside news`.                             |
 | `place`                    | `right`, `below` or `hidden` (`right` for the cowork shell too).        |
 | `hidden`, `layer_id`       | A pane started hidden (kept); the float holding it while hidden.        |
 | `detail`                   | What `beside status` shows while the pane has no status.                |
@@ -465,6 +469,33 @@ instead of "nothing reviewed".
 `beside close editor` asks Neovim for unsaved buffers first and refuses
 if there are any or it doesn't answer. It always refuses another editor,
 since it can't check it.
+
+`--turn` is a commits review. `hooks/turn-start.sh` runs when the user sends
+a prompt: `snapshot.sh` adds the working tree to a copy of the index, writes
+it as a commit no ref points to, and the hook notes that commit in
+`rex-beside/turn-BLOCK` in the repository's Git folder (each worktree has
+its own). `beside_review` takes a second snapshot with the first as its
+parent and reviews `FIRST..SECOND`, so it works with every tool that has a
+`commits` scope. The Git folder, not the state folder, holds the note because
+the hook and the Rex server may disagree about `$XDG_STATE_HOME`.
+
+## News
+
+With setup's `wake` feature on, `run.sh` gets `BESIDE_NEWS`, the folder
+`news/OWNER` beside the state file, OWNER being the pane that opened it. When
+its command ends on its own, it moves a one-line file named after its own
+pane there. `beside_news` reads and removes those files and says whether a
+pane of that owner still runs. Reading a result (`wait_pane`,
+`beside_review_comments`) removes its file, since the caller knows.
+
+`beside news -w` looks in the folder every 2 seconds and asks Rex only when
+a file is there, or once a minute. It ends when nothing runs any more, when
+the program that ran the hook is gone, or when a later `news -w` wrote its
+process ID to `.waiter`: each turn's end starts one. `hooks/wake.sh` runs it
+as Claude Code's `Stop` and `StopFailure` hook with `asyncRewake`, where exit
+2 starts a turn with the hook's stderr. Codex reads `hooks/hooks.json` too
+and would run such a hook in the foreground, so it is in `hooks/wake.json`,
+which only Claude Code's manifest names.
 
 ## Cowork shell
 

@@ -15,7 +15,7 @@ version=0.3.0
 # What this script and the module loaded in Rex must agree on: the actions,
 # their arguments and results. Raise it, with M.protocol in core.lua, when
 # they change in a way an older module or script can't handle.
-protocol=4
+protocol=5
 # Set by some commands only; never taken from the environment.
 pgpassword=''
 
@@ -129,7 +129,7 @@ dur_secs() {
 # are gone; only --features stays, for session-start hooks of 0.1.0.
 sub=''
 case ${1:-} in
-    run | watch | wait | show | view | play | edit | review | status | close | move | cowork | suggest | next | agents | handoff | resume | keys | doctor | version | help)
+    run | watch | wait | show | view | play | edit | review | status | close | move | cowork | suggest | next | news | agents | handoff | resume | keys | doctor | version | help)
         sub=$1
         shift
         case ${1:-} in
@@ -185,7 +185,7 @@ case ${1:-} in
         ;;
 esac
 
-mode='' keep='' kflag='' wait='' pos='' run='' place='' tmo='' fix='' peek=''
+mode='' asks='' keep='' kflag='' wait='' pos='' run='' place='' tmo='' fix='' peek=''
 suggestion='' comments='' finished='' watch='' every='' until_cmd='' fail_cmd='' progress_cmd='' bar='' scope='' revset='' base='' all='' json='' nofocus='' force='' viewtype=''
 th_thread='' th_brief='' th_query='' th_to=''
 # Options may come before or after the one positional argument (a label or
@@ -222,6 +222,11 @@ while [ $n -gt 0 ]; do
                 run=1
                 break
             fi
+            ;;
+        --asks)
+            [ "$sub" = run ] || bad_usage
+            asks=1; shift
+            n=$((n - 1))
             ;;
         -k)
             keep=1 kflag=1; shift
@@ -286,6 +291,11 @@ while [ $n -gt 0 ]; do
         --staged)
             [ -z "$scope" ] || bad_usage
             scope=staged; shift
+            n=$((n - 1))
+            ;;
+        --turn)
+            [ -z "$scope" ] || bad_usage
+            scope=turn; shift
             n=$((n - 1))
             ;;
         --branch)
@@ -357,7 +367,7 @@ while [ $n -gt 0 ]; do
             shift
             n=$((n - 1))
             ;;
-        --close | --move | --status | --cowork | --next | --agents | --features | --doctor | --version | --wait | --view | --play | --review | --review-comments)
+        --close | --move | --status | --cowork | --next | --news | --agents | --features | --doctor | --version | --wait | --view | --play | --review | --review-comments)
             { [ -z "$mode" ] && [ -n "$sub" ] && [ "$sub" != run ] && [ "$sub" != show ]; } || bad_usage
             mode=${1#--}
             shift
@@ -432,7 +442,7 @@ if [ -n "$mode" ]; then
     # --close and --status take an optional label; nothing takes options.
     [ -z "$run$kflag$watch$every$until_cmd$fail_cmd$progress_cmd$bar" ] || bad_usage
     case $mode in handoff | resume) ;; *) [ "$pos" != - ] || bad_usage ;; esac
-    [ -z "$wait" ] || [ -n "$review" ] || bad_usage
+    [ -z "$wait" ] || [ -n "$review" ] || [ "$mode" = news ] || bad_usage
     case $mode in edit | review | view | play | handoff | resume | move) ;; *) [ -z "$place" ] || bad_usage ;; esac
     case $mode in
         close | status | edit | handoff | resume) ;;
@@ -446,6 +456,10 @@ elif [ -n "$run" ]; then
     # A watch keeps its pane anyway; its options need --watch.
     [ -z "$watch" ] || [ -z "$kflag" ] || bad_usage
     [ -n "$watch" ] || [ -z "$every$until_cmd$fail_cmd$progress_cmd$bar" ] || bad_usage
+    if [ -n "$asks" ] && [ "$place" = hidden ]; then
+        echo "beside: a command that asks you (--asks) can't be hidden" >&2
+        exit 2
+    fi
     if [ -n "$bar" ] && [ "$place" = hidden ]; then
         echo "beside: a progress bar (--bar) can't be hidden" >&2
         exit 2
@@ -511,7 +525,7 @@ rex_call() {
 }
 
 # shellcheck source=libexec/wait.sh
-case $mode in review | review-comments | wait | next) . "$lib/wait.sh" ;; esac
+case $mode in review | review-comments | wait | next | news) . "$lib/wait.sh" ;; esac
 
 case $mode in
     review)
@@ -537,6 +551,7 @@ case $mode in
         ;;
     wait) wait_label "$label" ;;
     next) wait_next ;;
+    news) wait_news ;;
     view)
         case $label in
             http://* | https://*) target=$label ;;
@@ -673,6 +688,7 @@ if [ -n "$run" ]; then
     set -- "$@" label="$label" cwd="$PWD" search_path="$PATH"
     [ -z "$force" ] || set -- "$@" force=1
     [ -z "$keep" ] || set -- "$@" keep=1
+    [ -z "$asks" ] || set -- "$@" asks=1
     [ -z "$place" ] || set -- "$@" place="$place"
     if [ -n "$watch" ]; then
         set -- "$@" watch=1

@@ -3,6 +3,7 @@
 -- whichever tool was used.
 local core = require("rex-beside.core")
 local Review = core.module("review")
+local News = core.module("news")
 local Panes = core.module("panes")
 local State = core.module("state")
 local Viewer = core.module("viewer")
@@ -610,8 +611,53 @@ local function runner(repo, search_path)
     end
 end
 
+local function git_line(repo, search_path, ...)
+    local ok, result = core.exec_ok({ Viewer.git(search_path), "-C", repo, ... })
+    return ok and (result.stdout:gsub("\n$", "")) or nil
+end
+
+-- The commit the turn-start hook noted for the pane block_id in repo: its
+-- files when the user last sent that pane's agent a prompt. nil when there
+-- is none.
+function Review.turn_start(block_id, repo, search_path)
+    local dir = git_line(repo, search_path, "rev-parse", "--absolute-git-dir")
+    local file = dir and io.open(dir .. "/rex-beside/turn-" .. block_id:gsub("[^%w-]", "_"), "r")
+    if not file then return nil end
+    local commit = (file:read("*a") or ""):match("^%x+")
+    file:close()
+    return commit
+        and git_line(repo, search_path, "rev-parse", "--verify", "--quiet", commit .. "^{commit}")
+end
+
+-- The last turn's changes as a revset: from its start to a snapshot of the
+-- files as they are now. Raises when there is nothing to review.
+local function turn_revset(ctx, repo, search_path)
+    local start = Review.turn_start(ctx.block_id, repo, search_path)
+    if not start then
+        error(
+            "no prompt was noted for this pane in "
+                .. repo
+                .. ": --turn needs the turn-start hook (the plugin's, or install.sh --skills) and a prompt sent since",
+            0
+        )
+    end
+    local env = search_path and { PATH = search_path } or nil
+    local ok, taken = core.exec_ok(
+        { "/bin/sh", core.snapshot_script, repo, start },
+        { env = env, timeout = 30 }
+    )
+    if not ok then
+        error("couldn't snapshot " .. repo .. ": " .. ((taken or {}).stderr or ""), 0)
+    end
+    local now = taken.stdout:gsub("\n$", "")
+    local function tree(commit) return git_line(repo, search_path, "rev-parse", commit .. "^{tree}") end
+    if tree(start) == tree(now) then error("nothing changed since the last prompt", 0) end
+    return start .. ".." .. now
+end
+
 -- Opens a review of the caller's changes beside it. args: scope?
--- (worktree, staged, commits or branch; default worktree), revset?, base?
+-- (worktree, staged, commits, branch or turn: the changes since the user's
+-- last prompt, reviewed as commits; default worktree), revset?, base?
 -- (a branch review's base), cwd?, search_path?, focus? ("0" keeps focus
 -- here), place?. Returns { block_id, tool, note? }.
 function Review.open_review(ctx, args)
@@ -619,20 +665,28 @@ function Review.open_review(ctx, args)
     local cwd = args.cwd or core.caller_cwd(ctx)
     local repo, kind = repo_of(cwd, args.search_path)
     local scope = args.scope or "worktree"
-    if not scope_names[scope] then error("scope must be worktree, staged, commits or branch", 0) end
+    local what = scope
+    if scope ~= "turn" and not scope_names[scope] then
+        error("scope must be worktree, staged, commits, branch or turn", 0)
+    end
     if scope == "staged" and kind == "jj" then
         error("jj has no staging area; review without --staged", 0)
     end
+    if scope == "turn" and kind == "jj" then error("--turn needs a git repository", 0) end
     local tool = Review.resolve_review_tool(
         (core.M.config or {}).review_tool,
         function(name) return Viewer.find_executable(name, args.search_path) end
     )
-    local argv = Review.review_open_argv(tool, scope, args.revset, args.base)
+    local revset = args.revset
+    if scope == "turn" then
+        scope, revset = "commits", turn_revset(ctx, repo, args.search_path)
+    end
+    local argv = Review.review_open_argv(tool, scope, revset, args.base)
     local record = {
         tool = tool.custom or tool.name,
         repo = repo,
         scope = scope,
-        revset = args.revset,
+        revset = revset,
         base = args.base ~= "" and args.base or nil,
         opened_at = os.date("!%Y-%m-%dT%H:%M:%S"),
     }
@@ -652,7 +706,10 @@ function Review.open_review(ctx, args)
         -- Wrapped: a tool that fails keeps its pane, so the error shows
         -- and review_comments reports it instead of "nothing reviewed".
         wrap = true,
-        detail = ("Reviewing %s changes with %s"):format(scope, tool.name),
+        detail = ("Reviewing %s changes with %s"):format(
+            what == "turn" and "the last turn's" or what,
+            tool.name
+        ),
         fields = { review = record },
     })
     if not opened then
@@ -720,6 +777,7 @@ function Review.review_comments(ctx, args)
     if core.truthy(args.if_closed) and review_running(ctx, block_id) then
         return { open = true, block_id = block_id }
     end
+    News.seen(ctx, block_id)
     local tool = Review.resolve_review_tool(
         record.tool,
         function(name) return Viewer.find_executable(name, args.search_path) end

@@ -7,6 +7,7 @@ local Config = core.module("config")
 local Cowork = core.module("cowork")
 local Editor = core.module("editor")
 local Layout = core.module("layout")
+local News = core.module("news")
 local State = core.module("state")
 local terminal = core.terminal
 
@@ -71,22 +72,23 @@ Panes.bar_rows = 4
 local own_app = "beside"
 
 -- Whether the pane's own process still runs.
-local function process_runs(ctx, block_id)
+function Panes.process_runs(ctx, block_id)
     local process = core.terminal_call("process", ctx.session_id, block_id)
     return process ~= nil and process.child ~= nil
 end
 
 -- True while a command pane rex-beside opened still runs its command:
--- run.sh reports working. Viewers, editors and reviews aren't commands.
+-- run.sh reports working, or blocked for one that asks the user. Viewers,
+-- editors and reviews aren't commands.
 function Panes.command_running(ctx, block_id, entry)
     if not entry or entry.editor or entry.review then return false end
     local state, _, _, app = core.program_state(ctx.session_id, block_id)
-    if not entry.wrapped or app == own_app then return state == "working" end
+    if not entry.wrapped or app == own_app then return state == "working" or state == "blocked" end
     -- run.sh hasn't reported yet (a busy machine, or it only just
     -- started), or the command replaced its report with one of its own
     -- (blocked at a question, done with a step): its command runs while
     -- run.sh does.
-    return process_runs(ctx, block_id)
+    return Panes.process_runs(ctx, block_id)
 end
 
 -- Raises when the pane labelled label still runs its command and force
@@ -271,6 +273,13 @@ function Panes.plan_split(ctx, st, opts, replace)
     return { place = place, note = note, anchor = anchor, split = split }
 end
 
+-- env with what run.sh needs for opts and the caller's news added.
+local function run_env(ctx, opts, env)
+    if opts.asks then env[#env + 1] = "BESIDE_ASKS=1" end
+    env[#env + 1] = News.env(ctx)
+    return env
+end
+
 -- Where a hidden pane's float sits when it comes into view, as [x, y, w,
 -- h] fractions of the tab: centred, 60% by 60%.
 Panes.hidden_bounds = { 0.2, 0.15, 0.6, 0.6 }
@@ -282,12 +291,12 @@ Panes.hidden_bounds = { 0.2, 0.15, 0.6, 0.6 }
 -- block ID and layer ID. When it can't be minimized, closes the layer
 -- again and raises.
 function Panes.open_hidden(ctx, st, opts)
-    local env = {
+    local env = run_env(ctx, opts, {
         "BESIDE_HIDDEN=1",
         "BESIDE_KEEP=" .. (opts.hidden_keep and "1" or ""),
         "BESIDE_SESSION=" .. ctx.session_id,
         "BESIDE_REVEAL=" .. core.reveal_script,
-    }
+    })
     local created, why = rex.call("session.new_layer", {
         session_id = ctx.session_id,
         window_id = st.window,
@@ -477,12 +486,13 @@ function Panes.split_pane(ctx, plan, opts)
     -- Rex keeps a pane only when its command fails within a quarter of a
     -- second. A pane run.sh reports for is kept always, and run.sh closes
     -- it unless its command failed, so a failure always shows why.
-    local env = opts.wrap and not opts.keep and { "BESIDE_CLOSE_UNLESS_FAILED=1" } or nil
+    local closes = opts.wrap and not opts.keep
     if opts.wrap then
+        local env = run_env(ctx, opts, closes and { "BESIDE_CLOSE_UNLESS_FAILED=1" } or {})
         argv = Panes.wrap_command(opts.label, opts.argv, opts.message, opts.path, env)
     end
     local options = { command = argv, cwd = opts.cwd or core.caller_cwd(ctx) }
-    if opts.keep or env then options.exit = { on_completion = false } end
+    if opts.keep or closes then options.exit = { on_completion = false } end
     local created = core.call("session.new_split", {
         session_id = ctx.session_id,
         anchor_id = plan.anchor,
@@ -522,6 +532,7 @@ function Panes.record_pane(ctx, st, block_id, place, opts, review)
         block_id = block_id,
         place = place,
         window_id = st.window,
+        owner = ctx.block_id,
         detail = opts.detail,
         bar = (opts.bar_rows or opts.bar_cols) and true or nil,
         -- Its command runs under run.sh, which reports its state.
@@ -555,7 +566,8 @@ end
 
 -- Opens argv in a new pane beside the caller and returns its block ID.
 -- opts: label, argv (list), place? (right, below or hidden), keep? (boolean),
--- wrap? (report status), message? (what it reports while it runs), path?
+-- wrap? (report status), asks? (it asks the user: report blocked while it
+-- runs), message? (what it reports while it runs), path?
 -- (the caller's PATH, with wrap), force? (replace a pane whose command
 -- still runs), cwd?, focus? (move focus to it), detail?, fields?
 -- (merged into its state entry), ratio? (percent of the caller a new
@@ -627,7 +639,13 @@ function Panes.pane_state(ctx, block_id, entry)
     -- A command's own done, error or idle isn't its end, which run.sh
     -- reports: beside wait would take it for one.
     local ended = state == "done" or state == "error" or state == "idle"
-    if ended and entry and entry.wrapped and app ~= own_app and process_runs(ctx, block_id) then
+    if
+        ended
+        and entry
+        and entry.wrapped
+        and app ~= own_app
+        and Panes.process_runs(ctx, block_id)
+    then
         return "running", msg
     end
     if state then return state, msg end

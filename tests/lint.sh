@@ -28,7 +28,7 @@ prettier_files=$(git ls-files -co --exclude-standard)
 
 # shfmt's options: POSIX sh, 4-space indents, case patterns indented.
 shfmt_opts='-p -i 4 -ci'
-shell_files=$(grep -l '^#!/bin/sh' bin/* libexec/*.sh ./*.sh tests/*.sh .githooks/* demo/*.sh demo/project/*.sh lua/rex-beside/*.sh hooks/*.sh)
+shell_files=$(grep -l '^#!/bin/sh' bin/* libexec/*.sh ./*.sh tests/*.sh tests/ci/*.sh .githooks/* demo/*.sh demo/project/*.sh lua/rex-beside/*.sh hooks/*.sh)
 
 if [ -n "$fix" ]; then
     stylua lua libexec tests types

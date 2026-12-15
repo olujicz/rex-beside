@@ -3,7 +3,7 @@
 Side panes for Rex: `bin/beside` (POSIX sh) is a thin client for the
 actions in `lua/rex-beside/` (Lua 5.1, run inside the Rex server): `init.lua`
 registers them, and each other module holds one concern (`layout`, `panes`,
-`viewer`, `markdown`, `reader`, `editor`, `agents`, `review`, `cowork`, `threads`, `palette`, `config`, `state`, shared
+`viewer`, `markdown`, `reader`, `editor`, `agents`, `review`, `cowork`, `threads`, `news`, `palette`, `config`, `state`, shared
 helpers in `core`). Shell that runs in panes lives in real files there (`run.sh`,
 `watch.sh`), never in Lua strings, so shellcheck covers it. `bin/beside`
 keeps only the option parsing and dispatch; its help text, its Lua client
@@ -46,6 +46,8 @@ stable while you switch branches.
 `make test-offline` runs the offline unit tests, the pane logic against a
 fake Rex (`tests/unit_fake.lua` with `tests/fake_rex.lua`; teach the fake
 any new Rex call you use) and the tests that need no Rex (what CI runs).
+`make test-scratch` runs every test on a Rex server of its own (what CI's
+`rex` job runs).
 `make test-stress` runs two full suites at once, twice, as several agents
 testing at once would; run it when you change how panes start, end or
 close (timing-dependent code), and before a release. A test that fails only

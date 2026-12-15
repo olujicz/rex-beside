@@ -81,6 +81,14 @@ Read [slow-work.md](slow-work.md) before you run or watch slow work: how to
 collect results within your time limit, exit codes, and recipes for
 Terraform, Kubernetes, CI and others.
 
+## After your turn ends (`wake`)
+
+When `wake` is `on` and you run in Claude Code, you may end your turn while
+your panes run: you get a new turn when one ends, with its label and status.
+Then read the result (`beside wait LABEL`, `beside review --comments`) and
+carry on. When `wake` is `off`, or in another agent, wait with `-w` or
+`beside wait` as above; `beside news` needs the feature too.
+
 ## Background work (`hidden`)
 
 Work only you read goes in a minimized float: a test run you check, a
@@ -111,7 +119,7 @@ interactive login such as `gh auth login`), or when it failed for lack of
 a TTY:
 
 ```sh
-beside run install -p below -- make install APPROVE=1
+beside run install --asks -p below -- make install APPROVE=1   # --asks marks the tab for the user
 beside wait install --timeout 30s           # 75 while it waits for an answer
 rex capture -b BLOCK-ID --trim --unwrap     # what it shows and asks
 ```

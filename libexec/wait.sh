@@ -1,6 +1,6 @@
 #!/bin/sh
 # Sourced by bin/beside: what blocks until a pane is done, for run -w,
-# watch -w, wait, review -w, review --comments and next. Expects bin/beside's
+# watch -w, wait, review -w, review --comments, next and news. Expects bin/beside's
 # rex_call and $tmo, $kflag, $all and $json.
 
 # pane_line LABEL: the status line ("label TAB state TAB detail TAB block
@@ -41,6 +41,8 @@ wait_pane() {
         rex wait "$2" >/dev/null 2>&1
         wp_status=$?
     fi
+    # Its result is being read here, so it is no news.
+    rex_call beside_news -- seen="$2" >/dev/null 2>&1
     # It also returns 1 when the pane closes first. A pane that closed
     # after its command ended (one not kept) has nothing more to show.
     if ! rex block inspect "$2" >/dev/null 2>&1; then
@@ -157,5 +159,53 @@ wait_next() {
         else
             sleep 2
         fi
+    done
+}
+
+# wait_news: beside news. Prints a line for each pane the caller opened that
+# has ended since it last asked. With -w, waits for the first while one may
+# still come: exits 75 after $tmo seconds, and 0 without a line when none of
+# its panes runs any more, a later beside news -w took over, or the program
+# that asked is gone ($BESIDE_PARENT, else the parent process).
+wait_news() {
+    nw_end='' nw_ask=0 nw_mine=''
+    [ -z "$tmo" ] || nw_end=$(($(date +%s) + tmo))
+    while :; do
+        # Asking Rex costs more than looking in the folder, so it is asked at
+        # first, when there is news, and else about once a minute: a pane
+        # the user closed leaves no news.
+        if [ $nw_ask -le 0 ]; then
+            nw_out=$(rex_call beside_news enabled pending dir text --) || exit 1
+            if [ "$(printf '%s\n' "$nw_out" | sed -n 1p)" != true ]; then
+                echo "beside: news needs setup's agent = { wake = true }" >&2
+                exit 1
+            fi
+            nw_text=$(printf '%s\n' "$nw_out" | sed 1,3d)
+            [ -z "$nw_text" ] || printf '%s\n' "$nw_text"
+            [ -n "$wait" ] && [ -z "$nw_text" ] &&
+                [ "$(printf '%s\n' "$nw_out" | sed -n 2p)" = true ] || exit 0
+            nw_dir=$(printf '%s\n' "$nw_out" | sed -n 3p)
+            if [ -z "$nw_mine" ]; then
+                { mkdir -p "$nw_dir" && printf '%s\n' $$ >"$nw_dir/.waiter"; } || exit 1
+                nw_mine=1
+            fi
+            nw_ask=30
+        fi
+        if [ -n "$nw_end" ] && [ "$(date +%s)" -ge "$nw_end" ]; then
+            echo "beside: no news yet" >&2
+            exit 75
+        fi
+        sleep 2
+        nw_ask=$((nw_ask - 1))
+        [ "$(cat "$nw_dir/.waiter" 2>/dev/null)" = $$ ] || exit 0
+        kill -0 "${BESIDE_PARENT:-$PPID}" 2>/dev/null || exit 0
+        for nw_file in "$nw_dir"/*; do
+            [ -e "$nw_file" ] || break
+            # A moment for a beside wait that is reading this result to
+            # drop it.
+            sleep 1
+            nw_ask=0
+            break
+        done
     done
 }

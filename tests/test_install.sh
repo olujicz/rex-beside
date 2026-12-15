@@ -87,6 +87,12 @@ out=$(inst_skills) || rp_fail "skills install without settings.json failed: $out
 printf '%s' "$out" | grep -qF "added the session-start hook to $settings" || rp_fail "no hook message: $out"
 inst_skills >/dev/null || rp_fail "second skills install failed"
 [ "$(ours)" = 1 ] || rp_fail "hook added twice"
+# The turn-start hook too, and the wake hook, in the background, twice.
+jq -e --arg d "$RP_REPO/hooks" '
+    (.hooks.UserPromptSubmit | length == 1 and .[0].hooks[0].command == "\"\($d)/turn-start.sh\"")
+    and ([.hooks.Stop, .hooks.StopFailure] | all(length == 1 and (.[0].hooks[0]
+        | .command == "\"\($d)/wake.sh\"" and .asyncRewake == true and .timeout == 86400)))' \
+    "$settings" >/dev/null || rp_fail "turn and wake hooks: $(cat "$settings")"
 inst_skills --uninstall >/dev/null || rp_fail "uninstall with the hook failed"
 [ "$(ours)" = 0 ] || rp_fail "uninstall left the hook"
 # Other settings and hooks stay, and a hook added by hand with a bare path
@@ -94,13 +100,14 @@ inst_skills --uninstall >/dev/null || rp_fail "uninstall with the hook failed"
 cat >"$settings" <<EOF
 {"model":"x","hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"other"}]},{"hooks":[{"type":"command","command":"$hook"}]}],"Stop":[{"hooks":[{"type":"command","command":"s"}]}]}}
 EOF
-keep=$(jq -S '.model, .hooks.Stop, .hooks.SessionStart[0]' "$settings")
+keep=$(jq -S '.model, .hooks.Stop[0], .hooks.SessionStart[0]' "$settings")
+before=$(jq -S 'del(.hooks.SessionStart[1])' "$settings")
 inst_skills >/dev/null || rp_fail "skills install over existing settings failed"
 [ "$(ours)" = 1 ] || rp_fail "hook added beside one added by hand"
-[ "$(jq -S '.model, .hooks.Stop, .hooks.SessionStart[0]' "$settings")" = "$keep" ] || rp_fail "install changed other settings"
+[ "$(jq -S '.model, .hooks.Stop[0], .hooks.SessionStart[0]' "$settings")" = "$keep" ] || rp_fail "install changed other settings"
 inst_skills --uninstall >/dev/null
 [ "$(ours)" = 0 ] || rp_fail "uninstall left the hand-added hook"
-[ "$(jq -S '.model, .hooks.Stop, .hooks.SessionStart[0]' "$settings")" = "$keep" ] || rp_fail "uninstall changed other settings"
+[ "$(jq -S . "$settings")" = "$before" ] || rp_fail "uninstall changed other settings: $(cat "$settings")"
 [ "$(jq '.hooks.SessionStart | length' "$settings")" = 1 ] || rp_fail "uninstall left an empty hook group"
 # A settings.json that is a link (dotfiles) stays a link.
 mv "$settings" "$RP_TMP/real-settings.json" && ln -s "$RP_TMP/real-settings.json" "$settings"
@@ -129,6 +136,9 @@ out=$(inst_skills) || rp_fail "skills install with Codex failed: $out"
 printf '%s' "$out" | grep -qF "added the session-start hook to $codex_hooks" || rp_fail "no Codex hook message: $out"
 inst_skills >/dev/null
 [ "$(settings=$codex_hooks ours)" = 1 ] || rp_fail "Codex hook added twice"
+# Codex can't be woken, so it gets no Stop hook.
+[ "$(jq -c '.hooks | keys' "$codex_hooks")" = '["SessionStart","UserPromptSubmit"]' ] ||
+    rp_fail "Codex hooks: $(cat "$codex_hooks")"
 [ "$(ours)" = 1 ] || rp_fail "Claude hook missing beside the Codex one"
 inst_skills --uninstall >/dev/null || rp_fail "uninstall with the Codex hook failed"
 [ "$(settings=$codex_hooks ours)" = 0 ] || rp_fail "uninstall left the Codex hook"

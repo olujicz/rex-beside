@@ -50,7 +50,7 @@ M.version = "0.3.0"
 
 -- Keep in step with protocol in bin/beside: raise both when the actions
 -- change in a way an older script or module can't handle.
-M.protocol = 4
+M.protocol = 5
 
 local places = {
     right = { direction = "horizontal", side = "after" },
@@ -294,12 +294,13 @@ end
 -- run.sh, which runs a side pane's command, watch.sh, which runs a
 -- --watch, database.sh, which opens a database URL in leaf, and
 -- reveal.lua, which run.sh runs with rex do to bring a hidden pane into
--- view, live in this folder.
+-- view, live in this folder, as does snapshot.sh, for review --turn.
 local dir = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/") or "."
 C.run_script = dir .. "/run.sh"
 C.watch_script = dir .. "/watch.sh"
 C.database_script = dir .. "/database.sh"
 C.reveal_script = dir .. "/reveal.lua"
+C.snapshot_script = dir .. "/snapshot.sh"
 
 C.M = M
 C.terminal = terminal

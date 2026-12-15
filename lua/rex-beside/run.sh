@@ -15,13 +15,24 @@
 #
 # With BESIDE_CLOSE_UNLESS_FAILED=1 (a visible pane Rex keeps after any
 # exit), a success or a stop closes the pane and a failure leaves it open.
+#
+# With BESIDE_ASKS=1 (beside run --asks) it reports blocked instead of
+# working while the command runs, so Rex marks the tab as waiting for you.
+#
+# BESIDE_NEWS is the news folder of the pane that opened this one (see
+# news.lua), set while setup's wake feature is on: a command that ends on
+# its own leaves a line there.
 label=$1 msg=$2
 shift 2
 # shellcheck source=lua/rex-beside/status.sh
 . "$(dirname "$0")/status.sh"
 # Ctrl+C stops the command, not this script, so the outcome is reported.
 trap : INT TERM
-report working "${msg:-Running $*}"
+if [ "${BESIDE_ASKS:-}" = 1 ]; then
+    report blocked "${msg:-Waiting for you: $*}" '' question
+else
+    report working "${msg:-Running $*}"
+fi
 start=$(date +%s)
 "$@"
 status=$?
@@ -31,6 +42,19 @@ case $status in
     130 | 143) report idle "Stopped after ${secs}s" ;;
     *) report error "Exit $status after ${secs}s" ;;
 esac
+# news STATE MESSAGE: leaves the line, named after this pane, in one move, so
+# a reader never sees half of it.
+news() {
+    [ -d "${BESIDE_NEWS:-}" ] || return 0
+    n_file=$BESIDE_NEWS/$(printf '%s' "$REX_BLOCK" | tr -c 'A-Za-z0-9-' '_')
+    printf '%s\t%s\t%s\n' "$(clean "$label" 60)" "$1" "$2" >"$BESIDE_NEWS/.part.$$" &&
+        mv -f "$BESIDE_NEWS/.part.$$" "$n_file"
+}
+case $status in
+    0) news 'done' "Finished in ${secs}s" ;;
+    130 | 143) ;; # the user stopped it, and knows
+    *) news error "Exit $status after ${secs}s" ;;
+esac 2>/dev/null
 # Closing the pane ends this script, so it closes only after this script
 # has exited (Rex keeps the pane until then): rex wait sees the command's
 # status, not a closed pane. The job ignores the hangup when this script

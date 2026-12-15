@@ -12,6 +12,15 @@ jq -e '.hooks.SessionStart[0].hooks[0].command | contains("${CLAUDE_PLUGIN_ROOT}
 jq -e '.["rex-beside"].SessionStart[0].command == "./hooks/session-start.sh --agy"' \
     "$RP_REPO/hooks.json" >/dev/null || rp_fail "hooks.json doesn't run the agy hook"
 
+jq -e '.hooks.UserPromptSubmit[0].hooks[0].command | contains("/hooks/turn-start.sh")' \
+    "$RP_REPO/hooks/hooks.json" >/dev/null || rp_fail "hooks/hooks.json doesn't run the turn hook"
+# Only Claude Code's manifest names the wake hook: Codex reads hooks.json
+# too, and would run a Stop hook in the foreground.
+jq -e '[.hooks.Stop, .hooks.StopFailure] | all(.[0].hooks[0] | .asyncRewake and (.command | contains("/hooks/wake.sh")))' \
+    "$RP_REPO/hooks/wake.json" >/dev/null || rp_fail "hooks/wake.json doesn't run the wake hook"
+[ "$(jq -r .hooks "$RP_REPO/.claude-plugin/plugin.json")" = ./hooks/wake.json ] || rp_fail "the plugin doesn't name wake.json"
+jq -e '.hooks | has("Stop") | not' "$RP_REPO/hooks/hooks.json" >/dev/null || rp_fail "a Stop hook in hooks.json"
+
 # A PATH with beside, and one without it (sh's own tools only).
 mkdir -p "$RP_TMP/withbin"
 ln -sf "$RP_REPO/bin/beside" "$RP_TMP/withbin/beside"
