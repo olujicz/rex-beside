@@ -23,6 +23,7 @@ Opens panes beside your Rex pane, without taking focus.
   cowork                        open a shared shell on the right
   suggest TEXT                  type TEXT at the shared shell's prompt
   next                          wait for what happens next in the shared shell
+  news                          list your panes that ended since you last asked
   agents [--peek N|BLOCK]       list the other coding agents in Rex, or
                                 print the end of one's screen
   handoff AGENT                 continue a conversation in a new agent pane
@@ -37,7 +38,7 @@ DUR is 30, 30s, 5m or 1h. Outside Rex, beside run runs CMD here (also with
 -w, but not with --timeout); everything else needs Rex. Needs
 require("rex-beside").setup{} in the Rex init.lua.
 [run]
-Usage: beside run LABEL [-p PLACE] [-k] [-w [--timeout DUR]] [--force] -- CMD [ARGS...]
+Usage: beside run LABEL [-p PLACE] [-k] [-w [--timeout DUR]] [--asks] [--force] -- CMD [ARGS...]
 
 Runs CMD in a pane labelled LABEL beside you and prints its block ID.
 One pane per LABEL per tab: running LABEL again replaces its pane once its
@@ -63,6 +64,9 @@ The pane reports working, done, error or idle to Rex's indicators.
               fails or with -k). With --timeout DUR, give up after DUR
               while CMD still runs and exit 75 (collect it later with
               beside wait LABEL)
+  --asks      CMD asks the user something (a y/N, a password, a login): until
+              it exits, the pane reports blocked instead of working, so Rex
+              marks its tab as waiting for the user. Not with -p hidden
   --force     replace a pane whose command still runs, stopping it
 [watch]
 Usage: beside watch LABEL [-p PLACE] [-w] [--force] [--every DUR] [--timeout DUR]
@@ -136,7 +140,7 @@ Neovim is shared: later files open in the same editor, keeping unsaved
 changes. The editor's label is editor. After -- every argument is a file.
 [review]
 Usage: beside review [-p PLACE] [-w [--timeout DUR]] [--no-focus]
-                     [--commits REVSET | --staged | --branch | --base REF]
+                     [--commits REVSET | --staged | --branch | --base REF | --turn]
                      [--all] [--json]
        beside review --comments [-w [--timeout DUR]] [--all] [--json]
 
@@ -145,8 +149,10 @@ Git or jj repository's uncommitted changes beside you, with focus there
 (--no-focus keeps it here). --commits REVSET reviews commits instead,
 --staged only staged changes, --branch the branch and its uncommitted
 changes against its merge base (--base REF names the base), where the
-tool can. A review that starts a column or row takes setup's review_ratio
-of your pane, else ratio. With -w, waits until the review is closed, then
+tool can. --turn reviews what changed since the user last sent a prompt in
+your pane, committed or not, in a Git repository where the turn-start hook
+ran (it comes with the plugin and install.sh --skills). A review that
+starts a column or row takes setup's review_ratio of your pane, else ratio. With -w, waits until the review is closed, then
 prints its comments: a summary line, then each comment under its file and
 line. leaf also sends a verdict (approved, approved with notes or changes
 requested) and notes on whole files and the whole change: then -w prints
@@ -158,6 +164,16 @@ the same session.
 --comments prints the comments of the review beside last opened for this
 repository, so far, without opening one; with -w, it first waits for that
 review to be closed (exit 75 after --timeout DUR).
+[news]
+Usage: beside news [-w [--timeout DUR]]
+
+Prints a line for each pane you opened with run, watch or review whose
+command has ended since you last asked: its label, done or error, and how
+it ended. Results you collected with -w or beside wait are left out, and so
+are commands the user stopped. With -w, waits for the first one; it prints
+nothing once none of your panes runs any more, and exits 75 after
+--timeout DUR. Needs agent = { wake = true } in setup{}, which also lets
+the plugin's hook wake an idle Claude Code session with the news.
 [status]
 Usage: beside status [LABEL]
 

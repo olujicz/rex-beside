@@ -40,12 +40,13 @@ make fmt            # StyLua, shfmt and Prettier
 make lint           # StyLua, lua-language-server, shfmt, shellcheck, Prettier
 make test           # every test; needs a running local Rex server and jq
 make test-offline   # the unit tests, the fake Rex tests and the tests that need no Rex
+make test-scratch   # every test, on a Rex server of its own that it starts and stops
 make test-stress    # two full suites at once, twice: finds races a busy machine shows
 ```
 
-CI runs `make lint` and `make test-offline` on macOS and Linux. It can't
-run the pane tests, so run `make test` before you open a pull request, and
-`make test-stress` when you change how panes start, end or close.
+CI runs `make lint` on macOS, `make test-offline` on macOS and Linux, and
+`make test-scratch` on macOS with the latest stable Rex. Run `make test`
+before you open a pull request, and `make test-stress` when you change how panes start, end or close.
 `tests/unit_fake.lua` runs the pane logic (placement, replacing, closing,
 the state file, the cowork shell) against `tests/fake_rex.lua`, an
 in-memory Rex, so CI covers it too; when the Lua starts using another Rex

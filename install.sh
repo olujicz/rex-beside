@@ -2,8 +2,8 @@
 # Installs rex-beside from this checkout by symlinking its files. It never
 # edits your Rex init.lua (only --uninstall takes out the block beside keys
 # --install added); it prints the line to add. With --skills it adds
-# the session-start hook to Claude Code's settings.json, Codex's
-# hooks.json and Antigravity's ~/.gemini/config/hooks.json (needs jq).
+# the hooks to Claude Code's settings.json, Codex's hooks.json and
+# Antigravity's ~/.gemini/config/hooks.json (needs jq).
 #
 # Usage: install.sh [--prefix DIR] [--config-dir DIR] [--bin-only] [--skills] [--uninstall]
 #   --prefix DIR      where the beside command goes (default ~/.local/bin)
@@ -12,10 +12,10 @@
 #   --skills          also link the agent skill into ~/.claude/skills,
 #                     ~/.agents/skills (Codex) and ~/.gemini/config/skills
 #                     (Antigravity), for the agents you have, and add the
-#                     session-start hook to ~/.claude/settings.json,
-#                     ~/.codex/hooks.json and ~/.gemini/config/hooks.json
+#                     hooks to ~/.claude/settings.json, ~/.codex/hooks.json
+#                     and ~/.gemini/config/hooks.json (session start only)
 #   --uninstall       remove the links this checkout made, the skill's and
-#                     the hook's too
+#                     the hooks too
 set -u
 
 repo=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
@@ -80,24 +80,36 @@ links() {
     return 0
 }
 
-# The session-start hook (hooks/session-start.sh), for Claude Code in its
-# settings.json, for Codex in its hooks.json (both take the same format),
-# and for Antigravity in ~/.gemini/config/hooks.json (named top-level hook
-# with a flat SessionStart list, invoked with --agy). A linked skill doesn't
-# get the plugins' hook files, so --skills adds the hook itself. jq rewrites
-# a file in place (through a link, keeping its mode), and only when it holds
+# The hooks: session-start.sh, turn-start.sh and, for Claude Code only,
+# wake.sh (hook_list), for Claude Code in its settings.json, for Codex in
+# its hooks.json (both take the same format). The first one also for
+# Antigravity in ~/.gemini/config/hooks.json (named top-level hook with a
+# flat SessionStart list, invoked with --agy). A linked skill doesn't get
+# the plugins' hook files, so --skills adds the hooks itself. jq rewrites a
+# file in place (through a link, keeping its mode), and only when it holds
 # a JSON object.
 claude_dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 codex_dir=${CODEX_HOME:-$HOME/.codex}
 agy_dir=$HOME/.gemini/config
-hook=$repo/hooks/session-start.sh
+session_hook=$repo/hooks/session-start.sh
+hook=$session_hook event=SessionStart
+
+# EVENT SCRIPT NAME JSON lines for a settings file: JSON is merged into the
+# hook's entry. Only Claude Code (hook_list claude) can be woken.
+hook_list() {
+    echo 'SessionStart session-start.sh session-start {"timeout":10}'
+    echo 'UserPromptSubmit turn-start.sh turn-start {"timeout":10}'
+    [ "$1" = claude ] || return 0
+    echo 'Stop wake.sh wake {"async":true,"asyncRewake":true,"timeout":86400}'
+    echo 'StopFailure wake.sh wake-on-failure {"async":true,"asyncRewake":true,"timeout":86400}'
+}
 # A hook entry is ours when its command is this checkout's hook, quoted or not.
 # shellcheck disable=SC2016 # $hook is jq's --arg, not the shell's
 hook_jq='def ours: ((.command? // "") | tostring | ltrimstr("\"") | rtrimstr("\"")) == $hook;
 def agy_ours: ((.command? // "") | tostring) as $c | ($c == $hook) or ($c == ("\"" + $hook + "\"")) or ($c == ($hook + " --agy")) or ($c == ("\"" + $hook + "\" --agy"));'
 
 hook_count() { # hook_count FILE
-    jq --arg hook "$hook" "$hook_jq"' [.hooks.SessionStart[]?.hooks[]? | select(ours)] | length' "$1"
+    jq --arg hook "$hook" --arg event "$event" "$hook_jq"' [.hooks[$event][]?.hooks[]? | select(ours)] | length' "$1"
 }
 
 agy_hook_count() { # agy_hook_count FILE
@@ -122,15 +134,16 @@ link_target() {
     printf '%s\n' "$lt_file"
 }
 
-# settings_edit FILE FILTER: applies the jq FILTER to FILE: into a copy
-# next to the file FILE leads to, with its mode, renamed over it only when
-# jq succeeded, so FILE is never left half written.
+# settings_edit FILE FILTER [JSON]: applies the jq FILTER, which may use
+# $event and JSON as $extra, to FILE: into a copy next to the file FILE
+# leads to, with its mode, renamed over it only when jq succeeded, so FILE
+# is never left half written.
 settings_edit() {
     if ! se_dst=$(link_target "$1") || ! se_tmp=$(mktemp "$se_dst.XXXXXX"); then
         return 1
     fi
     if cp -p "$se_dst" "$se_tmp" &&
-        jq --arg hook "$hook" "$hook_jq $2" "$1" >"$se_tmp" && mv -f "$se_tmp" "$se_dst"; then
+        jq --arg hook "$hook" --arg event "$event" --argjson extra "${3:-null}" "$hook_jq $2" "$1" >"$se_tmp" && mv -f "$se_tmp" "$se_dst"; then
         return 0
     fi
     rm -f "$se_tmp"
@@ -139,35 +152,51 @@ settings_edit() {
 
 settings_ok() { jq -e 'type == "object"' "$1" >/dev/null 2>&1; }
 
-add_hook() { # add_hook FILE
+add_hooks() { # add_hooks claude|codex FILE
     if ! command -v jq >/dev/null 2>&1; then
-        echo "Note: jq not found, so the session-start hook wasn't added to $1; see the README."
+        echo "Note: jq not found, so the hooks weren't added to $2; see the README."
         return 0
     fi
-    if [ ! -e "$1" ] && ! printf '{}\n' >"$1"; then
-        echo "install.sh: couldn't create $1" >&2
+    if [ ! -e "$2" ] && ! printf '{}\n' >"$2"; then
+        echo "install.sh: couldn't create $2" >&2
         return 1
     fi
-    if ! settings_ok "$1"; then
-        echo "install.sh: $1 isn't valid JSON, so the session-start hook wasn't added; add it by hand (see the README)" >&2
+    if ! settings_ok "$2"; then
+        echo "install.sh: $2 isn't valid JSON, so the hooks weren't added; add them by hand (see the README)" >&2
         return 1
     fi
-    [ "$(hook_count "$1")" = 0 ] || return 0
-    # shellcheck disable=SC2016 # $hook is jq's --arg, not the shell's
-    if ! settings_edit "$1" '.hooks.SessionStart = ((.hooks.SessionStart // []) + [{hooks: [{type: "command", command: ("\"" + $hook + "\""), timeout: 10}]}])'; then
-        echo "install.sh: couldn't add the session-start hook to $1" >&2
-        return 1
-    fi
-    echo "added the session-start hook to $1"
+    ah_status=0
+    while read -r event ah_script ah_name ah_extra; do
+        hook=$repo/hooks/$ah_script
+        [ "$(hook_count "$2")" = 0 ] || continue
+        # shellcheck disable=SC2016 # $hook and the others are jq's, not the shell's
+        if settings_edit "$2" '.hooks[$event] = ((.hooks[$event] // []) + [{hooks: [{type: "command", command: ("\"" + $hook + "\"")} + $extra]}])' "$ah_extra"; then
+            echo "added the $ah_name hook to $2"
+        else
+            echo "install.sh: couldn't add the $ah_name hook to $2" >&2
+            ah_status=1
+        fi
+    done <<EOF
+$(hook_list "$1")
+EOF
+    hook=$session_hook event=SessionStart
+    return $ah_status
 }
 
-remove_hook() { # remove_hook FILE
+remove_hooks() { # remove_hooks FILE
     command -v jq >/dev/null 2>&1 || return 0
     [ -f "$1" ] && settings_ok "$1" || return 0
-    [ "$(hook_count "$1")" != 0 ] || return 0
-    settings_edit "$1" '.hooks.SessionStart |= (map(.hooks |= map(select(ours | not))) | map(select((.hooks | length) > 0)))
-        | if .hooks.SessionStart == [] then del(.hooks.SessionStart) else . end' &&
-        echo "removed the session-start hook from $1"
+    while read -r event rh_script rh_name rh_extra; do
+        hook=$repo/hooks/$rh_script
+        [ "$(hook_count "$1")" != 0 ] || continue
+        # shellcheck disable=SC2016 # $event is jq's --arg, not the shell's
+        settings_edit "$1" '.hooks[$event] |= (map(.hooks |= map(select(ours | not))) | map(select((.hooks | length) > 0)))
+            | if .hooks[$event] == [] then del(.hooks[$event]) else . end' "$rh_extra" &&
+            echo "removed the $rh_name hook from $1"
+    done <<EOF
+$(hook_list claude)
+EOF
+    hook=$session_hook event=SessionStart
 }
 
 add_agy_hook() { # add_agy_hook FILE
@@ -212,8 +241,8 @@ if [ -n "$uninstall" ]; then
     links | while IFS="$tab" read -r src dst; do
         if ours "$dst"; then rm "$dst" && echo "removed $dst"; fi
     done
-    remove_hook "$claude_dir/settings.json"
-    remove_hook "$codex_dir/hooks.json"
+    remove_hooks "$claude_dir/settings.json"
+    remove_hooks "$codex_dir/hooks.json"
     remove_agy_hook "$agy_dir/hooks.json"
     # Without the module, Rex can't load a config that still requires it.
     if grep -qF -- '-- >>> rex-beside keys >>>' "$config_file" 2>/dev/null; then
@@ -251,10 +280,10 @@ $(links)
 EOF
 
 if [ -n "$skills" ] && [ -d "$claude_dir" ]; then
-    add_hook "$claude_dir/settings.json" || status=1
+    add_hooks claude "$claude_dir/settings.json" || status=1
 fi
 if [ -n "$skills" ] && [ -d "$codex_dir" ]; then
-    add_hook "$codex_dir/hooks.json" || status=1
+    add_hooks codex "$codex_dir/hooks.json" || status=1
 fi
 if [ -n "$skills" ] && [ -d "$agy_dir" ]; then
     add_agy_hook "$agy_dir/hooks.json" || status=1

@@ -236,6 +236,7 @@ eq(
         "files\ton\topen files for the user with beside edit or view",
         "agents\ton\tcheck for other agents before editing; clean up worktrees",
         "threads\ton\thand off a conversation or resume a captured thread",
+        "wake\toff\twakes an idle Claude Code session when a pane it opened ends",
     }, "\n"),
     "features report"
 )
@@ -245,6 +246,26 @@ eq(
     "features off"
 )
 eq(I.features_off({}), {}, "no features off")
+-- wake is the one feature that is off until setup turns it on.
+eq({
+    I.feature_on(nil, "wake"),
+    I.feature_on({ agent = { wake = true } }, "wake"),
+    I.feature_on({ agent = { plans = false } }, "plans"),
+    I.feature_on(nil, "plans"),
+}, { false, true, false, true }, "feature_on")
+c, w = config_of({ agent = { wake = 1 } })
+eq(w, { "agent.wake must be true or false; leaving it off" }, "bad wake")
+
+-- News of an ended pane, as beside news prints it.
+eq({
+    I.line("tests", "error", "Exit 1 after 3s"),
+    I.line("build", "done", "Finished in 9s"),
+    I.line("review", "done", "Finished in 9s"),
+}, {
+    "- tests: error, Exit 1 after 3s; beside wait tests prints its output",
+    "- build: done, Finished in 9s",
+    "- review: closed; read it with beside review --comments",
+}, "news lines")
 
 -- pick_items: name, folder, and the picker's limit.
 eq(I.pick_items("/r", { "README.md", "docs/a/b.md" }), {
@@ -374,6 +395,8 @@ eq(
     { "worktree,staged,branch", "worktree,staged" },
     "review scope items with a branch scope"
 )
+eq(I.review_scope_items(tuicr_like, nil, nil, true)[2].id, "turn", "last turn offered")
+eq(#I.review_scope_items({ scopes = { worktree = {} } }, nil, nil, true), 1, "no commits, no turn")
 eq(
     I.review_scope_items(tuicr_like, "main", "topic")[2].title,
     "This branch vs main",

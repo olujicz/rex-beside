@@ -6,5 +6,6 @@
   "homepage": "https://github.com/olujicz/rex-beside",
   "repository": "https://github.com/olujicz/rex-beside",
   "license": "MIT",
+  "hooks": "./hooks/wake.json",
   "keywords": ["rex", "terminal", "panes", "markdown"]
 }

@@ -6,6 +6,17 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.3.0"` ranges match
 
 ## Unreleased
 
+- `beside run --asks` is for a command that asks you something: its pane
+  reports `blocked` until it exits, so Rex marks the tab as waiting for you.
+- `beside review --turn` reviews only what changed since your last prompt,
+  committed or not, with any review tool that can review commits. The
+  palette offers it as "Last turn". A new hook notes your files when you
+  send a prompt: update the plugin, or run `install.sh --skills` again.
+- `wake`, a feature that is off by default: with `agent = { wake = true }`,
+  an idle Claude Code session gets a new turn when a pane it opened ends.
+  `beside news` lists those panes for any agent.
+- `make test-scratch` runs the tests on a Rex server of their own, and CI
+  runs them all that way with the latest stable Rex.
 - A command that reports a status of its own to Rex (`blocked` at a
   question, `done` after a step) still counts as running until it exits.
   Before, `beside run` with its label replaced it and `beside close` closed

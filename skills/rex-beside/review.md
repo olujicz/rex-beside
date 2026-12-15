@@ -8,6 +8,7 @@ beside review -w --timeout 9m                      # uncommitted changes
 beside review -w --timeout 9m --staged             # or staged ones
 beside review -w --timeout 9m --commits main..HEAD # or commits
 beside review -w --timeout 9m --branch             # or the whole branch
+beside review -w --timeout 9m --turn               # or only this turn's changes
 ```
 
 It opens the user's review tool beside you, with focus there, and waits
@@ -15,6 +16,9 @@ until they close it. Then it prints a summary line and their comments, each
 under its `file:line` (or `(file) PATH`, or `(review)` for the whole
 review). Don't also paste the diff into chat.
 
+- Use `--turn` when the checkout holds older changes the user has seen, or
+  when you committed as you went. If it says no prompt was noted, the hook
+  isn't installed or didn't run in this repository: use another scope.
 - Keep `--timeout` below your tool's command timeout. Exit 75 means the
   review is still open: tell the user you're waiting, then run
   `beside review --comments -w --timeout 9m` until it exits 0.

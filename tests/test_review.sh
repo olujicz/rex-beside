@@ -174,6 +174,25 @@ quit
 wait "$pid" || rp_fail "nothing reviewed exited non-zero"
 grep -q "^Nothing reviewed: " "$RP_TMP/n.out" || rp_fail "nothing reviewed output: $(cat "$RP_TMP/n.out")"
 
+# --turn: only what changed since the prompt the hook noted for this pane.
+err=$(rv review --turn 2>&1) && rp_fail "--turn without a noted prompt succeeded"
+case $err in *"no prompt was noted for this pane"*) ;; *) rp_fail "--turn message: $err" ;; esac
+mkdir -p "$RP_TMP/hookbin" && ln -s "$RP_REPO/bin/beside" "$RP_TMP/hookbin/beside"
+(cd "$REPO" && REX_BLOCK=$RP_BLOCK PATH=$RP_TMP/hookbin:$PATH "$RP_REPO/hooks/turn-start.sh")
+err=$(rv review --turn 2>&1) && rp_fail "--turn without changes succeeded"
+case $err in *"nothing changed since the last prompt"*) ;; *) rp_fail "--turn unchanged: $err" ;; esac
+echo turn >"$REPO/turn.txt"
+rm -f "$F/args"
+rv review --turn --no-focus >/dev/null || rp_fail "--turn failed"
+rp_wait "[ -s '$F/args' ]" 10 || rp_fail "the tool never ran (--turn)"
+[ "$(sed -n 1p "$F/args")" = commits ] || rp_fail "--turn args: $(cat "$F/args")"
+[ "$(git -C "$REPO" diff --name-only "$(sed -n 2p "$F/args")")" = turn.txt ] ||
+    rp_fail "--turn range: $(cat "$F/args")"
+quit
+rm "$REPO/turn.txt"
+rv review --turn --staged >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--turn with --staged"
+
 # The recorded tuicr output decodes and maps as the unit tests expect.
 cat >"$RP_TMP/fixture.lua" <<EOF
 package.path = "$RP_REPO/lua/?.lua;$RP_REPO/lua/?/init.lua;" .. package.path

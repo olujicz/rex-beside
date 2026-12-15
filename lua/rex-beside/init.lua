@@ -7,6 +7,7 @@ local Config = core.module("config")
 local Cowork = core.module("cowork")
 local Editor = core.module("editor")
 local Markdown = core.module("markdown")
+local News = core.module("news")
 local Palette = core.module("palette")
 local Panes = core.module("panes")
 local Reader = core.module("reader")
@@ -26,6 +27,7 @@ for _, part in ipairs({
     "review",
     "cowork",
     "threads",
+    "news",
 }) do
     require("rex-beside." .. part)
 end
@@ -58,6 +60,7 @@ local actions = {
             bar = "string?",
             search_path = "string?",
             force = "string?",
+            asks = "string?",
         },
         run = function(actx, args)
             if not args.argv then
@@ -81,8 +84,10 @@ local actions = {
                 force = core.truthy(args.force),
                 keep = keep,
                 hidden_keep = hidden_keep,
-                hideable = true,
+                -- What asks the user something stays in view.
+                hideable = not core.truthy(args.asks),
                 wrap = true,
+                asks = core.truthy(args.asks),
                 cwd = args.cwd,
                 place = args.place,
                 bar_rows = core.truthy(args.watch) and core.truthy(args.bar) and Panes.bar_rows
@@ -218,6 +223,13 @@ local actions = {
             block = "string?",
         },
         run = function(actx, args) return Review.review_comments(actx, args) end,
+    },
+    {
+        name = "beside_news",
+        title = "Pane News",
+        description = "Returns which panes the calling pane opened have ended since it last asked, with setup's wake feature on.",
+        args = { seen = "string?" },
+        run = function(actx, args) return News.news(actx, args) end,
     },
     {
         name = "beside_close",

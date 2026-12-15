@@ -447,6 +447,49 @@ test("a status the command reports itself doesn't end it", function()
     eq(I.close_side_panes(ctx, nil, false), 1, "closed once it exited")
 end)
 
+test("a pane that asks the user counts as running and stays in view", function()
+    local ctx = fake:session()
+    local id = I.open_beside(ctx, { label = "login", argv = { "gh" }, wrap = true, asks = true })
+    local argv = fake:block(id).options.command
+    local asks = false
+    for _, word in ipairs(argv) do
+        asks = asks or word == "BESIDE_ASKS=1"
+    end
+    assert(asks, "run.sh told that it asks")
+    fake:block(id).records = { { app = "beside", state = "blocked", msg = "Waiting" } }
+    fails(function() open(ctx, "login") end, "still running", "replaced while it asks")
+    eq(I.close_side_panes(ctx, nil, false), 0, "closed while it asks")
+end)
+
+test("news goes to the pane that opened the one that ended", function()
+    local ctx = fake:session()
+    local other = { session_id = ctx.session_id, block_id = fake:window(ctx.session_id) }
+    open(ctx, "quiet")
+    eq(I.news(ctx, {}).enabled, false, "off by default")
+    M.config = { ratio = 45, agent = { wake = true } }
+    local ok, err = pcall(function()
+        local id = open(ctx, "tests")
+        local got = I.news(ctx, {})
+        eq({ got.pending, got.text }, { true, "" }, "running, nothing yet")
+        eq(I.news(other, {}).pending, false, "not the other pane's")
+        local function ended()
+            local f = assert(io.open(got.dir .. "/" .. id:gsub("[^%w-]", "_"), "w"))
+            f:write("tests\terror\tExit 1 after 3s\n")
+            f:close()
+        end
+        ended()
+        eq(I.news(other, {}).text, "", "not the other pane's news")
+        local line = "- tests: error, Exit 1 after 3s; beside wait tests prints its output"
+        eq(I.news(ctx, {}).text, line, "the news")
+        eq(I.news(ctx, {}).text, "", "told once")
+        ended()
+        I.news(ctx, { seen = id })
+        eq(I.news(ctx, {}).text, "", "dropped once its result was read")
+    end)
+    M.config = { ratio = 45 }
+    if not ok then error(err, 0) end
+end)
+
 test("a command whose run.sh hasn't reported yet still runs", function()
     local ctx = fake:session()
     local id = open(ctx, "tests")
