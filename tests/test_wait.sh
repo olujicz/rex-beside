@@ -97,6 +97,22 @@ cli close --all || rp_fail "close --all"
 cli status --force >/dev/null 2>&1
 [ $? -eq 2 ] || rp_fail "--force with --status"
 
+# A status the command reports itself (OSC 7501) doesn't end it: it is still
+# running for --timeout, and isn't replaced or closed without --force.
+for state in blocked 'done'; do
+    # shellcheck disable=SC2016 # $1 is the inner sh's
+    set -- sh -c 'printf "\033]7501;state=%s:app=probe\033\\" "$1"; sleep 30' sh "$state"
+    start=$(date +%s)
+    cli run -w --timeout 2 own -- "$@" >/dev/null 2>&1
+    [ $? -eq 75 ] || rp_fail "own $state: exit status"
+    [ $(($(date +%s) - start)) -le 10 ] || rp_fail "own $state: --timeout ignored"
+    err=$(cli run own -- true 2>&1) && rp_fail "own $state: replaced a running command"
+    case $err in *"own pane's command is still running"*) ;; *) rp_fail "own $state: $err" ;; esac
+    cli close --finished || rp_fail "own $state: close --finished failed"
+    [ "$(rp_count_label own)" = 1 ] || rp_fail "own $state: close --finished closed it"
+    cli close own || rp_fail "own $state: close"
+done
+
 # Usage errors.
 cli run --timeout 5 l -- true >/dev/null 2>&1
 [ $? -eq 2 ] || rp_fail "--timeout without -w"

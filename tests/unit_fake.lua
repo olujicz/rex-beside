@@ -400,7 +400,7 @@ end)
 test("a pane with the same label is replaced", function()
     local ctx = fake:session()
     local first = open(ctx, "logs")
-    fake:block(first).records = { { state = "done" } }
+    fake:block(first).records = { { app = "beside", state = "done" } }
     local second = open(ctx, "logs")
     assert(first ~= second, "a new pane")
     assert(fake:block(first) == nil, "old pane closed")
@@ -419,16 +419,32 @@ end)
 test("a running command is replaced only with force", function()
     local ctx = fake:session()
     local id = open(ctx, "tests")
-    fake:block(id).records = { { state = "working", msg = "npm test" } }
+    fake:block(id).records = { { app = "beside", state = "working", msg = "npm test" } }
     fails(function() open(ctx, "tests") end, "still running", "running")
     assert(fake:block(id), "still open")
     eq(#fake:calls_of("session.new_split"), 1, "no pane opened")
     -- A status record with an id belongs to something else.
-    fake:block(id).records = { { id = "x", state = "working" }, { state = "done" } }
+    fake:block(id).records = { { id = "x", state = "working" }, { state = "done", app = "beside" } }
     local done = open(ctx, "tests")
-    fake:block(done).records = { { state = "working" } }
+    fake:block(done).records = { { app = "beside", state = "working" } }
     local forced = open(ctx, "tests", { force = true })
     assert(fake:block(done) == nil and fake:block(forced), "forced")
+end)
+
+test("a status the command reports itself doesn't end it", function()
+    local ctx = fake:session()
+    local id = open(ctx, "tests")
+    for _, state in ipairs({ "blocked", "done", "error", "idle" }) do
+        fake:block(id).records = { { state = state, app = "terraform", msg = "Apply?" } }
+        fails(function() open(ctx, "tests") end, "still running", "replaced while " .. state)
+        eq(I.close_side_panes(ctx, nil, false), 0, "closed while " .. state)
+        -- beside wait goes by this: only blocked is shown as reported.
+        local shown, detail = I.pane_state(ctx, id, { wrapped = true })
+        eq({ shown, detail }, { state == "blocked" and "blocked" or "running", "Apply?" }, state)
+    end
+    -- run.sh gone without a last report (killed): the process decides.
+    fake:block(id).process.child = nil
+    eq(I.close_side_panes(ctx, nil, false), 1, "closed once it exited")
 end)
 
 test("a command whose run.sh hasn't reported yet still runs", function()
@@ -513,9 +529,9 @@ end)
 test("closing skips running commands, the editor and the cowork shell", function()
     local ctx = fake:session()
     local running = open(ctx, "running")
-    fake:block(running).records = { { state = "working" } }
+    fake:block(running).records = { { app = "beside", state = "working" } }
     local done = open(ctx, "done")
-    fake:block(done).records = { { state = "done" } }
+    fake:block(done).records = { { app = "beside", state = "done" } }
     local viewer = open(ctx, "plan", { wrap = false })
     local editor = open(ctx, "editor", { wrap = false, fields = { editor = "plain", file = "/x" } })
     local cowork = I.open_cowork(ctx, {})
@@ -541,7 +557,7 @@ test("a bare close leaves agent conversations", function()
     local ctx = fake:session()
     local agent = open(ctx, "codex", { wrap = false, fields = { agent = true } })
     local done = open(ctx, "done")
-    fake:block(done).records = { { state = "done" } }
+    fake:block(done).records = { { app = "beside", state = "done" } }
     eq(I.close_side_panes(ctx), 1, "closed done")
     eq(I.close_side_panes(ctx, nil, true), 0, "force leaves it too")
     assert(fake:block(agent), "the agent stays")
@@ -551,7 +567,7 @@ end)
 test("closing by label closes a running command", function()
     local ctx = fake:session()
     local id = open(ctx, "server")
-    fake:block(id).records = { { state = "working" } }
+    fake:block(id).records = { { app = "beside", state = "working" } }
     eq(I.close_side_panes(ctx, "server"), 1, "closed")
     eq(state_file(), {}, "state file empty")
 end)
@@ -560,7 +576,7 @@ test("status lists the tab's panes in reading order", function()
     local ctx = fake:session()
     local a = open(ctx, "a", { detail = "Running a" })
     local b = open(ctx, "b")
-    fake:block(a).records = { { state = "working", msg = "building" } }
+    fake:block(a).records = { { app = "beside", state = "working", msg = "building" } }
     fake:block(b).records = {}
     fake:block(b).process = { last_exit = { error = "exit status 2", exit_code = 2 } }
     fake:split(ctx.block_id, { label = "user" })
@@ -1223,7 +1239,8 @@ end)
 test("status lines keep six fields when a detail has tabs, newlines or escapes", function()
     local ctx = fake:session()
     local id = open(ctx, "a")
-    fake:block(id).records = { { state = "working", msg = "a\tb\nc\27]52;c;eA==\7" } }
+    fake:block(id).records =
+        { { app = "beside", state = "working", msg = "a\tb\nc\27]52;c;eA==\7" } }
     local line = I.status(ctx)
     eq(select(2, line:gsub("\t", "")), 5, "five tabs: " .. line)
     assert(not line:find("[\n\27\7]"), "no newline or control: " .. line)
@@ -1235,7 +1252,7 @@ end)
 test("a pane Rex can't close stays recorded", function()
     local ctx = fake:session()
     local a = open(ctx, "a")
-    fake:block(a).records = { { state = "done" } }
+    fake:block(a).records = { { app = "beside", state = "done" } }
     fake:block(a).refuse_close = true
     eq(I.close_side_panes(ctx), 0, "nothing closed")
     eq(state_file()[1].block_id, a, "still recorded")
@@ -1257,7 +1274,7 @@ local function racing(ctx, label, fn, working)
         if method == "session.new_split" and not other then
             rawset(rex, "call", call)
             local b = fake:split(ctx.block_id, { label = label })
-            if working then b.records = { { state = "working" } } end
+            if working then b.records = { { app = "beside", state = "working" } } end
             other = b.id
             os.execute("mkdir -p '" .. fake.tmp .. "/state'")
             local entries = state_file()

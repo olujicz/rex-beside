@@ -71,7 +71,7 @@ open it, and a summary piped into the Markdown pane. It runs on a copy of
 
 Required:
 
-- Rex 0.1.0-preview.25 or later. Rex is a preview, so its API may change.
+- Rex 0.1.0-preview.25 or later (tested with 1.0.1).
 - macOS or Linux, POSIX `sh`.
 - A terminal Markdown viewer for `beside show` (see
   [Markdown viewers](docs/configuration.md#markdown-viewers)).
@@ -100,13 +100,14 @@ rex-beside to your plugin list and run `amber install`:
 ```lua
 amber.setup({
   plugins = {
-    { "olujicz/rex-beside", version = "^0.1.0", opts = {}, build = "./install.sh --bin-only" },
+    { "olujicz/rex-beside", version = "^0.3.0", opts = {}, build = "./install.sh --bin-only" },
   },
 })
 ```
 
 The build step links `beside` into `~/.local/bin`. `version` follows the
-release tags (`vX.Y.Z`); leave it out to track the main branch. See
+release tags (`vX.Y.Z`): before 1.0, `^0.3.0` matches 0.3.x only, so raise
+it for a new 0.x release. Leave it out to track the main branch. See
 [CHANGELOG.md](CHANGELOG.md).
 
 ### By hand
