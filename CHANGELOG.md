@@ -8,8 +8,9 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.4.0"` ranges match
 
 ### Added
 
-- `docs/ubuntu.md` explains how to install rex-beside, leaf, tuicr and Atuin
-  on Ubuntu, where Homebrew isn't available, including leaf's agent skills.
+- `docs/ubuntu.md` explains how to install and configure rex-beside, leaf,
+  tuicr and Atuin on Ubuntu and other Linux systems, where Homebrew isn't
+  available, including the agent skills and Atuin's thread capture.
 
 ### Changed
 

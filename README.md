@@ -41,7 +41,7 @@ uses the viewer you already have.
 ## Quick start
 
 You need Rex 0.1.0-preview.25 or later (tested with 1.0.1) on macOS or Linux. On
-Ubuntu, see [Setting up on Ubuntu](docs/ubuntu.md) for the optional tools too. In
+Ubuntu, see [Installing on Ubuntu and Linux](docs/ubuntu.md) for the optional tools too. In
 a Rex pane:
 
 ```sh
@@ -188,7 +188,7 @@ shows Markdown.
 | ------------------------------------------ | ---------------------------------------------------------- |
 | [Using beside](docs/usage.md)              | Every command with examples, pane placement, keys          |
 | [Coding agents](docs/agents.md)            | The skill, its hooks, agent features, waking an idle agent |
-| [Ubuntu](docs/ubuntu.md)                   | Installing rex-beside and its tools on Ubuntu              |
+| [Ubuntu and Linux](docs/ubuntu.md)         | Installing and configuring rex-beside and its tools        |
 | [Configuration](docs/configuration.md)     | `setup{}` options, viewers, review tools, palette actions  |
 | [Troubleshooting](docs/troubleshooting.md) | Symptoms and what to do; start with `beside doctor`        |
 | [How it works](docs/architecture.md)       | The parts, the state file, how waiting works               |
