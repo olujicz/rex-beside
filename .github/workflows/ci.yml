@@ -9,43 +9,34 @@ permissions:
   contents: read
 
 jobs:
+  # On Linux, whose runners are free sooner than the macOS ones.
   lint:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     env:
-      # Keep in step with your local ShellCheck (shellcheck --version).
+      # Keep these in step with your local ones (--version): versions
+      # disagree on what they flag and how they format.
+      STYLUA_VERSION: 2.6.0
+      LUALS_VERSION: 3.19.2
+      PRETTIER_VERSION: 3.10.2
       SHELLCHECK_VERSION: 0.12.0
-      # Keep in step with your local shfmt (shfmt --version).
       SHFMT_VERSION: 3.15.0
     steps:
       - uses: actions/checkout@v7
-      # The runner's Homebrew can lag behind its current formulae, so
-      # update it first to get the versions installed locally.
+      # From their releases, so CI runs the versions used locally.
       - name: Install linters
         run: |
-          brew update
-          brew install stylua lua-language-server prettier
-      # ShellCheck from its release, not Homebrew, so CI runs the version
-      # used locally: versions disagree on what they flag.
-      - name: Install ShellCheck ${{ env.SHELLCHECK_VERSION }}
-        run: |
-          arch=$(uname -m | sed 's/arm64/aarch64/')
-          curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/v$SHELLCHECK_VERSION/shellcheck-v$SHELLCHECK_VERSION.darwin.$arch.tar.xz" |
-            tar -xJ -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/shellcheck-v$SHELLCHECK_VERSION" >>"$GITHUB_PATH"
-      - name: Check the ShellCheck version
-        run: |
-          shellcheck --version | grep -qx "version: $SHELLCHECK_VERSION"
-      # shfmt from its release too: versions disagree on how they format.
-      - name: Install shfmt ${{ env.SHFMT_VERSION }}
-        run: |
-          arch=$(uname -m | sed 's/x86_64/amd64/')
-          mkdir -p "$RUNNER_TEMP/shfmt"
-          curl -fsSL -o "$RUNNER_TEMP/shfmt/shfmt" "https://github.com/mvdan/sh/releases/download/v$SHFMT_VERSION/shfmt_v${SHFMT_VERSION}_darwin_$arch"
-          chmod +x "$RUNNER_TEMP/shfmt/shfmt"
-          echo "$RUNNER_TEMP/shfmt" >>"$GITHUB_PATH"
-      - name: Check the shfmt version
-        run: |
-          shfmt --version | grep -qxE "v?$SHFMT_VERSION"
+          bin=$RUNNER_TEMP/bin luals=$RUNNER_TEMP/luals github=https://github.com
+          mkdir -p "$bin" "$luals"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/stylua.zip" "$github/JohnnyMorganz/StyLua/releases/download/v$STYLUA_VERSION/stylua-linux-x86_64.zip"
+          unzip -q "$RUNNER_TEMP/stylua.zip" -d "$bin"
+          curl -fsSL --retry 3 "$github/LuaLS/lua-language-server/releases/download/$LUALS_VERSION/lua-language-server-$LUALS_VERSION-linux-x64.tar.gz" |
+            tar -xz -C "$luals"
+          curl -fsSL --retry 3 "$github/koalaman/shellcheck/releases/download/v$SHELLCHECK_VERSION/shellcheck-v$SHELLCHECK_VERSION.linux.x86_64.tar.xz" |
+            tar -xJ -C "$bin" --strip-components=1 "shellcheck-v$SHELLCHECK_VERSION/shellcheck"
+          curl -fsSL --retry 3 -o "$bin/shfmt" "$github/mvdan/sh/releases/download/v$SHFMT_VERSION/shfmt_v${SHFMT_VERSION}_linux_amd64"
+          chmod +x "$bin/stylua" "$bin/shfmt"
+          npm install --global "prettier@$PRETTIER_VERSION"
+          printf '%s\n' "$bin" "$luals/bin" >>"$GITHUB_PATH"
       - name: Lint
         run: make lint
 
