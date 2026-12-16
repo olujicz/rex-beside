@@ -35,6 +35,13 @@ out=$(cli status) || rp_fail "--status failed: $out"
 printf '%s\n' "$out" | grep -q '^server  *working  *block:[0-9a-f-]* Running sh -c echo listening; sleep 60$' || rp_fail "--status server: $out"
 printf '%s\n' "$out" | grep -q '^failing  *error  *block:[0-9a-f-]* Exit 3 after [01]s$' || rp_fail "--status failing: $out"
 [ "$(cli status failing | wc -l | tr -d ' ')" = 1 ] || rp_fail "--status LABEL: $(cli status failing)"
+# A port a command listens on comes before its detail.
+if command -v python3 >/dev/null 2>&1; then
+    cli run web -- python3 -I -m http.server 0 --bind 127.0.0.1 >/dev/null || rp_fail "run web"
+    rp_wait 'cli status web | grep -q "^web  *working  *block:[0-9a-f-]* localhost:[0-9][0-9]* Running python3 "' 15 ||
+        rp_fail "--status web: $(cli status web)"
+    cli close web >/dev/null
+fi
 cli status nope >/dev/null 2>&1 && rp_fail "--status of a missing label succeeded"
 
 # Without -k, a command that fails late keeps its pane (Rex alone keeps

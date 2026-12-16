@@ -73,7 +73,7 @@ local actions = {
             -- closes, as a run that succeeds does.
             local hidden_keep = keep
             if core.truthy(args.watch) then
-                argv, message = Panes.watch_argv(args.label, argv, args)
+                argv, message = Panes.watch_argv(args.label, argv, args, actx)
                 keep = true
             end
             local block_id, note = Panes.open_beside(actx, {

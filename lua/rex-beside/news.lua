@@ -39,8 +39,10 @@ local function remove_old_folders()
 end
 
 -- What run.sh needs to leave news for the caller, as an env word; nil when
--- the feature is off or the folder can't be made.
+-- the feature is off or the folder can't be made, and for a pane on a
+-- remote host, where the folder isn't.
 function News.env(ctx)
+    if ctx.server then return nil end
     if not Config.feature_on(core.M.config, "wake") then return nil end
     local dir = News.dir(ctx.block_id)
     if not core.exec_ok({ "/bin/mkdir", "-p", dir }) then return nil end

@@ -4,8 +4,15 @@ local core = require("rex-beside.core")
 local Viewer = core.module("viewer")
 
 -- Absolute path of an installed program, looked up on search_path (the
--- caller's PATH, which bin/beside sends) when given, else the server's.
-function Viewer.find_executable(name, search_path)
+-- caller's PATH, which bin/beside sends) when given, else the server's. With
+-- ctx, on its session's host: a remote one's own PATH then.
+function Viewer.find_executable(name, search_path, ctx)
+    if ctx and ctx.server then
+        -- which isn't on every host.
+        local ok, result =
+            core.host_exec_ok(ctx, { "/bin/sh", "-c", 'command -v "$1"', "sh", name })
+        return ok and result.stdout:match("^(/[^\n]*)") or nil
+    end
     local dirs = (search_path or os.getenv("PATH") or "") .. ":/usr/bin:/bin"
     local ok, result = core.exec_ok({ "/usr/bin/which", name }, { env = { PATH = dirs } })
     if ok then return (result.stdout:gsub("\n$", "")) end
@@ -13,8 +20,10 @@ end
 
 -- git's path on search_path (as find_executable looks), found once per
 -- search path; /usr/bin/git when it isn't there.
+-- A remote host (ctx) finds it on its own PATH.
 local git_paths = {}
-function Viewer.git(search_path)
+function Viewer.git(search_path, ctx)
+    if ctx and ctx.server then return "git" end
     local key = search_path or ""
     if git_paths[key] == nil then
         git_paths[key] = Viewer.find_executable("git", search_path) or false
@@ -26,8 +35,8 @@ end
 -- and reloads with -w, and the reader from leaf.dipxsy.app, which shows
 -- PDFs, EPUBs, Office files, pictures, web pages, Markdown and code and
 -- reloads on its own. The reader's usage starts "leaf [open]".
-function Viewer.probe_help(path)
-    local ok, result = core.exec_ok({ path, "--help" })
+function Viewer.probe_help(path, ctx)
+    local ok, result = core.host_exec_ok(ctx, { path, "--help" })
     if ok then return result.stdout end
 end
 
@@ -36,6 +45,16 @@ end
 function Viewer.is_leaf_reader(path, probe)
     local text = (probe or Viewer.probe_help)(path)
     return type(text) == "string" and text:find("leaf [open]", 1, true) ~= nil
+end
+
+-- The find and probe that the resolve functions below take, for programs on
+-- the host of ctx's session.
+function Viewer.lookups(ctx, search_path)
+    return function(name) return Viewer.find_executable(name, search_path, ctx) end, function(
+        path
+    )
+        return Viewer.probe_help(path, ctx)
+    end
 end
 
 -- Tried in order when setup sets no markdown_viewer. leaf's arguments

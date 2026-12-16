@@ -161,6 +161,36 @@ anything yet:
   Rex doesn't answer about counts as running: `--finished` leaves its pane,
   and replacing it needs `--force`.
 
+## After a restart of the Rex server
+
+Rex restores each pane with its block ID and label, so its entry still
+matches, but with a shell where `run.sh`, the viewer or the editor ran. Each
+entry therefore has the server's `instance_id` (`server.status`, new with
+every server process). `Panes.restarted` is true when that differs from the
+current one and a known shell is at its prompt in the pane. Such a pane is
+`restarted` in `beside status`, counts as finished, and may be replaced or
+closed even if it held an editor or a review. With anything else in the
+foreground (the user's command, a program Rex resumed), no `instance` or no
+answer, it counts as running. Agents and the cowork shell never count as
+restarted. `wait.sh` exits 3 for one, as `rex wait` would wait for the shell.
+
+## Panes on a remote host
+
+Rex for Mac runs every action on the Mac, also for a pane on a remote host;
+`ctx.server` is then set. `rex.call` goes to the session's server, but
+`rex.exec`, `io.open` and `os.getenv` are the Mac's. So:
+
+- Programs and file checks go through `core.host_exec`, which uses
+  `rex.exec.session` (Rex 1.0.2) for a remote pane. Its output is what a
+  terminal shows: no separate stderr, no NULs. Without it,
+  `core.require_host` raises before anything opens.
+- `core.script_argv` puts the text of `run.sh` or `watch.sh`, with
+  `status.sh` in place, in the pane's command (`sh -c`), since the host has no
+  copy. `reveal.lua` goes along as `BESIDE_REVEAL_TEXT`. This needs no 1.0.2.
+- Neovim's socket is in a new folder in the host's `/tmp`.
+- Reviews, databases, music, news and threads need files on both sides and
+  refuse with `core.require_local`.
+
 ## The state file
 
 rex-beside only touches panes it opened. It records them in
@@ -189,6 +219,7 @@ The file is a JSON array with one entry per pane:
 | `pending`, `pending_since` | While something runs: the offset that must stay put, and since when.    |
 | `pending_sum`              | A checksum of the output at `pending`, so a redrawn line counts as new. |
 | `ran`, `fullscreen`        | A still-running report was made; a full-screen program was named.       |
+| `instance`                 | The Rex server's `instance_id` when the pane was opened.                |
 | `at`                       | When the entry's session last saved it (seconds).                       |
 
 Several `beside` calls can run at once, from several agents or a script, each
@@ -446,7 +477,8 @@ always gets the option, and `run.sh` decides its end itself, from
 "$REX_BLOCK"`, which removes the float with it, from a background job
   0.3 s after `run.sh` exits (closing the block would kill `run.sh`, and
   `rex wait` would see a closed pane instead of the status);
-- any other status: `rex do "$BESIDE_REVEAL"`. `reveal.lua` finds the
+- any other status: `rex do "$BESIDE_REVEAL"` (on a remote host, `rex do -`
+  with `BESIDE_REVEAL_TEXT`). `reveal.lua` finds the
   floating layer holding `REX_BLOCK` in `session.view` and sets it
   `normal` with `focus = false`; it does nothing when the layer is gone.
 
@@ -457,7 +489,8 @@ pane outlives a success. `wait_pane` reads it, then closes it when the status
 is 0 and the status line's sixth field is `hidden`, unless `-k` was given. The
 sixth field is the entry's `hidden`: started hidden, wherever it is now. The
 fifth is its `place`, which `beside status` marks `[hidden]` while it is in a
-float.
+float. The seventh has the TCP ports from `terminal.ports`, which
+`Panes.pane_list` asks for only for running commands and viewers.
 
 A review pane runs under `run.sh` too, so a tool that fails after the
 250 ms still shows its error, and `beside review -w` reports the failure
@@ -524,7 +557,9 @@ view of the pane:
   editor reading keys, not `read`). It reads the cursor's line from the `vt`
   format, which holds the scrollback and then one line per screen row. The
   cursor's row therefore counts from the end minus the screen's height
-  (`terminal.size`). Escapes are stripped and cursor-forward becomes blanks;
+  (`terminal.size`). It is read from its end, as `beside next` reads the
+  text, since Rex refuses a reply over 1 MiB; `area` (Rex 1.0.2, ignored
+  before) leaves the scrollback out. Escapes are stripped and cursor-forward becomes blanks;
   columns count wide characters as two and joiners as none. The line is empty
   when the text before the cursor is the `prompt` the entry remembers. A
   remembered prompt that changed since (folder, branch, clock) still counts
@@ -587,7 +622,8 @@ the pane's `terminal.program_status`; "since" is `updated_at` against
 columns are program, state, session, folder, branch, relation, since and
 message; new ones go at the end. `--peek` finds the row or block the same way
 and prints the last 20 lines of `Cowork.screen_text`, read-only: it reads the
-last 16 KB, and further back only while that holds 20 lines or fewer.
+live screen (`area`), and when that holds fewer than 20 lines, the last 16 KB
+of all the text, and further back only while that holds 20 lines or fewer.
 
 ## Threads
 

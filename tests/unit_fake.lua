@@ -524,13 +524,14 @@ test("panes rex-beside didn't open are never replaced", function()
 end)
 
 test("replace_ids says why it refuses each kind of pane", function()
+    local ctx = fake:session()
     local function refusal(entry, review)
         local st = {
             window = "w",
             blocks = { b = { block_id = "b", window_id = "w", label = "x" } },
             tab = { b = entry },
         }
-        local ok, err = pcall(I.replace_ids, st, "x", review)
+        local ok, err = pcall(I.replace_ids, ctx, st, "x", review)
         return ok and "replaced" or err
     end
     eq({
@@ -765,8 +766,8 @@ test("status lists the tab's panes in reading order", function()
     eq(
         I.status(ctx),
         table.concat({
-            "a\tworking\tbuilding\t" .. a .. "\tright\t",
-            "b\texited\texit 2\t" .. b .. "\tright\t",
+            "a\tworking\tbuilding\t" .. a .. "\tright\t\t",
+            "b\texited\texit 2\t" .. b .. "\tright\t\t",
         }, "\n"),
         "status"
     )
@@ -901,11 +902,11 @@ test("status reports a hidden pane's place", function()
     local ctx = fake:session()
     local id = open(ctx, "build", { place = "hidden", hideable = true })
     local line = I.status(ctx)
-    local suffix = "\t" .. id .. "\thidden\thidden"
+    local suffix = "\t" .. id .. "\thidden\thidden\t"
     eq(line:sub(-#suffix), suffix, "ends in the place and started hidden")
     -- Moved into view, it is still a pane started hidden.
     I.move_pane(ctx, "build", "right")
-    suffix = "\t" .. id .. "\tright\thidden"
+    suffix = "\t" .. id .. "\tright\thidden\t"
     eq(I.status(ctx):sub(-#suffix), suffix, "in view, started hidden")
 end)
 
@@ -1316,7 +1317,7 @@ test("_internal overrides of call, exec_ok and list_blocks reach every module", 
     end
     local ok, err = pcall(function()
         open(ctx, "a") -- panes and layout: call; state: list_blocks
-        I.find_executable("sh", "/bin") -- viewer: exec_ok
+        I.find_executable("sh") -- viewer: exec_ok
     end)
     I.call, I.exec_ok, I.list_blocks = call, exec_ok, list_blocks
     assert(ok, err)
@@ -1418,17 +1419,17 @@ test("doctor_report compares the command with the module and counts failures", f
     eq(other_failed, failed + 1, "counted")
 end)
 
-test("status lines keep six fields when a detail has tabs, newlines or escapes", function()
+test("status lines keep seven fields when a detail has tabs, newlines or escapes", function()
     local ctx = fake:session()
     local id = open(ctx, "a")
     fake:block(id).records =
         { { app = "beside", state = "working", msg = "a\tb\nc\27]52;c;eA==\7" } }
     local line = I.status(ctx)
-    eq(select(2, line:gsub("\t", "")), 5, "five tabs: " .. line)
+    eq(select(2, line:gsub("\t", "")), 6, "six tabs: " .. line)
     assert(not line:find("[\n\27\7]"), "no newline or control: " .. line)
-    eq(line:match("([^\t]+)\t[^\t]+\t$"), id, "the block ID fourth")
-    eq(line:match("([^\t]+)\t$"), "right", "the place fifth")
-    eq(line:sub(-1), "\t", "not started hidden: the sixth field empty")
+    eq(line:match("([^\t]+)\t[^\t]+\t\t$"), id, "the block ID fourth")
+    eq(line:match("([^\t]+)\t\t$"), "right", "the place fifth")
+    eq(line:sub(-2), "\t\t", "not started hidden, no ports: the last fields empty")
 end)
 
 test("a pane Rex can't close stays recorded", function()
@@ -2149,6 +2150,276 @@ test("next reports a running command's output after 3 quiet seconds", function()
     end)
     rawset(os, "time", time)
     assert(ok, err)
+end)
+
+---------------------------------------------------------------------------
+-- After a restart of the Rex server, which leaves a shell in each pane.
+
+test("a pane whose command a restart ended is restarted, and can go", function()
+    local ctx = fake:session()
+    local id = open(ctx, "dev")
+    fake:block(id).records = { { app = "beside", state = "working", msg = "Running it" } }
+    fake:restart()
+    local pane = I.pane_list(ctx)[1]
+    eq({ pane.state, pane.detail }, { "restarted", "Ended when the Rex server restarted" }, "state")
+    local again = open(ctx, "dev")
+    assert(again ~= id and fake:block(id) == nil, "replaced without --force")
+    fake:restart()
+    eq(I.close_side_panes(ctx), 1, "--finished closes it")
+end)
+
+test("a restarted pane in which something runs is left alone", function()
+    local ctx = fake:session()
+    local id = open(ctx, "dev")
+    fake:restart()
+    local process = fake:block(id).process
+    process.foreground = { pid = "p", name = "make", argv0 = "make" }
+    process.ancestors = { { pid = "q", name = "fish" }, process.child }
+    eq(I.pane_list(ctx)[1].state, "running", "the user's command")
+    fails(function() open(ctx, "dev") end, "still running", "replacing it")
+    eq(I.close_side_panes(ctx), 0, "--finished leaves it")
+    -- A program Rex resumed without a shell.
+    process.foreground, process.ancestors = { pid = "n", name = "nvim" }, { process.child }
+    eq(I.pane_list(ctx)[1].state, "running", "a resumed program")
+end)
+
+test("without a known restart a pane at a shell still runs", function()
+    local ctx = fake:session()
+    open(ctx, "sh")
+    eq(I.pane_list(ctx)[1].state, "running", "the same server")
+    -- An entry of an older rex-beside, and a Rex that doesn't answer.
+    local entries = state_file()
+    entries[1].instance = nil
+    write_state(entries)
+    fake:restart()
+    eq(I.pane_list(ctx)[1].state, "running", "no instance recorded")
+    entries[1].instance = "instance-1"
+    write_state(entries)
+    eq(I.pane_list(ctx)[1].state, "restarted", "recorded")
+    fake.refuse = { ["server.status"] = "no" }
+    eq(I.pane_list(ctx)[1].state, "running", "no answer")
+end)
+
+test("an editor and a review a restart ended can be replaced and closed", function()
+    local ctx = fake:session()
+    open(ctx, "editor", { wrap = false, fields = { editor = "plain", file = "/a" } })
+    open(ctx, "review", { fields = { review = { scope = "worktree" } } })
+    fails(function() I.close_side_panes(ctx, "editor") end, "can't check", "before")
+    fake:restart()
+    eq(I.pane_list(ctx, "editor")[1].state, "restarted", "editor")
+    eq(I.pane_list(ctx, "review")[1].state, "restarted", "review")
+    open(ctx, "review")
+    eq(I.close_side_panes(ctx, "editor"), 1, "the editor closes")
+end)
+
+test("the shared shell and agents never count as restarted", function()
+    local ctx = fake:session()
+    I.open_cowork(ctx, {})
+    open(ctx, "codex", { wrap = false, fields = { agent = "codex" } })
+    fake:restart()
+    eq(I.pane_list(ctx, "cowork")[1].state, "idle", "the shell works on")
+    eq(I.pane_list(ctx, "codex")[1].state, "running", "the agent")
+    eq(I.close_side_panes(ctx), 0, "both stay")
+end)
+
+---------------------------------------------------------------------------
+-- Ports.
+
+test("status shows the ports a command listens on", function()
+    local ctx = fake:session()
+    local id = open(ctx, "dev")
+    local function ports(list)
+        fake:block(id).ports = list
+        return I.status(ctx):match("[^\t]*$")
+    end
+    local function tcp(port, address) return { port = port, address = address, protocol = "tcp" } end
+    eq(ports({}), "", "none")
+    eq(
+        ports({
+            tcp(5173, "::1"),
+            tcp(3000, "0.0.0.0"),
+            tcp(3000, "::"),
+            tcp(8080, "192.168.1.5"),
+            tcp(9000, "fd00::1"),
+            { port = 5353, address = "0.0.0.0", protocol = "udp" },
+        }),
+        "localhost:3000 localhost:5173 192.168.1.5:8080 [fd00::1]:9000",
+        "by number, once each, TCP only"
+    )
+    ctx.server = "devbox"
+    eq(ports({ tcp(3000, "127.0.0.1") }), ":3000", "on a remote host")
+    ctx.server = nil
+    fake.refuse = { ["com.superlogical.terminal.ports"] = "unknown method" }
+    eq(ports({ tcp(3000, "::") }), "", "a Rex that can't say")
+end)
+
+---------------------------------------------------------------------------
+-- Reading only the live screen (Rex 1.0.2).
+
+test("agents --peek reads only the screen where Rex can", function()
+    local ctx = fake:session()
+    local _, b = two_agents(ctx)
+    fake.areas = true
+    local tail = {}
+    for i = 1, 20 do
+        tail[i] = "end " .. i
+    end
+    b.lines = long_screen(12000, tail)
+    fake.bytes_read = 0
+    eq(I.agents_peek(ctx, fake.tmp, nil, b.id), table.concat(tail, "\n"), "the last 20 lines")
+    assert(fake.bytes_read < 10000, "read " .. fake.bytes_read)
+    -- Blank below: the rest comes from the scrollback.
+    b.lines = long_screen(100, tail)
+    for _ = 1, fake:size_of(b).rows - 5 do
+        b.lines[#b.lines + 1] = ""
+    end
+    eq(I.agents_peek(ctx, fake.tmp, nil, b.id), table.concat(tail, "\n"), "a screen nearly empty")
+end)
+
+test("suggest works below a scrollback over Rex's 1 MiB reply limit", function()
+    for _, areas in ipairs({ false, true }) do
+        local ctx = fake:session()
+        fake.areas = areas
+        local _, b = cowork(ctx)
+        b.lines = long_screen(12000, { "~ $ " })
+        b.cursor = { #b.lines, 5 }
+        local what = areas and "with area" or "without area"
+        eq(I.cowork_suggest(ctx, "ls"), { typed = true }, what)
+        b.lines[#b.lines], b.cursor = "~ $ rm -rf build", { #b.lines, 17 }
+        eq(I.cowork_suggest(ctx, "ls").typed, false, what .. ", text typed")
+    end
+end)
+
+---------------------------------------------------------------------------
+-- Panes on a remote host: the Mac app runs the actions here, the session and
+-- its files are there (Rex 1.0.2).
+
+local function remote(session_exec)
+    local ctx = fake:session()
+    ctx.server = "devbox"
+    if session_exec then fake:add_session_exec() end
+    return ctx
+end
+
+-- The command of the pane opened last.
+local function last_command()
+    local splits = fake:calls_of("session.new_split")
+    return splits[#splits].layout.block.options.command
+end
+
+test("remote files need rex.exec.session", function()
+    local ctx = remote(false)
+    local message = "needs Rex 1.0.2 or later"
+    fails(function() I.show_markdown(ctx, { path = "/a.md" }) end, message, "show")
+    fails(function() I.view(ctx, { target = "/a.md" }) end, message, "view")
+    fails(function() I.edit(ctx, { targets = { "/a" } }) end, message, "edit")
+    fails(function() I.show_markdown_pick(ctx) end, message, "pick")
+    eq(state_file(), {}, "nothing opened")
+end)
+
+test("a remote command carries its scripts and runs without this machine's files", function()
+    local ctx = remote(false)
+    open(ctx, "t", { argv = { "/bin/sh", "-c", 'echo "got $1"; exit 3', "sh", "a b" } })
+    local command = last_command()
+    for _, word in ipairs(command) do
+        assert(not word:find(repo, 1, true), "names a local file: " .. word)
+    end
+    local r =
+        fake:exec(command, { env = { BESIDE_CLOSE_UNLESS_FAILED = false, REX_BLOCK = false } })
+    eq(r.code, 3, "the command's status: " .. r.stderr)
+    assert(r.stdout:find("got a b", 1, true), "its output: " .. r.stdout)
+    assert(r.stdout:find("7501", 1, true), "its state is reported")
+    local watch = I.watch_argv("w", { "true" }, { every = 1 }, ctx)
+    eq({ watch[1], watch[2], watch[4], watch[5] }, { "/bin/sh", "-c", "watch.sh", "w" }, "watch")
+    eq(I.watch_argv("w", { "true" }, { every = 1 })[2]:match("[^/]+$"), "watch.sh", "here a file")
+end)
+
+test("a remote file's programs and checks run on its host", function()
+    local ctx = remote(true)
+    local bin = fake.tmp .. "/bin"
+    os.execute("mkdir -p '" .. bin .. "/docs' && echo hi >'" .. bin .. "/docs/a.md'")
+    local config = M.config
+    M.config = { markdown_viewer = { "cat", "{file}" } }
+    local ok, err = pcall(function()
+        I.show_markdown(ctx, { path = bin .. "/docs/a.md" })
+        fails(
+            function() I.view(ctx, { target = bin .. "/nope" }) end,
+            "cannot read",
+            "an unreadable file"
+        )
+        fails(function() I.view(ctx, { target = bin }) end, "is a folder", "a folder")
+    end)
+    M.config = config
+    assert(ok, err)
+    assert(#fake.remote_execs > 0, "asked the host")
+    eq(I.pane_list(ctx)[1].label, "markdown", "opened")
+end)
+
+test("remote project files are listed without NULs", function()
+    local ctx = remote(true)
+    local dir = fake.tmp .. "/repo"
+    os.execute(
+        "mkdir -p '"
+            .. dir
+            .. "' && cd '"
+            .. dir
+            .. "' && git init -q . && echo a >a.md && echo b >'b c.md' && echo t >t.txt"
+    )
+    local root, files = I.project_files(dir, "*.md", nil, ctx)
+    table.sort(files)
+    eq(files, { "a.md", "b c.md" }, "names")
+    assert(root:find("/repo$"), root)
+    local times = I.file_times(root, files, ctx)
+    assert(times["a.md"], "times: " .. json.encode(times))
+    assert(#fake.remote_execs >= 2, "asked the host")
+end)
+
+test("a remote Neovim listens in a folder of its host and is asked there", function()
+    local ctx = remote(true)
+    local asked = {}
+    local nvim_expr, find = I.nvim_expr, I.find_executable
+    I.nvim_expr = function(_, socket, expr, c)
+        asked[#asked + 1] = { socket, c and c.server }
+        return true, expr == "1" and "1" or ""
+    end
+    I.find_executable = function(name) return "/usr/bin/" .. name end
+    local ok, result =
+        pcall(I.edit, ctx, { visual = "nvim", cwd = fake.tmp, targets = { "a", "b" } })
+    I.nvim_expr, I.find_executable = nvim_expr, find
+    assert(ok, tostring(result))
+    local socket = state_file()[1].socket
+    assert(socket:find("^/tmp/beside%-nvim%.[^/]+/nvim%-"), socket)
+    os.execute("rmdir '" .. socket:match("^(.*)/") .. "'")
+    assert(#asked > 0, "asked")
+    for _, a in ipairs(asked) do
+        eq(a, { socket, "devbox" }, "on the host")
+    end
+end)
+
+test("a remote program that never ran is an error, not a no", function()
+    local ctx = remote(true)
+    rex.exec.session = function() return nil, "connection lost" end
+    fails(
+        function() I.view(ctx, { target = "/a.md" }) end,
+        "couldn't run /usr/bin/env on devbox: connection lost",
+        "view"
+    )
+end)
+
+test("status still lists a remote editor whose host can't be reached", function()
+    local ctx = remote(true)
+    local fields = { editor = "nvim", nvim = "nvim", socket = "/tmp/x.sock" }
+    open(ctx, "editor", { wrap = false, detail = "Editing a", fields = fields })
+    rex.exec.session = function() return nil, "connection lost" end
+    local pane = I.pane_list(ctx)[1]
+    eq({ pane.state, pane.detail }, { "editing", "Editing a" }, "its recorded detail")
+    fails(function() I.close_side_panes(ctx, "editor") end, "isn't answering", "closing it")
+end)
+
+test("reviews, music and databases still refuse a remote pane", function()
+    local ctx = remote(true)
+    fails(function() I.play(ctx, {}) end, "remote", "play")
+    fails(function() I.view(ctx, { target = "postgres://h/db" }) end, "remote", "a database")
 end)
 
 ---------------------------------------------------------------------------

@@ -753,9 +753,9 @@ end
 
 -- True while the review pane's tool still runs. When Rex doesn't say, the
 -- review is open as long as its pane is there.
-local function review_running(ctx, block_id)
+local function review_running(ctx, block_id, entry)
     local runs = Panes.process_runs(ctx, block_id)
-    if runs ~= nil then return runs end
+    if runs ~= nil then return runs and not Panes.restarted(ctx, block_id, entry) end
     for _, block in ipairs(core.list_blocks(ctx.session_id)) do
         if block.block_id == block_id then return true end
     end
@@ -774,7 +774,7 @@ function Review.review_comments(ctx, args)
             and Review.repo_of(args.cwd or core.caller_cwd(ctx), args.search_path)
         or nil
     -- The review in args.block, else the newest of this repo's.
-    local record, block_id
+    local record, block_id, entry
     for _, e in ipairs(State.read_state()) do
         if
             e.session_id == ctx.session_id
@@ -782,7 +782,7 @@ function Review.review_comments(ctx, args)
             and (args.block == nil or e.block_id == args.block)
             and (args.block ~= nil or e.review.repo == repo)
         then
-            record, block_id = e.review, e.block_id
+            record, block_id, entry = e.review, e.block_id, e
         end
     end
     if not record then
@@ -791,7 +791,7 @@ function Review.review_comments(ctx, args)
     end
     -- Comments are read from the review's own repository.
     repo = record.repo or repo or Review.repo_of(args.cwd or core.caller_cwd(ctx), args.search_path)
-    if core.truthy(args.if_closed) and review_running(ctx, block_id) then
+    if core.truthy(args.if_closed) and review_running(ctx, block_id, entry) then
         return { open = true, block_id = block_id }
     end
     News.seen(ctx, block_id)

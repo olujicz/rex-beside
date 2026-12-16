@@ -10,7 +10,8 @@
 # In a hidden pane (a minimized float, which Rex keeps after the command
 # exits), the module also sets BESIDE_HIDDEN=1, BESIDE_KEEP (1 to keep the
 # pane after a success or a stop), BESIDE_SESSION and BESIDE_REVEAL
-# (reveal.lua). Then a success or a stop closes the pane (unless kept), and
+# (reveal.lua), or BESIDE_REVEAL_TEXT, its text, on a remote host, which
+# doesn't have the file. Then a success or a stop closes the pane (unless kept), and
 # any other status brings it into view, so a failure is never missed.
 #
 # With BESIDE_CLOSE_UNLESS_FAILED=1 (a visible pane Rex keeps after any
@@ -71,7 +72,13 @@ close_later() {
 if [ "${BESIDE_HIDDEN:-}" = 1 ]; then
     case $status in
         0 | 130 | 143) [ -n "${BESIDE_KEEP:-}" ] || close_later ;;
-        *) rex do "$BESIDE_REVEAL" >/dev/null 2>&1 ;;
+        *)
+            if [ -n "${BESIDE_REVEAL_TEXT:-}" ]; then
+                printf '%s\n' "$BESIDE_REVEAL_TEXT" | rex do -
+            else
+                rex do "$BESIDE_REVEAL"
+            fi >/dev/null 2>&1
+            ;;
     esac
 elif [ "${BESIDE_CLOSE_UNLESS_FAILED:-}" = 1 ]; then
     case $status in 0 | 130 | 143) close_later ;; esac

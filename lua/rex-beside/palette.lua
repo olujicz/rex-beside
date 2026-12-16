@@ -32,7 +32,9 @@ function Palette.pane_items(panes)
         items[#items + 1] = {
             id = p.id,
             title = p.label,
-            subtitle = p.detail ~= "" and p.detail or nil,
+            subtitle = p.ports and p.ports .. "  " .. p.detail
+                or p.detail ~= "" and p.detail
+                or nil,
             detail = p.state,
             icon = pane_icons[p.label] or "terminal",
         }
@@ -84,11 +86,15 @@ end
 -- Files under the caller's Git root (tracked and untracked, not ignored)
 -- or, outside Git, up to three folders down from cwd, leaving out hidden
 -- ones. glob (such as "*.md") limits them by name; git comes from
--- search_path. Returns the root and the paths relative to it, by name.
-function Palette.project_files(cwd, glob, search_path)
+-- search_path. With ctx, on its session's host. Returns the root and the
+-- paths relative to it, by name.
+function Palette.project_files(cwd, glob, search_path, ctx)
     local root = cwd
-    local git = Viewer.git(search_path)
-    local in_repo, repo = core.exec_ok({ git, "-C", cwd, "rev-parse", "--show-toplevel" })
+    local git = Viewer.git(search_path, ctx)
+    -- A remote program's output comes through a terminal, which drops NULs:
+    -- one name per line then, without those Git has to quote.
+    local remote = ctx and ctx.server
+    local in_repo, repo = core.host_exec_ok(ctx, { git, "-C", cwd, "rev-parse", "--show-toplevel" })
     local files = {}
     if in_repo then
         root = repo.stdout:gsub("\n$", "")
@@ -99,26 +105,26 @@ function Palette.project_files(cwd, glob, search_path)
             "-c",
             "core.quotePath=false",
             "ls-files",
-            "-z",
             "--cached",
             "--others",
             "--exclude-standard",
         }
+        if not remote then argv[#argv + 1] = "-z" end
         if glob then
             argv[#argv + 1] = "--"
             argv[#argv + 1] = glob
         end
-        local listed_ok, listed = core.exec_ok(argv)
+        local listed_ok, listed = core.host_exec_ok(ctx, argv)
         local seen = {}
-        for name in (listed_ok and listed.stdout or ""):gmatch("[^%z]+") do
+        for name in (listed_ok and listed.stdout or ""):gmatch(remote and "[^\n]+" or "[^%z]+") do
             -- A file with unmerged changes is listed once per stage.
-            if not seen[name] then
+            if not seen[name] and not (remote and name:sub(1, 1) == '"') then
                 seen[name] = true
                 files[#files + 1] = name
             end
         end
     else
-        local found_ok, found = core.exec_ok(Palette.find_argv(cwd, glob))
+        local found_ok, found = core.host_exec_ok(ctx, Palette.find_argv(cwd, glob))
         for line in (found_ok and found.stdout or ""):gmatch("[^\n]+") do
             files[#files + 1] = Palette.relative(cwd, line)
         end
@@ -135,8 +141,8 @@ Palette.stat_batch = { files = 1000, bytes = 64 * 1024 }
 -- When each of files (relative to root) last changed, in seconds since
 -- the epoch, by path, from stat calls on batches of them: GNU's flags,
 -- else BSD's. Files that are gone have no time; so has every file when
--- stat fails.
-function Palette.file_times(root, files)
+-- stat fails. With ctx, on its session's host.
+function Palette.file_times(root, files, ctx)
     local times = {}
     local batches, batch, bytes = {}, {}, 0
     for _, f in ipairs(files) do
@@ -154,7 +160,7 @@ function Palette.file_times(root, files)
             for _, f in ipairs(names) do
                 argv[#argv + 1] = f
             end
-            local result = rex.exec(argv, { cwd = root })
+            local result = core.host_exec(ctx, argv, { cwd = root })
             local found = false
             for line in (result and result.stdout or ""):gmatch("[^\n]+") do
                 local t, name = line:match("^(%d+) (.+)$")
@@ -173,8 +179,8 @@ end
 
 -- files, the most recently changed first (then by name), without the ones
 -- that are gone, and their times (see file_times).
-function Palette.recent_first(root, files)
-    local times = Palette.file_times(root, files)
+function Palette.recent_first(root, files, ctx)
+    local times = Palette.file_times(root, files, ctx)
     if not next(times) then return files, times end
     local present = {}
     for _, f in ipairs(files) do
@@ -294,12 +300,12 @@ end
 -- beside_edit action's, without targets.
 function Palette.edit_pick(ctx, args)
     core.require_pane(ctx)
-    core.require_local(ctx)
+    core.require_host(ctx)
     local cwd = args.cwd or core.caller_cwd(ctx)
-    local root, files = Palette.project_files(cwd, nil, args.search_path)
+    local root, files = Palette.project_files(cwd, nil, args.search_path, ctx)
     if #files == 0 then error("No files under " .. root, 0) end
     local times
-    files, times = Palette.recent_first(root, files)
+    files, times = Palette.recent_first(root, files, ctx)
     local path = Palette.picked(rex.ui.pick({
         title = "Edit File Beside",
         confirm = "Edit",
@@ -311,8 +317,9 @@ function Palette.edit_pick(ctx, args)
         cwd = cwd,
         search_path = args.search_path,
         focus = true,
-        visual = args.visual or os.getenv("VISUAL"),
-        editor = args.editor or os.getenv("EDITOR"),
+        -- This machine's editor says nothing about a remote host's.
+        visual = args.visual or (not ctx.server and os.getenv("VISUAL") or nil),
+        editor = args.editor or (not ctx.server and os.getenv("EDITOR") or nil),
         place = args.place,
     })
 end

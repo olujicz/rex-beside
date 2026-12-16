@@ -6,7 +6,17 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.4.0"` ranges match
 
 ## Unreleased
 
+### Added
+
+- `beside status` and the palette show the ports a running command listens
+  on, such as `localhost:5173`.
+- With Rex 1.0.2, the actions for Markdown, files and editors work for a
+  pane on a remote host. Older versions say what they need.
+
 ### Changed
+
+- `beside agents --peek` and `beside suggest` read only the live screen on
+  Rex 1.0.2.
 
 - `beside close --finished` keeps a review that is still open. Close it by
   its label or with `--all`.
@@ -20,6 +30,13 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.4.0"` ranges match
 
 ### Fixed
 
+- A pane whose command ended when the Rex server restarted is `restarted`
+  in `beside status`, not running. `--finished` closes it, a new pane with
+  its label replaces it, and `beside wait` no longer waits for it forever.
+- `beside suggest` works in a shared shell with over 1 MiB of scrollback,
+  where it always said the line isn't empty.
+- `beside run` and `watch` from the palette work for a pane on a remote
+  host, which doesn't have rex-beside's scripts.
 - A command Rex doesn't answer about counts as running, so `--finished`
   doesn't close it and its pane isn't replaced without `--force`.
 - A review that opened is no longer reported as failed when the records of

@@ -246,9 +246,12 @@ The `beside` command calls the same actions with arguments, as do
 [Palette and keys](usage.md#palette-and-keys)), or use `rex.bind` in
 your `init.lua`, for example `rex.bind("ctrl+cmd+m", "beside_markdown")`.
 
-The Markdown and editor actions run `git` and look up programs on the
-machine Rex runs on. So they don't work yet for a pane on a remote host;
-run `beside` on that host instead.
+For a pane on a remote host, the actions open commands, watches, Markdown,
+files and editors on that host. Anything that looks at files there needs Rex
+1.0.2 or later. The viewer and editor must be installed on the host and on
+its `PATH`, and your Mac's `VISUAL` and `EDITOR` don't count for it. Reviews,
+databases, music and conversations (`handoff`, `resume`) don't work there
+yet; run `beside` on that host instead.
 
 ## Your themes and settings
 

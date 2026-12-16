@@ -100,7 +100,8 @@ beside wait build --timeout 5m                  # give up after 5 minutes: exit 
 `wait` reads the pane, so the pane must still be open. Start the command
 with `-k` or `-w`; without them, only a failure keeps the pane open. After a
 hidden command succeeded, `wait` closes its pane once it has read it. A pane
-closed before `wait` could start exits 3 and says so.
+closed before `wait` could start exits 3 and says so, as does a command that
+ended when the Rex server restarted.
 
 ## Watch until done
 
@@ -269,7 +270,7 @@ files over 10 MB aren't saved, so a review of the turn doesn't show them.
 ## Status and closing
 
 ```sh
-beside status                            # label, state, block ID, detail ([hidden] first for a hidden pane)
+beside status                            # label, state, block ID, [hidden], ports, detail
 rex capture -b BLOCK-ID --trim --unwrap  # a pane's text
 beside close tests                       # close one pane, even while it runs
 beside close --finished                  # close the finished ones
@@ -281,6 +282,18 @@ Command panes report working, blocked, done ("Finished in 12s"), error
 [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status).
 Labels are only unique within a tab, so use the block ID with
 `rex capture`.
+
+The ports a running command listens on come before its detail, so you see
+where a dev server is:
+
+```text
+devserver      working   block:… localhost:5173 Running npm run dev
+```
+
+When the Rex server restarts, it brings your panes back with a shell in them,
+not with the command. Such a pane is `restarted`: `--finished` closes it, and
+the next `beside run`, `edit` or `review` with its label replaces it. Once you
+run something in that shell it counts as running again.
 
 `--finished` and `--all` leave the editor, the shared shell and agent
 conversations (`beside handoff`, `beside resume`), and `--finished` also
