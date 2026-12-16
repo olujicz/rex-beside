@@ -12,6 +12,9 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.4.0"` ranges match
   on, such as `localhost:5173`.
 - With Rex 1.0.2, the actions for Markdown, files and editors work for a
   pane on a remote host. Older versions say what they need.
+- `docs/ubuntu.md` explains how to install and configure rex-beside, leaf,
+  tuicr and Atuin on Ubuntu and other Linux systems, where Homebrew isn't
+  available, including the agent skills and Atuin's thread capture.
 
 ### Changed
 
