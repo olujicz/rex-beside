@@ -1,5 +1,5 @@
--- rex-beside: Opening, listing and closing side panes, with their commands wrapped in
--- run.sh to report their state to Rex.
+-- rex-beside: opening, listing and closing side panes, with their commands
+-- wrapped in run.sh to report their state to Rex.
 local core = require("rex-beside.core")
 local M = core.M
 local Panes = core.module("panes")
@@ -16,19 +16,11 @@ local terminal = core.terminal
 -- PATH), run.sh and the command find programs where the caller does. env:
 -- more NAME=VALUE words for run.sh's environment, after PATH.
 function Panes.wrap_command(label, argv, message, path, env)
-    local wrapped = {}
-    if (path and path ~= "") or (env and env[1]) then wrapped = { "/usr/bin/env" } end
-    if path and path ~= "" then wrapped[#wrapped + 1] = "PATH=" .. path end
-    for _, word in ipairs(env or {}) do
-        wrapped[#wrapped + 1] = word
-    end
-    for _, arg in ipairs({ "/bin/sh", core.run_script, label, message or "" }) do
-        wrapped[#wrapped + 1] = arg
-    end
+    local command = { "/bin/sh", core.run_script, label, message or "" }
     for _, arg in ipairs(argv) do
-        wrapped[#wrapped + 1] = arg
+        command[#command + 1] = arg
     end
-    return wrapped
+    return core.with_env(command, path, env)
 end
 
 -- argv run again and again by watch.sh, and what its pane reports while it
@@ -71,15 +63,19 @@ Panes.bar_rows = 4
 -- The app run.sh and watch.sh report as (see status.sh).
 local own_app = "beside"
 
--- Whether the pane's own process still runs.
+-- Whether the pane's own process still runs, or nil when Rex doesn't say
+-- (a call that timed out, or a pane that is gone).
 function Panes.process_runs(ctx, block_id)
     local process = core.terminal_call("process", ctx.session_id, block_id)
-    return process ~= nil and process.child ~= nil
+    if not process then return nil end
+    return process.child ~= nil
 end
 
 -- True while a command pane rex-beside opened still runs its command:
--- run.sh reports working, or blocked for one that asks the user. Viewers,
--- editors and reviews aren't commands.
+-- run.sh reports working, or blocked for one that asks the user. A command
+-- Rex says nothing about counts as running, so it is never stopped by
+-- mistake; then "unknown" comes second. Viewers, editors and reviews
+-- aren't commands.
 function Panes.command_running(ctx, block_id, entry)
     if not entry or entry.editor or entry.review then return false end
     local state, _, _, app = core.program_state(ctx.session_id, block_id)
@@ -88,13 +84,31 @@ function Panes.command_running(ctx, block_id, entry)
     -- started), or the command replaced its report with one of its own
     -- (blocked at a question, done with a step): its command runs while
     -- run.sh does.
-    return Panes.process_runs(ctx, block_id)
+    local runs = Panes.process_runs(ctx, block_id)
+    return runs ~= false, runs == nil and "unknown" or nil
+end
+
+-- True while the pane holds work that ending it would lose: a command that
+-- runs, or a review still open (its comments are unsent). Such a pane isn't
+-- finished.
+function Panes.unfinished(ctx, block_id, entry)
+    if entry and entry.review then return Panes.process_runs(ctx, block_id) ~= false end
+    return (Panes.command_running(ctx, block_id, entry))
 end
 
 -- Raises when the pane labelled label still runs its command and force
 -- isn't given: replacing or closing it would stop the command halfway.
 function Panes.check_not_running(ctx, st, block_id, label, force)
-    if force or not Panes.command_running(ctx, block_id, st.tab[block_id]) then return end
+    if force then return end
+    local running, unknown = Panes.command_running(ctx, block_id, st.tab[block_id])
+    if not running then return end
+    if unknown then
+        error(
+            ("Rex didn't say whether the %s pane's command still runs; try again,"):format(label)
+                .. " or pass --force to stop it",
+            0
+        )
+    end
     error(
         ("the %s pane's command is still running; wait for it with beside wait %s,"):format(
             label,
@@ -189,86 +203,105 @@ function Panes.settle_label(ctx, window, label, block_id, force, review, entries
     return other.removed
 end
 
+-- The caller's size in cells in the tab's layout and its cells' size, with
+-- win, the tab's own size, when Rex gives both: the caller's cells over its
+-- share of the tab, or its own cells while it is zoomed to fill the tab.
+local function measure_caller(ctx, caller, zoomed)
+    local cols, rows, cell_w, cell_h = core.caller_size(ctx)
+    local win
+    if cols and caller then
+        win = zoomed and { cols, rows } or { cols / caller[3], rows / caller[4] }
+        cols, rows = caller[3] * win[1], caller[4] * win[2]
+    end
+    return { cols = cols, rows = rows, cell_w = cell_w, cell_h = cell_h, win = win }
+end
+
+-- The stack a new pane should go in: where a progress bar or fixed column
+-- belongs, the one asked for, else the replaced pane's, else the one the
+-- tab used last, else the one that suits the caller's size.
+local function wanted_place(st, opts, size, replaced_place)
+    local wanted = opts.bar_rows and "below"
+        or opts.bar_cols and "right"
+        or opts.place
+        or replaced_place
+        or Layout.tab_place(st)
+        or Layout.side_place(size.cols, size.rows, size.cell_w, size.cell_h)
+    if not Layout.valid_place(wanted) then error("place must be right or below", 0) end
+    return wanted
+end
+
+-- wanted, or the other place when only that has room for a readable pane;
+-- then a note saying so comes second.
+local function place_with_room(ctx, st, opts, rects, win, wanted, pct)
+    local _, shell_rect = Layout.cowork_beside(st, rects, ctx.block_id)
+    local place = Layout.roomy_place(wanted, function(p)
+        local members = {}
+        for _, id in ipairs(Layout.stack_members(st, rects, p)) do
+            members[#members + 1] = rects[id]
+        end
+        return Layout.new_pane_size(p, win, rects[ctx.block_id], members, pct, shell_rect)
+    end)
+    if place == wanted then return place end
+    local where = { right = "on the right", below = "below" }
+    return place,
+        ("not enough room %s; opened %s %s"):format(where[wanted], opts.label, where[place])
+end
+
+-- The pane to split for a new pane in place's stack, and how. in_place: the
+-- pane whose place it takes, or nil.
+local function stack_split(ctx, st, rects, place, pct, in_place)
+    -- In place of the replaced pane, else after the stack's last pane.
+    local members = Layout.stack_members(st, rects, place)
+    local anchor = in_place or members[#members]
+    if anchor and anchor ~= ctx.block_id then
+        return anchor, { direction = Layout.stack_direction(place), side = "after", ratio = 0.5 }
+    end
+    -- The stack starts beside the caller, or on the right after the cowork
+    -- shell, so the shell stays next to the caller.
+    local shell = Layout.cowork_beside(st, rects, ctx.block_id)
+    if place == "right" and shell then
+        return shell, { direction = "horizontal", side = "after", ratio = 0.5 }
+    end
+    return ctx.block_id, core.split_params(place, pct)
+end
+
+-- The same for a progress bar, right below the caller at its own height, or
+-- a fixed column, right beside it at its own width. replaced: the state
+-- entry of the pane it replaces, or nil.
+local function fixed_split(ctx, opts, size, place, replaced)
+    if replaced and replaced.bar and replaced.place == place then
+        -- In the slot of the bar or column it replaces, which closes after:
+        -- the new one takes all of it, so it keeps that size.
+        return replaced.block_id, core.split_params(place, 95)
+    end
+    if opts.bar_rows then return ctx.block_id, Layout.bar_split(size.rows, opts.bar_rows) end
+    return ctx.block_id, Layout.column_split(size.cols, opts.bar_cols)
+end
+
 -- Where a new pane goes. replace: the panes it replaces (see
 -- replace_ids). Returns a plan: place (right or below), note (why it went
 -- elsewhere, or nil), anchor (the pane to split) and split (direction,
 -- side, ratio).
 function Panes.plan_split(ctx, st, opts, replace)
     local config = M.config or {}
-    -- Which stack: the one asked for, else the replaced pane's, else the
-    -- one the tab used last, else the one that suits the caller's size.
-    -- A replaced progress bar is no stack: the new pane picks its own.
     local replaced = replace[1] and st.tab[replace[1]]
+    -- A replaced progress bar is no stack: the new pane picks its own.
     local replaced_place = replaced
         and not replaced.bar
         and Layout.valid_place(replaced.place or "right")
     local _, rects, zoomed = Layout.window_layout(ctx)
-    local caller = rects[ctx.block_id]
-    -- The window in cells: the caller's cells over its share of the window,
-    -- or its own cells while it is zoomed to fill the window. From that,
-    -- the caller's cells in the layout, which decide its shape.
-    local cols, rows, cw, ch = core.caller_size(ctx)
-    local win
-    if cols and caller then
-        win = zoomed and { cols, rows } or { cols / caller[3], rows / caller[4] }
-        cols, rows = caller[3] * win[1], caller[4] * win[2]
-    end
-    local fixed = opts.bar_rows or opts.bar_cols
-    local wanted = opts.bar_rows and "below"
-        or opts.bar_cols and "right"
-        or opts.place
-        or replaced_place
-        or Layout.tab_place(st)
-        or Layout.side_place(cols, rows, cw, ch)
-    if not Layout.valid_place(wanted) then error("place must be right or below", 0) end
-    local pct = opts.ratio or config.ratio or Config.default_ratio
-    local in_place = replaced_place == wanted and not fixed
-    local shell, shell_rect = Layout.cowork_beside(st, rects, ctx.block_id)
-    -- A new pane goes in the other place when there is no room for a
-    -- readable one where it was wanted.
-    local place, note = wanted, nil
-    if not in_place and win and not fixed then
-        place = Layout.roomy_place(wanted, function(p)
-            local members = {}
-            for _, id in ipairs(Layout.stack_members(st, rects, p)) do
-                members[#members + 1] = rects[id]
-            end
-            return Layout.new_pane_size(p, win, caller, members, pct, shell_rect)
-        end)
-        if place ~= wanted then
-            local where = { right = "on the right", below = "below" }
-            note = ("not enough room %s; opened %s %s"):format(
-                where[wanted],
-                opts.label,
-                where[place]
-            )
-        end
-    end
-    -- Where in it: in place of the replaced pane, after the stack's last
-    -- pane, or (to start the stack) beside the caller, or on the right
-    -- after the cowork shell, so the shell stays next to the caller.
-    -- A progress bar always goes right below the caller, at its own height,
-    -- and a fixed column right beside it, at its own width.
-    local members = Layout.stack_members(st, rects, place)
-    local anchor, split = ctx.block_id, nil
-    if in_place then anchor = replace[1] end
-    if anchor == ctx.block_id and members[1] and not fixed then anchor = members[#members] end
-    if fixed and replaced and replaced.bar and replaced.place == place then
-        -- In the slot of the bar or column it replaces, which closes after:
-        -- the new one takes all of it, so it keeps that size.
-        anchor = replace[1]
-        split = core.split_params(place, 95)
-    elseif opts.bar_rows then
-        split = Layout.bar_split(rows, opts.bar_rows)
-    elseif opts.bar_cols then
-        split = Layout.column_split(cols, opts.bar_cols)
-    elseif anchor == ctx.block_id and place == "right" and shell then
-        anchor = shell
-        split = { direction = "horizontal", side = "after", ratio = 0.5 }
-    elseif anchor ~= ctx.block_id then
-        split = { direction = Layout.stack_direction(place), side = "after", ratio = 0.5 }
+    local size = measure_caller(ctx, rects[ctx.block_id], zoomed)
+    local place, note = wanted_place(st, opts, size, replaced_place), nil
+    local anchor, split
+    if opts.bar_rows or opts.bar_cols then
+        anchor, split = fixed_split(ctx, opts, size, place, replaced)
     else
-        split = core.split_params(place, pct)
+        local pct = opts.ratio or config.ratio or Config.default_ratio
+        local in_place = replaced_place == place and replace[1] or nil
+        if not in_place and size.win then
+            place, note = place_with_room(ctx, st, opts, rects, size.win, place, pct)
+        end
+        anchor, split = stack_split(ctx, st, rects, place, pct, in_place)
     end
     return { place = place, note = note, anchor = anchor, split = split }
 end
@@ -345,7 +378,7 @@ end
 -- Records changed entries once a change has taken place: a failure then
 -- is a warning (the next save drops what is gone anyway), not an error
 -- that says the change didn't happen. Returns the warning, or nil.
-local function save_after(ctx, st, changed)
+function Panes.save_after(ctx, st, changed)
     local ok, err = pcall(State.save_state, ctx, st, changed)
     if ok then return nil end
     local why = "couldn't record the change: " .. tostring(err)
@@ -353,20 +386,9 @@ local function save_after(ctx, st, changed)
     return why
 end
 
--- Both notes, either or neither.
-local function join_notes(a, b)
-    if a and b then return a .. "; " .. b end
-    return a or b
-end
-
--- Moves the pane labelled label, which must have been started hidden, to
--- place (right, below or hidden), keeping its process: into view it joins
--- that stack (or the other, with a note, when there is no room), hidden it
--- goes into a minimized float again. Moving to its own place changes
--- nothing, except that a hidden pane whose float came into view (after a
--- failure) is minimized again. Returns the block ID and the note, if any.
-function Panes.move_pane(ctx, label, place)
-    local st = State.tab_state(ctx)
+-- The pane labelled label in the caller's tab: its block ID and state
+-- entry. Raises when there is none, or it wasn't started hidden.
+local function movable_pane(st, label)
     local block_id, entry
     for id, e in pairs(st.tab) do
         if st.blocks[id].label == label then
@@ -376,15 +398,15 @@ function Panes.move_pane(ctx, label, place)
     if not entry then
         error(("no pane labelled %s that rex-beside opened in this tab"):format(label), 0)
     end
-    if place ~= "hidden" and not Layout.valid_place(place) then
-        error("place must be right, below or hidden", 0)
-    end
     -- Rex fixes at creation whether a pane closes when its command ends: a
     -- visible pane hidden later would vanish without trace on a failure.
     if not entry.hidden then error("only panes started with -p hidden can be moved", 0) end
-    local session = ctx.session_id
-    -- Where the pane is now, by Rex: the state file lags when recording
-    -- an earlier move failed.
+    return block_id, entry
+end
+
+-- Puts in entry where the pane is now, by Rex: the state file lags when
+-- recording an earlier move failed.
+local function locate(ctx, block_id, entry)
     local layer = Layout.float_layers(ctx)[block_id]
     if layer then
         entry.place, entry.layer_id = "hidden", layer
@@ -396,68 +418,60 @@ function Panes.move_pane(ctx, label, place)
             entry.layer_id = nil
         end
     end
-    -- A float Rex didn't minimize is a note, not a failure: the pane is
-    -- where it was asked to go.
-    local function minimize(layer_id)
-        local minimized = rex.call("session.set_layer_state", {
-            session_id = session,
-            layer_id = layer_id,
-            state = "minimized",
-        })
-        if not minimized then
-            return block_id, ("Rex couldn't minimize the %s pane; it floats in view"):format(label)
-        end
-        return block_id
-    end
-    if entry.place == place then
-        -- A hidden pane that failed came into view (reveal.lua leaves the
-        -- state file alone): minimize its float again, a no-op otherwise.
-        if place == "hidden" and entry.layer_id then return minimize(entry.layer_id) end
-        return block_id
-    end
-    if place == "hidden" then
-        local floated = core.call("session.float_block", {
-            session_id = session,
-            block_id = block_id,
-            bounds = Panes.hidden_bounds,
-        })
-        entry.place, entry.layer_id = "hidden", floated.layer_id
-        -- Recorded first: a float that stays in view is still a float.
-        local warning = save_after(ctx, st, { entry })
-        Layout.balance(ctx, st)
-        local id, note = minimize(floated.layer_id)
-        return id, join_notes(note, warning)
-    end
-    -- Planned without the pane itself, which leaves its place: else it
-    -- could be the pane to split beside.
+end
+
+-- Puts the float layer_id in a state (minimized or normal, without focus),
+-- through call: rex.call, which returns nil on failure, or core.call.
+local function set_layer(call, ctx, layer_id, state)
+    return call("session.set_layer_state", {
+        session_id = ctx.session_id,
+        layer_id = layer_id,
+        state = state,
+        focus = state == "normal" and false or nil,
+    })
+end
+
+-- Minimizes the pane's float. One Rex didn't minimize is a note, which this
+-- returns, not a failure: the pane is where it was asked to go.
+local function minimize(ctx, layer_id, label)
+    if set_layer(rex.call, ctx, layer_id, "minimized") then return nil end
+    return ("Rex couldn't minimize the %s pane; it floats in view"):format(label)
+end
+
+-- Moves a pane in view into a minimized float. Returns a note, if any.
+local function hide_pane(ctx, st, block_id, entry, label)
+    local floated = core.call("session.float_block", {
+        session_id = ctx.session_id,
+        block_id = block_id,
+        bounds = Panes.hidden_bounds,
+    })
+    entry.place, entry.layer_id = "hidden", floated.layer_id
+    -- Recorded first: a float that stays in view is still a float.
+    local warning = Panes.save_after(ctx, st, { entry })
+    Layout.balance(ctx, st)
+    return core.join_notes(minimize(ctx, floated.layer_id, label), warning)
+end
+
+-- Where a pane moves to for place: a plan as plan_split's, made without the
+-- pane itself, which leaves its place: else it could be the pane to split
+-- beside.
+local function plan_move(ctx, st, block_id, label, place)
     local others = {}
     for id, e in pairs(st.tab) do
         if id ~= block_id then others[id] = e end
     end
-    local plan = Panes.plan_split(
-        ctx,
-        setmetatable({ tab = others }, { __index = st }),
-        { place = place, label = label },
-        {}
-    )
-    if plan.place == entry.place then
-        -- No room where it was asked to go, and it is in the other place
-        -- already: it stays.
-        local where = { right = "on the right", below = "below" }
-        return block_id,
-            ("not enough room %s; %s stays %s"):format(where[place], label, where[entry.place])
-    end
-    -- Rex moves only a block it shows: restore a minimized float first,
-    -- and minimize it again when the move fails.
+    local without = setmetatable({ tab = others }, { __index = st })
+    return Panes.plan_split(ctx, without, { place = place, label = label }, {})
+end
+
+-- Moves the pane into the stack the plan names. Rex moves only a block it
+-- shows: a minimized float is restored first, and minimized again when the
+-- move fails, which raises. Returns a warning, if any.
+local function place_pane(ctx, st, block_id, entry, plan)
     local layer_id = entry.place == "hidden" and entry.layer_id
-    if layer_id then
-        core.call(
-            "session.set_layer_state",
-            { session_id = session, layer_id = layer_id, state = "normal", focus = false }
-        )
-    end
+    if layer_id then set_layer(core.call, ctx, layer_id, "normal") end
     local moved, err = pcall(core.call, "session.move_block", {
-        session_id = session,
+        session_id = ctx.session_id,
         block_id = block_id,
         anchor_block_id = plan.anchor,
         direction = plan.split.direction,
@@ -465,18 +479,46 @@ function Panes.move_pane(ctx, label, place)
         ratio = plan.split.ratio,
     })
     if not moved then
-        if layer_id then
-            rex.call(
-                "session.set_layer_state",
-                { session_id = session, layer_id = layer_id, state = "minimized" }
-            )
-        end
+        if layer_id then set_layer(rex.call, ctx, layer_id, "minimized") end
         error(err, 0)
     end
     entry.place, entry.layer_id = plan.place, nil
-    local warning = save_after(ctx, st, { entry })
+    local warning = Panes.save_after(ctx, st, { entry })
     Layout.balance(ctx, st)
-    return block_id, join_notes(plan.note, warning)
+    return warning
+end
+
+-- Moves the pane labelled label, which must have been started hidden, to
+-- place (right, below or hidden), keeping its process: into view it joins
+-- that stack (or the other, with a note, when there is no room), hidden it
+-- goes into a minimized float again. Moving to its own place changes
+-- nothing, except that a hidden pane whose float came into view (after a
+-- failure) is minimized again. Returns the block ID and the note, if any.
+function Panes.move_pane(ctx, label, place)
+    local st = State.tab_state(ctx)
+    if place ~= "hidden" and not Layout.valid_place(place) then
+        error("place must be right, below or hidden", 0)
+    end
+    local block_id, entry = movable_pane(st, label)
+    locate(ctx, block_id, entry)
+    if entry.place == place then
+        -- A hidden pane that failed came into view (reveal.lua leaves the
+        -- state file alone): minimize its float again, a no-op otherwise.
+        if place == "hidden" and entry.layer_id then
+            return block_id, minimize(ctx, entry.layer_id, label)
+        end
+        return block_id
+    end
+    if place == "hidden" then return block_id, hide_pane(ctx, st, block_id, entry, label) end
+    local plan = plan_move(ctx, st, block_id, label, place)
+    if plan.place == entry.place then
+        -- No room where it was asked to go, and it is in the other place
+        -- already: it stays.
+        local where = { right = "on the right", below = "below" }
+        return block_id,
+            ("not enough room %s; %s stays %s"):format(where[place], label, where[entry.place])
+    end
+    return block_id, core.join_notes(plan.note, place_pane(ctx, st, block_id, entry, plan))
 end
 
 -- Splits the pane the plan names and starts opts.argv in the new pane;
@@ -564,23 +606,28 @@ function Panes.record_pane(ctx, st, block_id, place, opts, review)
     if not saved then core.undo_split(ctx, block_id, err) end
 end
 
--- Opens argv in a new pane beside the caller and returns its block ID.
--- opts: label, argv (list), place? (right, below or hidden), keep? (boolean),
--- wrap? (report status), asks? (it asks the user: report blocked while it
--- runs), message? (what it reports while it runs), path?
--- (the caller's PATH, with wrap), force? (replace a pane whose command
--- still runs), cwd?, focus? (move focus to it), detail?, fields?
--- (merged into its state entry), ratio? (percent of the caller a new
--- stack takes, instead of setup's ratio), bar_rows? (a progress bar: a
--- pane this many rows high right below the caller, outside the stacks),
--- bar_cols? (the same, as a column this many columns wide on its right),
--- hideable? (true for run and watch, the only panes that may be hidden:
--- opened in a minimized float, see open_hidden), hidden_keep? (a hidden
--- pane stays after its command succeeds). A wrapped pane stays after its
--- command fails, however late.
--- Without a place, a hideable pane replacing a hidden one is hidden too.
--- Returns the block ID and, when the pane
--- went elsewhere for lack of room, a note saying so.
+-- Opens argv in a new pane beside the caller. Returns its block ID and,
+-- when it went elsewhere for lack of room, a note saying so. opts:
+--   label, argv (list), cwd?, detail?
+--   place?        right, below or hidden; without it, a hideable pane
+--                 replacing a hidden one is hidden too
+--   ratio?        percent of the caller a new stack takes, instead of
+--                 setup's ratio
+--   focus?        move focus to it
+--   force?        replace a pane whose command still runs
+--   fields?       merged into its state entry
+--   wrap?         run it under run.sh, which reports its status; such a
+--                 pane stays after its command fails, however late
+--   keep?         it stays after its command succeeds too
+--   message?      what it reports while it runs (with wrap)
+--   path?         the caller's PATH (with wrap)
+--   asks?         it asks the user: report blocked while it runs
+--   bar_rows?     a progress bar: a pane this many rows high right below
+--                 the caller, outside the stacks
+--   bar_cols?     the same, as a column this many columns wide on its right
+--   hideable?     true for run and watch, the only panes that may be
+--                 hidden: opened in a minimized float, see open_hidden
+--   hidden_keep?  a hidden pane stays after its command succeeds
 function Panes.open_beside(ctx, opts)
     local st = State.tab_state(ctx)
     local review = opts.fields ~= nil and opts.fields.review ~= nil
@@ -644,7 +691,7 @@ function Panes.pane_state(ctx, block_id, entry)
         and entry
         and entry.wrapped
         and app ~= own_app
-        and Panes.process_runs(ctx, block_id)
+        and Panes.process_runs(ctx, block_id) ~= false
     then
         return "running", msg
     end
@@ -713,10 +760,11 @@ end
 -- Closes the panes rex-beside opened in the caller's window, only those
 -- labelled label when it is given (editors, the shared shell and agent
 -- conversations only then, and never a Neovim with unsaved changes or
--- another editor, which it can't check), and evens
--- out what is left. Without a label, a pane whose command still runs is
--- left open unless force; naming the label closes it. Returns the count,
--- and a warning when recording it failed.
+-- another editor, which it can't check), and evens out what is left.
+-- Without a label, a pane whose command still runs and a review still open
+-- are left open unless force; naming the label closes them. Returns the
+-- count, and a note when Rex refused to close some of them or recording it
+-- failed. Raises when Rex refused all of them.
 function Panes.close_side_panes(ctx, label, force)
     local st = State.tab_state(ctx)
     local ids = {}
@@ -729,14 +777,22 @@ function Panes.close_side_panes(ctx, label, force)
             wanted = not entry.editor
                 and not entry.cowork
                 and not entry.agent
-                and (force or not Panes.command_running(ctx, id, entry))
+                and (force or not Panes.unfinished(ctx, id, entry))
         end
         if wanted then ids[#ids + 1] = id end
     end
-    local closed = State.close_blocks(ctx, st, ids)
-    local warning = save_after(ctx, st)
+    local closed, still_open = State.close_blocks(ctx, st, ids)
+    local warning = Panes.save_after(ctx, st)
     if closed > 0 then Layout.balance(ctx, st) end
-    return closed, warning
+    if #still_open == 0 then return closed, warning end
+    local labels = {}
+    for _, id in ipairs(still_open) do
+        labels[#labels + 1] = st.blocks[id].label or id
+    end
+    table.sort(labels)
+    local refused = ("Rex couldn't close %s; still open"):format(table.concat(labels, ", "))
+    if closed == 0 then error(refused, 0) end
+    return closed, core.join_notes(refused, warning)
 end
 
 return Panes

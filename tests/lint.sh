@@ -3,6 +3,7 @@
 # shfmt, shellcheck and Prettier. Changes nothing; run with --fix to apply
 # the formatters. Needs stylua, lua-language-server, shfmt, shellcheck and
 # prettier (brew install stylua lua-language-server shfmt shellcheck prettier).
+# One that isn't installed is skipped, except in CI ($CI set), where it fails.
 cd "$(dirname "$0")/.." || exit 1
 fix=
 [ "${1:-}" = --fix ] && fix=1
@@ -11,7 +12,12 @@ step() { # NAME CMD...: runs CMD and reports it
     name=$1
     shift
     if ! command -v "$1" >/dev/null 2>&1; then
-        echo "$name: SKIP ($1 not installed)"
+        if [ -n "${CI:-}" ]; then
+            echo "$name: FAIL ($1 not installed)"
+            status=1
+        else
+            echo "$name: SKIP ($1 not installed)"
+        fi
         return
     fi
     if out=$("$@" 2>&1); then

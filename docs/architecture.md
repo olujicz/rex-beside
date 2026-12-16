@@ -157,7 +157,9 @@ anything yet:
   still run.
 - **Questions that may have no answer** (a pane's process, size, status or
   screen through `core.terminal_call`, the sessions to look at for
-  `agents`) return nil, and the caller takes nil as "not known".
+  `agents`) return nil, and the caller takes nil as "not known". A command
+  Rex doesn't answer about counts as running: `--finished` leaves its pane,
+  and replacing it needs `--force`.
 
 ## The state file
 
@@ -293,7 +295,8 @@ how a timeout is told apart from a closed review, since `rex wait --for` exits
 
 `--turn` is a commits review. `hooks/turn-start.sh` runs when the user sends a
 prompt. `snapshot.sh` adds the working tree to a copy of the index and writes
-it as a commit no ref points to. The hook notes that commit in
+it as a commit no ref points to, without untracked files over 10 MB, which Git
+would copy at every change. The hook notes that commit in
 `rex-beside/turn-BLOCK` in the repository's Git folder; each worktree has its
 own. `beside_review` takes a second snapshot with the first as its parent and
 reviews `FIRST..SECOND`, so it works with every tool that has a `commits`
@@ -484,7 +487,8 @@ With setup's `wake` feature on, `run.sh` gets `BESIDE_NEWS`, the folder
 its command ends on its own, it moves a one-line file named after its own
 pane there. `beside_news` reads and removes those files and says whether a
 pane of that owner still runs. Reading a result (`wait_pane`,
-`beside_review_comments`) removes its file, since the caller knows.
+`beside_review_comments`) removes its file, since the caller knows. Opening a
+pane removes the folders nobody touched for 30 days.
 
 `beside news -w` looks in the folder every 2 seconds and asks Rex only when a
 file is there, or once a minute. It ends when nothing runs any more or when
@@ -505,6 +509,10 @@ never evened out, skipped by `tab_place` and `stack_members`. A right
 stack started while the shell is right of the caller splits the shell in
 half instead of the caller, so the order is always caller, shell, stack. Like an editor, a command never replaces
 it and `beside close --finished` or `--all` leaves it.
+
+Two calls at once may both find no shell and open one. The one that records
+its shell second sees the other's entry under the state file's lock, closes
+its own and returns the first.
 
 Nothing runs inside the shell for rex-beside. Everything comes from Rex's
 view of the pane:

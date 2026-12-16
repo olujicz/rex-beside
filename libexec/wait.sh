@@ -1,12 +1,14 @@
 #!/bin/sh
 # Sourced by bin/beside: what blocks until a pane is done, for run -w,
-# watch -w, wait, review -w, review --comments, next and news. Expects bin/beside's
-# rex_call and $tmo, $kflag, $all and $json.
+# watch -w, wait, review -w, review --comments, next and news. Expects
+# bin/beside's rex_call and $tmo, $kflag, $all and $json.
 
 # pane_line LABEL: the status line ("label TAB state TAB detail TAB block
-# ID TAB place TAB started") of this tab's pane labelled LABEL, or nothing.
+# ID TAB place TAB started") of this tab's pane labelled LABEL, or nothing
+# when there is none. Fails when Rex doesn't answer.
 pane_line() {
-    rex_call beside_status report -- label="$1" | sed -n 1p
+    pl_out=$(rex_call beside_status report -- label="$1") || return 1
+    printf '%s\n' "$pl_out" | sed -n 1p
 }
 
 # wait_pane LABEL BLOCK: waits for the command in BLOCK (at most $tmo
@@ -26,7 +28,12 @@ wait_pane() {
         # rex wait --for exits 1 on a timeout too, so the pane's state says
         # whether the command ended. Any other state, such as one not
         # reported yet, counts as still running.
-        case $(pane_line "$1" | awk -F '\t' -v b="$2" '$4 == b { print $2 }') in
+        wp_line=$(pane_line "$1") || {
+            printf "beside: Rex didn't say whether %s still runs in pane %s; collect it with beside wait %s\n" \
+                "$1" "$2" "$1" >&2
+            exit 75
+        }
+        case $(printf '%s\n' "$wp_line" | awk -F '\t' -v b="$2" '$4 == b { print $2 }') in
             done | error | idle | exited) wp_status='' ;;
             '') ;; # the pane is gone: see below
             *)
@@ -80,7 +87,9 @@ wait_pane() {
 
 # wait_label LABEL: wait_pane for this tab's pane labelled LABEL.
 wait_label() {
-    wl_block=$(pane_line "$1" | cut -f 4)
+    # A question Rex didn't answer (the client said why) isn't a missing pane.
+    wl_line=$(pane_line "$1") || exit 1
+    wl_block=$(printf '%s\n' "$wl_line" | cut -f 4)
     if [ -z "$wl_block" ]; then
         echo "beside: no pane labelled $1 that rex-beside opened in this tab" >&2
         exit 1
@@ -187,6 +196,8 @@ wait_news() {
             nw_dir=$(printf '%s\n' "$nw_out" | sed -n 3p)
             if [ -z "$nw_mine" ]; then
                 { mkdir -p "$nw_dir" && printf '%s\n' $$ >"$nw_dir/.waiter"; } || exit 1
+                # In use: news.lua removes folders untouched for long.
+                touch "$nw_dir"
                 nw_mine=1
             fi
             nw_ask=30

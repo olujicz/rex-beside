@@ -1,5 +1,5 @@
--- rex-beside: In the command palette: the actions ask for what the command line would
--- pass, with rex.ui.input and rex.ui.pick.
+-- rex-beside: the actions in the command palette, where they ask for what
+-- the command line would pass, with rex.ui.input and rex.ui.pick.
 local core = require("rex-beside.core")
 local Palette = core.module("palette")
 local Agents = core.module("agents")
@@ -436,12 +436,12 @@ function Palette.close_items(panes)
         {
             id = "finished",
             title = "Close finished panes",
-            subtitle = "Keeps editors, agents, the shared shell and running commands",
+            subtitle = "Keeps editors, agents, the shared shell, open reviews and running commands",
         },
         {
             id = "all",
             title = "Close all, including running",
-            subtitle = "Stops running commands; keeps editors, agents and the shared shell",
+            subtitle = "Stops running commands and reviews; keeps editors, agents and the shared shell",
         },
     }
     for _, item in ipairs(Palette.pane_items(panes)) do
@@ -451,7 +451,7 @@ function Palette.close_items(panes)
     return items
 end
 
--- Asks which side panes to close and closes them. Returns { closed }.
+-- Asks which side panes to close and closes them. Returns { closed, note? }.
 function Palette.close_menu(ctx)
     local panes = Panes.pane_list(ctx)
     if #panes == 0 then error("No side panes in this tab", 0) end
@@ -461,9 +461,9 @@ function Palette.close_menu(ctx)
         items = Palette.close_items(panes),
     }))
     if not choice then return nil end
-    if choice == "finished" then return { closed = Panes.close_side_panes(ctx, nil, false) } end
-    if choice == "all" then return { closed = Panes.close_side_panes(ctx, nil, true) } end
-    return { closed = Panes.close_side_panes(ctx, choice:sub(#"pane:" + 1), true) }
+    local closed, note =
+        Panes.close_side_panes(ctx, choice:match("^pane:(.*)"), choice ~= "finished")
+    return { closed = closed, note = note }
 end
 
 -- The branch the caller's branch is compared with: main, else master,

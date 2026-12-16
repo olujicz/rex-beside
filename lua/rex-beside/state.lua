@@ -70,10 +70,11 @@ State.state_max_age = 7 * 24 * 3600
 -- session's panes now); removed (block ID -> true); changed (entries to
 -- add, or to put in place of the ones with their block IDs); sessions
 -- (session ID -> true, the sessions this server knows; without it none
--- is dropped for age); now (seconds). This session's entries whose pane is gone are dropped, except
--- reviews, which are read after their pane closes; its live ones get
--- at = now. Other sessions' entries stay unless their session is unknown
--- and their at is older than state_max_age; ones without at get it now.
+-- is dropped for age); now (seconds). This session's entries whose pane is
+-- gone are dropped, except reviews, which are read after their pane closes;
+-- its live ones get at = now. Other sessions' entries stay unless their
+-- session is unknown and their at is older than state_max_age; ones without
+-- at get it now.
 function State.merge_state(fresh, opts)
     local mine = opts.session_id
     local changed = {}

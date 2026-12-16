@@ -151,12 +151,13 @@ Git or jj repository's uncommitted changes beside you, with focus there
 changes against its merge base (--base REF names the base), where the
 tool can. --turn reviews what changed since the user last sent a prompt in
 your pane, committed or not, in a Git repository where the turn-start hook
-ran (it comes with the plugin and install.sh --skills). A review that
-starts a column or row takes setup's review_ratio of your pane, else ratio. With -w, waits until the review is closed, then
-prints its comments: a summary line, then each comment under its file and
-line. leaf also sends a verdict (approved, approved with notes or changes
-requested) and notes on whole files and the whole change: then -w prints
-the verdict, then leaf's review. With --timeout DUR, gives up after DUR
+ran (it comes with the plugin and install.sh --skills); untracked files
+over 10 MB are left out. A review that starts a column or row takes setup's
+review_ratio of your pane, else ratio. With -w, waits until the review is
+closed, then prints its comments: a summary line, then each comment under
+its file and line. leaf also sends a verdict (approved, approved with notes
+or changes requested) and notes on whole files and the whole change: then
+-w prints the verdict, then leaf's review. With --timeout DUR, gives up after DUR
 while the review is still open and exits 75. --json prints the comments as
 JSON, with verdict and review; --all includes ones from earlier reviews in
 the same session.
@@ -185,9 +186,10 @@ Usage: beside close LABEL
 
 Closes the pane labelled LABEL, even while its command runs.
 --finished closes every pane rex-beside opened in this tab except the
-editor, the shared shell and commands still running; --all closes the
-running ones too. Closing the editor refuses while Neovim has unsaved
-changes, and always for other editors.
+editor, the shared shell, agent conversations, open reviews and commands
+still running; --all closes the reviews and running ones too. Closing the
+editor refuses while Neovim has unsaved changes, and always for other
+editors.
 [move]
 Usage: beside move LABEL -p PLACE
 

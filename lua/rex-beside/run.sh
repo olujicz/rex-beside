@@ -9,9 +9,9 @@
 #
 # In a hidden pane (a minimized float, which Rex keeps after the command
 # exits), the module also sets BESIDE_HIDDEN=1, BESIDE_KEEP (1 to keep the
-# pane after a success or a stop), BESIDE_SESSION and BESIDE_REVEAL (reveal.lua).
-# Then a success or a stop closes the pane (unless kept), and any other status brings
-# it into view, so a failure is never missed.
+# pane after a success or a stop), BESIDE_SESSION and BESIDE_REVEAL
+# (reveal.lua). Then a success or a stop closes the pane (unless kept), and
+# any other status brings it into view, so a failure is never missed.
 #
 # With BESIDE_CLOSE_UNLESS_FAILED=1 (a visible pane Rex keeps after any
 # exit), a success or a stop closes the pane and a failure leaves it open.

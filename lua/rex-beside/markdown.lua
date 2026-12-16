@@ -1,4 +1,4 @@
--- rex-beside: Showing Markdown beside the caller, and the Markdown file picker.
+-- rex-beside: showing Markdown beside the caller, and the Markdown file picker.
 local core = require("rex-beside.core")
 local M = core.M
 local Markdown = core.module("markdown")
@@ -31,6 +31,8 @@ function Markdown.show_markdown(ctx, args)
         error("cannot create " .. path, 0)
     end
     file:close()
+    local unreadable = core.unreadable(path)
+    if unreadable then error(unreadable, 0) end
 
     local viewer = Viewer.resolve_viewer(
         (M.config or {}).markdown_viewer,

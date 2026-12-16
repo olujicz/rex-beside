@@ -142,9 +142,11 @@ function Reader.view(ctx, args)
         if not target:match("^/") then
             error("target must be an absolute path or a web address: " .. target, 0)
         end
-        local file = io.open(target, "r")
-        if not file then error("cannot read " .. target, 0) end
-        file:close()
+        -- Setup's file_viewer may show folders; leaf doesn't.
+        local unreadable, folder = core.unreadable(target)
+        if unreadable and not (folder and (M.config or {}).file_viewer) then
+            error(unreadable, 0)
+        end
     end
     local ok, reader = resolve(args)
     if not ok then
@@ -219,8 +221,8 @@ Reader.music_rows, Reader.music_cols = 12, 33
 -- second one replaces it. It is a strip music_rows high right below the
 -- caller or a column music_cols wide beside it: the one place asks for,
 -- else the one that takes the smaller share of the caller. An ordinary
--- pane when the caller is too small for that. args: target (an absolute path, a link or words), cwd?
--- (the caller's), search_path?, place?
+-- pane when the caller is too small for that. args: target (an absolute
+-- path, a link or words), cwd? (the caller's), search_path?, place?
 -- Only the leaf reader plays, whatever setup's file_viewer says.
 function Reader.play(ctx, args)
     core.require_local(ctx)
@@ -230,9 +232,8 @@ function Reader.play(ctx, args)
     end
     local cwd = args.cwd or core.caller_cwd(ctx)
     if target:match("^/") then
-        local file = io.open(target, "r")
-        if not file then error("cannot read " .. target, 0) end
-        file:close()
+        local unreadable = core.unreadable(target)
+        if unreadable then error(unreadable, 0) end
         cwd = target:match("^(.*)/[^/]*$")
         if cwd == "" then cwd = "/" end
     end

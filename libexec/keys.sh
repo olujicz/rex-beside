@@ -104,9 +104,14 @@ keys_install() {
             return 1
             ;;
     esac
-    # Lua refuses code after a return that ends the file.
-    if [ -s "$ki_cfg" ] && awk 'NF { last = $0 } END { exit !(last ~ /^[ \t]*return([^A-Za-z0-9_]|$)/) }' "$ki_cfg"; then
-        echo "beside: $ki_cfg ends with return; paste this before that line:" >&2
+    # Lua refuses code after the return that ends a file. That return may
+    # span lines (return { ... }), so an unindented one anywhere counts too:
+    # one in a function is indented.
+    if [ -s "$ki_cfg" ] && awk '
+        /^return([^A-Za-z0-9_]|$)/ { found = 1 }
+        NF { last = $0 }
+        END { exit !(found || last ~ /^[ \t]*return([^A-Za-z0-9_]|$)/) }' "$ki_cfg"; then
+        echo "beside: $ki_cfg ends with return; paste this before that return:" >&2
         keys_block >&2
         return 1
     fi
