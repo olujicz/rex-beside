@@ -187,7 +187,9 @@ Rex for Mac runs every action on the Mac, also for a pane on a remote host;
 - `core.script_argv` puts the text of `run.sh` or `watch.sh`, with
   `status.sh` in place, in the pane's command (`sh -c`), since the host has no
   copy. `reveal.lua` goes along as `BESIDE_REVEAL_TEXT`. This needs no 1.0.2.
-- Neovim's socket is in a new folder in the host's `/tmp`.
+- Neovim's socket is in a new folder in the host's `/tmp`. It is asked with
+  its output in a pipe and no input, since in a terminal it draws its screen
+  and the answer is lost (`remote_expr` in `editor.lua`).
 - Reviews, databases, music, news and threads need files on both sides and
   refuse with `core.require_local`.
 
