@@ -40,7 +40,8 @@ uses the viewer you already have.
 
 ## Quick start
 
-You need Rex 0.1.0-preview.25 or later (tested with 1.0.1) on macOS or Linux. In
+You need Rex 0.1.0-preview.25 or later (tested with 1.0.1) on macOS or Linux. On
+Ubuntu, see [Setting up on Ubuntu](docs/ubuntu.md) for the optional tools too. In
 a Rex pane:
 
 ```sh
@@ -162,6 +163,8 @@ installed with `--skills`, run that again too.
 brew install deepanshumishraa/tap/leaf
 ```
 
+On Ubuntu, [download the release instead](docs/ubuntu.md#3-leaf).
+
 `leaf-markdown-viewer` is another program that installs a `leaf` command. It only
 shows Markdown.
 
@@ -185,6 +188,7 @@ shows Markdown.
 | ------------------------------------------ | ---------------------------------------------------------- |
 | [Using beside](docs/usage.md)              | Every command with examples, pane placement, keys          |
 | [Coding agents](docs/agents.md)            | The skill, its hooks, agent features, waking an idle agent |
+| [Ubuntu](docs/ubuntu.md)                   | Installing rex-beside and its tools on Ubuntu              |
 | [Configuration](docs/configuration.md)     | `setup{}` options, viewers, review tools, palette actions  |
 | [Troubleshooting](docs/troubleshooting.md) | Symptoms and what to do; start with `beside doctor`        |
 | [How it works](docs/architecture.md)       | The parts, the state file, how waiting works               |
