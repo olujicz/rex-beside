@@ -1,6 +1,6 @@
--- rex-beside: The cowork shell, a shared shell on the right where the user runs
--- commands, an agent types suggestions without running them, and the agent
--- hears what happened. Everything is read from outside the shell.
+-- rex-beside: the cowork shell, a shared shell on the right where the user
+-- runs commands, an agent types suggestions without running them, and the
+-- agent hears what happened. Everything is read from outside the shell.
 local core = require("rex-beside.core")
 local M = core.M
 local Cowork = core.module("cowork")
@@ -296,11 +296,21 @@ end
 -- Opens the tab's cowork shell on the right of the caller, or finds the one
 -- it has. opts: focus (boolean), shell (an argv, for tests; else Rex starts
 -- the user's login shell). Returns the block ID and whether it is new.
+-- Raises when another pane in the tab is labelled cowork.
 function Cowork.open_cowork(ctx, opts)
+    local function existing(block_id)
+        if opts.focus then core.focus_block(ctx, block_id) end
+        return block_id, false
+    end
     local entry, st = Cowork.cowork_entry(ctx)
-    if entry then
-        if opts.focus then core.focus_block(ctx, entry.block_id) end
-        return entry.block_id, false
+    if entry then return existing(entry.block_id) end
+    for _, block in pairs(st.blocks) do
+        if block.window_id == st.window and block.label == "cowork" then
+            error(
+                "a pane labelled cowork that isn't the shared shell is already in this tab; close or rename it first",
+                0
+            )
+        end
     end
     local pct = (M.config or {}).ratio or Config.default_ratio
     local options = { cwd = core.caller_cwd(ctx) }
@@ -328,7 +338,27 @@ function Cowork.open_cowork(ctx, opts)
         place = "right",
         cowork = true,
     }
-    local saved, err = pcall(State.save_state, ctx, st, { entry })
+    -- Another call may have opened the tab's shell since this one looked.
+    -- Its shell stays, as the user may be typing there, and this one goes.
+    local first
+    local saved, err = pcall(State.save_state, ctx, st, { entry }, function(entries, blocks)
+        for _, e in ipairs(entries) do
+            local block = e.cowork and e.session_id == ctx.session_id and blocks[e.block_id]
+            if block and e.block_id ~= block_id and block.window_id == st.window then
+                first = e.block_id
+                error("the tab has a cowork shell already", 0)
+            end
+        end
+        return {}
+    end)
+    if first then
+        local closed, why =
+            rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
+        if not closed then
+            rex.log("warn", "beside: couldn't close a second cowork shell: " .. tostring(why))
+        end
+        return existing(first)
+    end
     if not saved then core.undo_split(ctx, block_id, err) end
     return block_id, true
 end
@@ -503,13 +533,6 @@ end
 -- How many lines --next shows at most.
 Cowork.next_cap = 200
 
--- One look at the cowork shell for --next. Returns { ready = "yes", header,
--- output } when something new is there to report (and marks it reported),
--- { ready = "no" } when not yet, { ready = "missing" } without a cowork
--- shell. The first look only notes what is there (a login banner). New
--- lines are reported when the shell is back at its prompt, or, while
--- something runs (a long command, ssh), once nothing new came for 3
--- seconds. A full-screen program is named once, not read.
 -- A short checksum of text (djb2), to tell when it changed.
 function Cowork.checksum(text)
     local h = 5381
@@ -519,6 +542,13 @@ function Cowork.checksum(text)
     return h
 end
 
+-- One look at the cowork shell for --next. Returns { ready = "yes", header,
+-- output } when something new is there to report (and marks it reported),
+-- { ready = "no" } when not yet, { ready = "missing" } without a cowork
+-- shell. The first look only notes what is there (a login banner). New
+-- lines are reported when the shell is back at its prompt, or, while
+-- something runs (a long command, ssh), once nothing new came for 3
+-- seconds. A full-screen program is named once, not read.
 function Cowork.cowork_next(ctx)
     local entry, st = Cowork.cowork_entry(ctx)
     if not entry then return { ready = "missing" } end

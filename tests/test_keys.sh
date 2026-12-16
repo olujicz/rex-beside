@@ -48,6 +48,14 @@ err=$(keys --install 2>&1) && rp_fail "appended after return"
 printf '%s' "$err" | grep -q 'beside_review' || rp_fail "no block to paste: $err"
 [ "$(blocks)" = 0 ] || rp_fail "return config changed"
 
+# Also when that return spans lines; one indented in a function is none.
+printf 'local x = 1\nreturn {\n  a = 1,\n}\n' >"$REX_CONFIG"
+keys --install >/dev/null 2>&1 && rp_fail "appended after a return of several lines"
+[ "$(blocks)" = 0 ] || rp_fail "multi-line return config changed"
+printf 'local function f()\n    return {\n        1,\n    }\nend\nf()\n' >"$REX_CONFIG"
+keys --install >/dev/null || rp_fail "refused a return in a function"
+keys --uninstall >/dev/null
+
 # When the temporary file can't be made next to it, the config is untouched.
 mkdir "$RP_TMP/ro" && printf 'a\n' >"$RP_TMP/ro/init.lua" && chmod 555 "$RP_TMP/ro"
 REX_CONFIG=$RP_TMP/ro/init.lua keys --install >/dev/null 2>&1

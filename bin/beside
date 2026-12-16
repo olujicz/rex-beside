@@ -61,12 +61,12 @@ usage() { help_for; }
 bad_usage() {
     usage >&2; exit 2
 }
-set_place() { # set_place -p PLACE ...
-    case ${2:-} in
-        right | below) place=$2 ;;
+set_place() { # set_place PLACE: the value of -p
+    case $1 in
+        right | below) place=$1 ;;
         hidden)
             case $sub in
-                run | watch | move) place=$2 ;;
+                run | watch | move) place=$1 ;;
                 *)
                     echo "beside: only run, watch and move take -p hidden" >&2; exit 2
                     ;;
@@ -124,294 +124,248 @@ dur_secs() {
     esac
 }
 
-# Commands: COMMAND [ARGS...] becomes the internal flags the loop below
-# reads. The flag forms of 0.1.0 (beside LABEL -- CMD, beside --review)
-# are gone; only --features stays, for session-start hooks of 0.1.0.
-sub=''
-case ${1:-} in
-    run | watch | wait | show | view | play | edit | review | status | close | move | cowork | suggest | next | news | agents | handoff | resume | keys | doctor | version | help)
-        sub=$1
-        shift
-        case ${1:-} in
-            -h | --help)
-                help_for "$sub"
-                exit
-                ;;
-        esac
-        case $sub in
-            run | show) ;;
-            watch) set -- --watch "$@" ;;
-            help)
-                if [ $# -eq 0 ]; then usage; else help_for "$1"; fi
-                exit
-                ;;
-            keys)
-                # Needs no Rex pane: it prints or edits the config here.
-                # shellcheck source=libexec/keys.sh
-                . "$lib/keys.sh"
-                keys_main "$@"
-                exit
-                ;;
-            doctor)
-                case $#:${1:-} in
-                    # The parser below sees --features alone, as from 0.1.0.
-                    1:--features) ;;
-                    *) set -- --doctor "$@" ;;
-                esac
-                ;;
-            suggest)
-                # -- ends the options: the next word is the text.
-                [ "${1:-}" != -- ] || shift
-                set -- --suggest "$@"
-                ;;
-            *) set -- "--$sub" "$@" ;;
-        esac
-        ;;
-    --features | --version) sub=${1#--} ;;
-    comments | features)
-        case $1 in
-            comments) echo "beside: beside comments became beside review --comments" >&2 ;;
-            features) echo "beside: beside features became beside doctor --features" >&2 ;;
-        esac
-        exit 2
-        ;;
-    -h | --help)
-        usage; exit 0
-        ;;
+# ---- Commands and their options ----------------------------------------------
+
+sub=${1:-}
+case $sub in
     '') bad_usage ;;
+    -h | --help)
+        usage
+        exit
+        ;;
+    # The one flag form of 0.1.0 that stays, for its session-start hooks.
+    --features | --version) sub=${1#--} ;;
+    comments)
+        echo "beside: beside comments became beside review --comments" >&2; exit 2
+        ;;
+    features)
+        echo "beside: beside features became beside doctor --features" >&2; exit 2
+        ;;
+esac
+shift
+case ${1:-} in
+    -h | --help)
+        help_for "$sub"
+        exit
+        ;;
+esac
+
+# What each command takes. takes: its options. args: what else, one of
+# none, label (one, a label, file or the like), label? (the same, or
+# nothing), words (one or more, joined to one), files (one or more), and
+# command (a label, -- and a command). What it takes only in some
+# combinations is checked after the options are read.
+case $sub in
+    run) takes='-p -k -w --timeout --force --asks' args=command ;;
+    watch) takes='-p -w --timeout --force --every --until --fail --progress --bar' args=command ;;
+    wait) takes='--timeout' args=label ;;
+    show) takes='-p' args='label?' ;;
+    view) takes='-p --type' args=label ;;
+    play) takes='-p' args=words ;;
+    edit) takes='-p --no-focus' args=files ;;
+    review) takes='-p -w --timeout --no-focus --commits --staged --branch --base --turn --comments --all --json' args=none ;;
+    news) takes='-w --timeout' args=none ;;
+    next) takes='--timeout' args=none ;;
+    status) takes='' args='label?' ;;
+    close) takes='--finished --all --force' args='label?' ;;
+    move) takes='-p' args=label ;;
+    agents) takes='--peek' args=none ;;
+    handoff) takes='-p --no-focus --thread --brief' args=label ;;
+    resume) takes='-p --no-focus --in --search' args='label?' ;;
+    doctor)
+        takes='--fix' args=none
+        if [ "$*" = --features ]; then
+            sub=features
+            shift
+        fi
+        ;;
+    cowork | version | features) takes='' args=none ;;
+    suggest)
+        # One argument, the text, whatever it looks like.
+        [ "${1:-}" != -- ] || shift
+        [ $# -eq 1 ] || bad_usage
+        suggestion=$1 takes='' args=none
+        shift
+        ;;
+    keys)
+        # Needs no Rex pane: it prints or edits the config here.
+        # shellcheck source=libexec/keys.sh
+        . "$lib/keys.sh"
+        keys_main "$@"
+        exit
+        ;;
+    help)
+        if [ $# -eq 0 ]; then usage; else help_for "$1"; fi
+        exit
+        ;;
     *)
-        echo "beside: no command $1; run beside help (0.1.0's flag forms became commands: beside run LABEL -- CMD, beside review, ...)" >&2
+        echo "beside: no command $sub; run beside help (0.1.0's flag forms became commands: beside run LABEL -- CMD, beside review, ...)" >&2
         exit 2
         ;;
 esac
 
-mode='' asks='' keep='' kflag='' wait='' pos='' run='' place='' tmo='' fix='' peek=''
-suggestion='' comments='' finished='' watch='' every='' until_cmd='' fail_cmd='' progress_cmd='' bar='' scope='' revset='' base='' all='' json='' nofocus='' force='' viewtype=''
-th_thread='' th_brief='' th_query='' th_to=''
-# Options may come before or after the one positional argument (a label or
-# a file); everything after -- is the command. edit's positional arguments
-# are its targets: they are moved to the end of "$@" as they are read, so
-# n counts the arguments still to read, and after edit's -- every one is a
-# target.
-# edit, handoff and resume take only the options named below; any other
-# option is refused at once, whatever it is. Their first argument is the
-# internal flag the commands above put there, which sets mode.
-argc=$# n=$#
+# set_scope SCOPE: what review shows; only --branch and --base go together.
+set_scope() {
+    { [ -z "$scope" ] || { [ "$scope" = branch ] && [ "$1" = branch ]; }; } || bad_usage
+    scope=$1
+}
+
+asks='' keep='' kflag='' wait='' pos='' place='' tmo='' fix='' peek=''
+comments='' finished='' every='' until_cmd='' fail_cmd='' progress_cmd='' bar='' scope='' revset='' base='' all='' json='' nofocus='' force='' viewtype=''
+th_thread='' th_brief='' th_query='' th_to='' dashes=''
+# Options may come before or after the other arguments. edit's files are
+# moved to the end of "$@" as they are read, so n counts the arguments still
+# to read. After --, run's and watch's "$@" is the command, and every
+# argument of edit and play is a file or a word.
+n=$#
 while [ $n -gt 0 ]; do
-    case $sub:$1 in
-        edit:-p | edit:--no-focus | edit:--) ;;
-        handoff:-p | handoff:--no-focus | handoff:--thread | handoff:--brief) ;;
-        resume:-p | resume:--no-focus | resume:--in | resume:--search) ;;
-        edit:-?* | handoff:-?* | resume:-?*) [ -z "$mode" ] || bad_usage ;;
-    esac
-    case $1 in
-        --)
-            shift
-            n=$((n - 1))
-            if [ "$mode" = edit ]; then
-                while [ $n -gt 0 ]; do
-                    set -- "$@" "$1"; shift
-                    n=$((n - 1))
-                done
-            elif [ "$mode" = play ]; then
-                while [ $n -gt 0 ]; do
-                    pos=${pos:+$pos }$1; shift
-                    n=$((n - 1))
-                done
-            else
-                run=1
-                break
-            fi
+    opt=$1 val=''
+    shift
+    n=$((n - 1))
+    if [ -z "$dashes" ]; then
+        case $opt in
+            --)
+                case $args in
+                    command | words | files) dashes=1 ;;
+                    *) bad_usage ;;
+                esac
+                [ "$args" != command ] || break
+                continue
+                ;;
+            -?*)
+                case " $takes " in
+                    *" $opt "*) ;;
+                    *)
+                        case $opt in -h | --help)
+                            help_for "$sub"; exit
+                            ;;
+                        esac
+                        bad_usage
+                        ;;
+                esac
+                # These take a value.
+                case $opt in
+                    -p | --timeout | --every | --until | --fail | --progress | --commits | --base | --type | --peek | --thread | --brief | --in | --search)
+                        if [ $n -lt 1 ]; then
+                            [ "$opt" != -p ] || set_place ''
+                            bad_usage
+                        fi
+                        val=$1
+                        shift
+                        n=$((n - 1))
+                        ;;
+                esac
+                case $opt in
+                    -p) set_place "$val" ;;
+                    -k) keep=1 kflag=1 ;;
+                    -w) wait=1 keep=1 ;;
+                    --timeout) tmo=$(dur_secs "$val") || exit ;;
+                    --force) force=1 ;;
+                    --asks) asks=1 ;;
+                    --every) every=$(dur_secs "$val") || exit ;;
+                    --until) until_cmd=$val ;;
+                    --fail) fail_cmd=$val ;;
+                    --progress) progress_cmd=$val ;;
+                    --bar) bar=1 ;;
+                    --commits)
+                        set_scope commits
+                        revset=$val
+                        ;;
+                    --staged | --turn) set_scope "${opt#--}" ;;
+                    --branch) set_scope branch ;;
+                    --base)
+                        [ -z "$base" ] || bad_usage
+                        set_scope branch
+                        base=$val
+                        ;;
+                    --comments) comments=1 ;;
+                    --all) all=1 ;;
+                    --json) json=1 ;;
+                    --no-focus) nofocus=1 ;;
+                    --finished) finished=1 ;;
+                    --fix) fix=1 ;;
+                    --type)
+                        { [ -n "$val" ] && [ -z "$viewtype" ]; } || bad_usage
+                        viewtype=$val
+                        ;;
+                    --peek)
+                        { [ -n "$val" ] && [ -z "$peek" ]; } || bad_usage
+                        peek=$val
+                        ;;
+                    --thread)
+                        [ -n "$val" ] || bad_usage
+                        th_thread=$val
+                        ;;
+                    --brief)
+                        [ -n "$val" ] || bad_usage
+                        th_brief=$val
+                        ;;
+                    --in) th_to=$val ;;
+                    --search) th_query=$val ;;
+                esac
+                continue
+                ;;
+        esac
+    fi
+    case $args in
+        files) set -- "$@" "$opt" ;;
+        words)
+            [ -n "$opt" ] || bad_usage
+            pos=${pos:+$pos }$opt
             ;;
-        --asks)
-            [ "$sub" = run ] || bad_usage
-            asks=1; shift
-            n=$((n - 1))
+        label | 'label?' | command)
+            { [ -z "$pos" ] && [ -n "$opt" ]; } || bad_usage
+            pos=$opt
             ;;
-        -k)
-            keep=1 kflag=1; shift
-            n=$((n - 1))
-            ;;
-        --force)
-            force=1; shift
-            n=$((n - 1))
-            ;;
-        --timeout)
-            [ $n -ge 2 ] || bad_usage
-            tmo=$(dur_secs "$2") || exit
-            shift 2
-            n=$((n - 2))
-            ;;
-        --watch)
-            [ "$sub" = watch ] || bad_usage
-            watch=1; shift
-            n=$((n - 1))
-            ;;
-        --every)
-            [ $n -ge 2 ] || bad_usage
-            every=$(dur_secs "$2") || exit
-            shift 2
-            n=$((n - 2))
-            ;;
-        --until)
-            [ $n -ge 2 ] || bad_usage
-            until_cmd=$2; shift 2
-            n=$((n - 2))
-            ;;
-        --fail)
-            [ $n -ge 2 ] || bad_usage
-            fail_cmd=$2; shift 2
-            n=$((n - 2))
-            ;;
-        --progress)
-            [ $n -ge 2 ] || bad_usage
-            progress_cmd=$2; shift 2
-            n=$((n - 2))
-            ;;
-        --bar)
-            bar=1; shift
-            n=$((n - 1))
-            ;;
-        -p)
-            # Past the last argument, $2 would be one of edit's targets.
-            [ "$mode" != edit ] || [ $n -ge 2 ] || bad_usage
-            set_place "$@"; shift 2
-            n=$((n - 2))
-            ;;
-        -w)
-            wait=1 keep=1; shift
-            n=$((n - 1))
-            ;;
-        --commits)
-            { [ $n -ge 2 ] && [ -z "$scope" ]; } || bad_usage
-            scope=commits revset=$2
-            shift 2
-            n=$((n - 2))
-            ;;
-        --staged)
-            [ -z "$scope" ] || bad_usage
-            scope=staged; shift
-            n=$((n - 1))
-            ;;
-        --turn)
-            [ -z "$scope" ] || bad_usage
-            scope=turn; shift
-            n=$((n - 1))
-            ;;
-        --branch)
-            { [ -z "$scope" ] || [ "$scope" = branch ]; } || bad_usage
-            scope=branch; shift
-            n=$((n - 1))
-            ;;
-        --base)
-            { [ $n -ge 2 ] && { [ -z "$scope" ] || [ "$scope" = branch ]; } && [ -z "$base" ]; } || bad_usage
-            scope=branch base=$2
-            shift 2
-            n=$((n - 2))
-            ;;
-        --all)
-            all=1; shift
-            n=$((n - 1))
-            ;;
-        --comments)
-            [ "$sub" = review ] || bad_usage
-            comments=1; shift
-            n=$((n - 1))
-            ;;
-        --type)
-            { [ "$sub" = view ] && [ $n -ge 2 ] && [ -n "$2" ] && [ -z "$viewtype" ]; } || bad_usage
-            viewtype=$2
-            shift 2
-            n=$((n - 2))
-            ;;
-        --finished)
-            [ "$sub" = close ] || bad_usage
-            finished=1; shift
-            n=$((n - 1))
-            ;;
-        --json)
-            json=1; shift
-            n=$((n - 1))
-            ;;
-        --no-focus)
-            nofocus=1; shift
-            n=$((n - 1))
-            ;;
-        --fix)
-            # Only first: beside doctor --fix.
-            { [ "$mode" = doctor ] && [ $n -eq $((argc - 1)) ]; } || bad_usage
-            fix=1; shift
-            n=$((n - 1))
-            ;;
-        --peek)
-            # Alone: beside agents --peek N.
-            { [ "$mode" = agents ] && [ $argc -eq 3 ] && [ $n -eq 2 ] && [ -n "$2" ]; } || bad_usage
-            peek=$2; shift 2
-            n=$((n - 2))
-            ;;
-        --thread | --brief)
-            { [ "$sub" = handoff ] && [ $n -ge 2 ] && [ -n "$2" ]; } || bad_usage
-            if [ "$1" = --thread ]; then th_thread=$2; else th_brief=$2; fi
-            shift 2
-            n=$((n - 2))
-            ;;
-        --in | --search)
-            { [ "$sub" = resume ] && [ $n -ge 2 ]; } || bad_usage
-            if [ "$1" = --in ]; then th_to=$2; else th_query=$2; fi
-            shift 2
-            n=$((n - 2))
-            ;;
-        --edit | --handoff | --resume)
-            { [ -z "$mode" ] && [ "$sub" = "${1#--}" ]; } || bad_usage
-            mode=${1#--}
-            shift
-            n=$((n - 1))
-            ;;
-        --close | --move | --status | --cowork | --next | --news | --agents | --features | --doctor | --version | --wait | --view | --play | --review | --review-comments)
-            { [ -z "$mode" ] && [ -n "$sub" ] && [ "$sub" != run ] && [ "$sub" != show ]; } || bad_usage
-            mode=${1#--}
-            shift
-            n=$((n - 1))
-            ;;
-        --suggest)
-            { [ -z "$mode" ] && [ "$sub" = suggest ] && [ $n -ge 2 ]; } || bad_usage
-            mode=suggest suggestion=$2
-            shift 2
-            n=$((n - 2))
-            ;;
-        -h | --help)
-            usage; exit 0
-            ;;
-        -?*) bad_usage ;;
-        *)
-            case $mode in
-                edit) set -- "$@" "$1" ;;
-                # An empty one may be given again.
-                handoff | resume)
-                    [ -z "$pos" ] || bad_usage
-                    pos=$1
-                    ;;
-                # Its words make one search.
-                play)
-                    [ -n "$1" ] || bad_usage
-                    pos=${pos:+$pos }$1
-                    ;;
-                *)
-                    { [ -z "$pos" ] && [ -n "$1" ]; } || bad_usage
-                    pos=$1
-                    ;;
-            esac
-            shift
-            n=$((n - 1))
-            ;;
+        *) bad_usage ;;
     esac
 done
+label=$pos
 
-case $mode in
-    edit) [ $# -ge 1 ] || bad_usage ;;
+# What args says must be there. Only show reads standard input (-).
+case $args in
+    label | words) [ -n "$pos" ] || bad_usage ;;
+    files) [ $# -ge 1 ] || bad_usage ;;
+    command) { [ -n "$pos" ] && [ -n "$dashes" ] && [ $# -ge 1 ]; } || bad_usage ;;
+esac
+[ "$pos" != - ] || [ "$sub" = show ] || bad_usage
+
+case $sub in
+    run | watch)
+        if [ -n "$asks" ] && [ "$place" = hidden ]; then
+            echo "beside: a command that asks you (--asks) can't be hidden" >&2
+            exit 2
+        fi
+        if [ -n "$bar" ] && [ "$place" = hidden ]; then
+            echo "beside: a progress bar (--bar) can't be hidden" >&2
+            exit 2
+        fi
+        ;;
+    show)
+        # No file and a terminal on stdin: the user forgot something.
+        [ -n "$pos" ] || [ ! -t 0 ] || bad_usage
+        file=${pos:--}
+        # show creates a missing file only when it is Markdown.
+        case $file in
+            - | *.md | *.markdown) ;;
+            *)
+                if [ ! -e "$file" ]; then
+                    echo "beside: $file doesn't exist; beside show creates only Markdown files (.md)" >&2
+                    exit 2
+                fi
+                ;;
+        esac
+        ;;
+    review)
+        if [ -n "$comments" ]; then
+            # It opens nothing.
+            [ -z "$scope$nofocus$place" ] || bad_usage
+            sub=review-comments
+        fi
+        ;;
+    move) [ -n "$place" ] || bad_usage ;;
     handoff)
         th_to=$pos
-        [ -n "$th_to" ] || bad_usage
         [ -z "$th_brief" ] || [ -z "$th_thread" ] || bad_usage
         case $th_brief in '' | /*) ;; *) th_brief=$PWD/$th_brief ;; esac
         ;;
@@ -422,72 +376,13 @@ case $mode in
         [ -z "$th_thread" ] || [ -z "$th_query" ] || bad_usage
         ;;
 esac
-[ -z "$comments" ] || mode="review-comments"
-# show takes a file, not a command; run takes a command, not a file.
-[ -z "$run" ] || [ "$sub" != show ] || bad_usage
-[ -n "$run" ] || [ "$sub" != run ] || bad_usage
-
-# The review options belong to --review; --all, --json and -w also to
-# --review-comments.
-review=''
-case $mode in review | review-comments) review=1 ;; esac
-[ -z "$scope" ] || [ "$mode" = review ] || bad_usage
-case $mode in review | edit | handoff | resume) ;; *) [ -z "$nofocus" ] || bad_usage ;; esac
-[ -z "$json" ] || [ -n "$review" ] || bad_usage
-[ -z "$all" ] || [ -n "$review" ] || [ "$mode" = close ] || bad_usage
-# --force belongs to a command and to --close.
-[ -z "$force" ] || [ -n "$run" ] || [ "$mode" = close ] || bad_usage
-
-if [ -n "$mode" ]; then
-    # --close and --status take an optional label; nothing takes options.
-    [ -z "$run$kflag$watch$every$until_cmd$fail_cmd$progress_cmd$bar" ] || bad_usage
-    case $mode in handoff | resume) ;; *) [ "$pos" != - ] || bad_usage ;; esac
-    [ -z "$wait" ] || [ -n "$review" ] || [ "$mode" = news ] || bad_usage
-    case $mode in edit | review | view | play | handoff | resume | move) ;; *) [ -z "$place" ] || bad_usage ;; esac
-    case $mode in
-        close | status | edit | handoff | resume) ;;
-        wait | view | play) [ -n "$pos" ] || bad_usage ;;
-        move) { [ -n "$pos" ] && [ -n "$place" ]; } || bad_usage ;;
-        *) [ -z "$pos" ] || bad_usage ;;
-    esac
-    label=$pos
-elif [ -n "$run" ]; then
-    { [ -n "$pos" ] && [ "$pos" != - ] && [ $# -ge 1 ]; } || bad_usage
-    # A watch keeps its pane anyway; its options need --watch.
-    [ -z "$watch" ] || [ -z "$kflag" ] || bad_usage
-    [ -n "$watch" ] || [ -z "$every$until_cmd$fail_cmd$progress_cmd$bar" ] || bad_usage
-    if [ -n "$asks" ] && [ "$place" = hidden ]; then
-        echo "beside: a command that asks you (--asks) can't be hidden" >&2
-        exit 2
-    fi
-    if [ -n "$bar" ] && [ "$place" = hidden ]; then
-        echo "beside: a progress bar (--bar) can't be hidden" >&2
-        exit 2
-    fi
-    label=$pos
-else
-    [ -z "$watch$every$until_cmd$fail_cmd$progress_cmd$bar" ] || bad_usage
-    # Markdown: the positional is the file; no file and a terminal on stdin
-    # means the user forgot something.
-    [ -z "$keep" ] || bad_usage
-    [ -n "$pos" ] || [ ! -t 0 ] || bad_usage
-    file=${pos:--}
-    # show creates a missing file only when it is Markdown.
-    case $file in
-        - | *.md | *.markdown) ;;
-        *)
-            if [ ! -e "$file" ]; then
-                echo "beside: $file doesn't exist; beside show creates only Markdown files (.md)" >&2
-                exit 2
-            fi
-            ;;
-    esac
-fi
-
-# --timeout belongs to -w, --wait, --next and --watch.
-[ -z "$tmo" ] || [ "$mode" = wait ] || [ "$mode" = next ] || [ -n "$watch" ] || [ -n "$wait" ] || bad_usage
+# Where a command waits only with -w, so does its --timeout.
+case $sub in
+    wait | next | watch) ;;
+    *) [ -z "$tmo" ] || [ -n "$wait" ] || bad_usage ;;
+esac
 # A watch needs time to run a round and a pause between rounds.
-if [ "$every" = 0 ] || { [ -n "$watch" ] && [ "$tmo" = 0 ]; }; then
+if [ "$every" = 0 ] || { [ "$sub" = watch ] && [ "$tmo" = 0 ]; }; then
     echo "beside: --every and --watch's --timeout must be at least 1s" >&2
     exit 2
 fi
@@ -496,11 +391,11 @@ in_rex() { [ -n "${REX_BLOCK:-}" ] && command -v rex >/dev/null 2>&1; }
 
 # Outside Rex a command runs here; the rest needs Rex (--doctor says why).
 if ! in_rex; then
-    case $mode in
+    case $sub in
         version | doctor) ;;
         *)
             # -w --timeout can't hold its time limit here.
-            [ -z "$run" ] || [ -n "$watch$tmo" ] || exec "$@"
+            [ "$sub" != run ] || [ -n "$tmo" ] || exec "$@"
             echo "beside: not in a Rex pane" >&2
             exit 1
             ;;
@@ -525,9 +420,9 @@ rex_call() {
 }
 
 # shellcheck source=libexec/wait.sh
-case $mode in review | review-comments | wait | next | news) . "$lib/wait.sh" ;; esac
+case $sub in review | review-comments | wait | next | news) . "$lib/wait.sh" ;; esac
 
-case $mode in
+case $sub in
     review)
         set -- cwd="$PWD" search_path="$PATH"
         [ -z "$scope" ] || set -- "$@" scope="$scope"
@@ -637,7 +532,7 @@ case $mode in
         [ -z "$th_query" ] || set -- "$@" query="$th_query"
         [ -z "$place" ] || set -- "$@" place="$place"
         [ -z "$nofocus" ] || set -- "$@" focus=0
-        rex_call "beside_$mode" @pane -- "$@" || exit 1
+        rex_call "beside_$sub" @pane -- "$@" || exit 1
         exit 0
         ;;
     cowork)
@@ -680,7 +575,7 @@ esac
 
 # ---- Run a command ----------------------------------------------------------
 
-if [ -n "$run" ]; then
+if [ "$args" = command ]; then
     for a; do
         set -- "$@" "argv[]=$a"; shift
     done
@@ -690,7 +585,7 @@ if [ -n "$run" ]; then
     [ -z "$keep" ] || set -- "$@" keep=1
     [ -z "$asks" ] || set -- "$@" asks=1
     [ -z "$place" ] || set -- "$@" place="$place"
-    if [ -n "$watch" ]; then
+    if [ "$sub" = watch ]; then
         set -- "$@" watch=1
         [ -z "$every" ] || set -- "$@" every="$every"
         [ -z "$tmo" ] || set -- "$@" timeout="$tmo"

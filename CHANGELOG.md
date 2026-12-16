@@ -4,6 +4,35 @@ Versions follow [Semantic Versioning](https://semver.org). Releases are
 tagged `vX.Y.Z`, which is what Amber's `version = "^0.4.0"` ranges match
 (before 1.0, only releases with the same second number).
 
+## Unreleased
+
+### Changed
+
+- `beside close --finished` keeps a review that is still open. Close it by
+  its label or with `--all`.
+- Closing panes Rex refuses to close is an error that names them, or a note
+  when others did close.
+- The snapshots for `beside review --turn` leave out untracked files over
+  10 MB, so a large file doesn't fill `.git` or slow down each prompt.
+- `beside keys --install` refuses a config with a `return` at its top level
+  that spans several lines, which the added lines would have broken.
+- `beside handoff` and `beside resume` refuse `-` or an empty argument.
+
+### Fixed
+
+- A command Rex doesn't answer about counts as running, so `--finished`
+  doesn't close it and its pane isn't replaced without `--force`.
+- A review that opened is no longer reported as failed when the records of
+  earlier ones can't be removed.
+- Two `beside cowork` calls at once open one shared shell, not two, and a
+  pane you labelled `cowork` yourself is an error instead of a second one.
+- `beside show`, `view` and `play` refuse a folder or an unreadable file
+  before they open a pane.
+- `beside wait` and `-w --timeout` say so when Rex doesn't answer, instead
+  of "no pane labelled" or "still running".
+- `beside handoff` and `resume` read Atuin's output however it is spaced.
+- News folders of panes long gone are removed.
+
 ## 0.4.0 (2026-12-16)
 
 ### Added

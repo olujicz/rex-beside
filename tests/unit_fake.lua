@@ -607,6 +607,145 @@ test("a bare close leaves agent conversations", function()
     eq(I.close_side_panes(ctx, "codex"), 1, "naming it closes it")
 end)
 
+test("finished panes don't include an open review", function()
+    local ctx = fake:session()
+    local id = open(ctx, "review", { fields = { review = { repo = "/r" } } })
+    fake:block(id).records = { { app = "beside", state = "working" } }
+    eq(I.close_side_panes(ctx), 0, "closed while the tool runs")
+    local call = rex.call
+    rawset(rex, "call", function(method, params)
+        if method:find("%.process$") then return nil, "timeout" end
+        return call(method, params)
+    end)
+    local ok, closed = pcall(I.close_side_panes, ctx)
+    rawset(rex, "call", call)
+    eq({ ok, closed }, { true, 0 }, "closed while Rex doesn't say")
+    -- A new review still replaces it, and force or its name closes it.
+    local new = open(ctx, "review", { fields = { review = { repo = "/r" } } })
+    assert(not fake:block(id) and fake:block(new), "replaced by a review")
+    eq(I.close_side_panes(ctx, nil, true), 1, "force closes it")
+    new = open(ctx, "review", { fields = { review = { repo = "/r" } } })
+    fake:block(new).process.child = nil
+    eq(I.close_side_panes(ctx), 1, "closed once its tool ended")
+end)
+
+test("a command Rex says nothing about counts as running", function()
+    local ctx = fake:session()
+    local id = open(ctx, "apply")
+    fake:block(id).records = { { app = "beside", state = "working" } }
+    local call = rex.call
+    rawset(rex, "call", function(method, params)
+        if method:find("%.process$") or method:find("%.program_status$") then
+            return nil, "timeout"
+        end
+        return call(method, params)
+    end)
+    local ok, err = pcall(function()
+        fails(function() open(ctx, "apply") end, "didn't say whether", "replaced")
+        eq(I.close_side_panes(ctx), 0, "closed as finished")
+        eq((I.command_running(ctx, id, { wrapped = true })), true, "running")
+    end)
+    rawset(rex, "call", call)
+    assert(ok, err)
+    assert(fake:block(id), "the command still runs")
+end)
+
+test("two cowork calls at once open one shell", function()
+    local ctx = fake:session()
+    local save, other = I.save_state, nil
+    assert(os.execute("mkdir -p '" .. I.state_path():gsub("/[^/]*$", "") .. "'"))
+    I.save_state = function(c, st, changed, settle)
+        -- The other call's shell is recorded just before this one's.
+        other = fake:split(ctx.block_id, { label = "cowork" }).id
+        write_state({
+            {
+                session_id = ctx.session_id,
+                block_id = other,
+                window_id = st.window,
+                place = "right",
+                cowork = true,
+            },
+        })
+        return save(c, st, changed, settle)
+    end
+    local ok, id, new = pcall(I.open_cowork, ctx, {})
+    I.save_state = save
+    eq({ ok, id, new }, { true, other, false }, "the first shell")
+    eq(#rex.call("session.list_blocks", ctx).blocks, 2, "one shell")
+    eq(#state_file(), 1, "one entry")
+end)
+
+test("cowork doesn't open beside another pane labelled cowork", function()
+    local ctx = fake:session()
+    open(ctx, "cowork")
+    fails(function() I.open_cowork(ctx, {}) end, "isn't the shared shell", "a second cowork pane")
+    eq(#rex.call("session.list_blocks", ctx).blocks, 2, "nothing opened")
+end)
+
+test("a review that opened isn't a failure when old records can't go", function()
+    local ctx = fake:session()
+    local repo_dir = fake.tmp .. "/review-repo"
+    assert(os.execute("git init -q '" .. repo_dir .. "'"))
+    local resolve, tab_state, calls = I.resolve_review_tool, I.tab_state, 0
+    I.resolve_review_tool = function()
+        return { name = "fake", path = "/bin/true", open = { "true" }, scopes = { worktree = {} } }
+    end
+    I.tab_state = function(c)
+        calls = calls + 1
+        if calls > 1 then error("listing failed", 0) end
+        return tab_state(c)
+    end
+    local ok, got = pcall(I.open_review, ctx, { cwd = repo_dir })
+    I.resolve_review_tool, I.tab_state = resolve, tab_state
+    assert(ok, got)
+    assert(fake:block(got.block_id), "the review's block ID")
+    assert(got.note:find("listing failed", 1, true), "noted: " .. tostring(got.note))
+    eq(state_file()[1].block_id, got.block_id, "recorded")
+end)
+
+test("folders are refused before a pane opens", function()
+    local ctx = fake:session()
+    local dir = fake.tmp .. "/folder.md"
+    assert(os.execute("mkdir -p '" .. dir .. "'"))
+    for name, run in pairs({
+        show = function() I.show_markdown(ctx, { path = dir }) end,
+        view = function() I.view(ctx, { target = dir }) end,
+        play = function() I.play(ctx, { target = dir }) end,
+    }) do
+        fails(run, "is a folder, not a file", name)
+    end
+    eq(#rex.call("session.list_blocks", ctx).blocks, 1, "nothing opened")
+    local empty = fake.tmp .. "/empty.md"
+    assert(io.open(empty, "w")):close()
+    eq(I.unreadable(empty), nil, "an empty file can be read")
+end)
+
+test("news folders nobody used for long are removed", function()
+    local ctx = fake:session()
+    M.config = { ratio = 45, agent = { wake = true } }
+    local ok, err = pcall(function()
+        local old, recent = I.dir("old"), I.dir("recent")
+        assert(os.execute(("mkdir -p '%s' '%s'"):format(old, recent)))
+        assert(os.execute(("touch '%s/.waiter'; touch -t 202001010000 '%s'"):format(old, old)))
+        open(ctx, "tests")
+        assert(not os.rename(old, old), "the old folder is still there")
+        assert(os.rename(recent, recent), "the recent folder is gone")
+        assert(os.rename(I.dir(ctx.block_id), I.dir(ctx.block_id)), "no folder for the caller")
+    end)
+    M.config = { ratio = 45 }
+    assert(ok, err)
+end)
+
+test("atuin's JSON lines and help are read however they are spaced", function()
+    eq(I.line_has('{"a":"x","cwd": "/r/a b"}', "cwd", "/r/a b"), true, "a space")
+    eq(I.line_has('{"cwd":"/r"}', "cwd", "/r"), true, "none")
+    eq(I.line_has('{"cwd":"/r/sub"}', "cwd", "/r"), false, "a longer path")
+    eq(I.line_has('{"old_cwd":"/r"}', "cwd", "/r"), false, "another key")
+    eq(I.lists_option("Options:\n      --fork  Fork it\n", "fork"), true, "long only")
+    eq(I.lists_option("  -f, --fork  Fork it\n", "fork"), true, "after a short form")
+    eq(I.lists_option("  --in X  not with --fork\n  --forked\n", "fork"), false, "only mentioned")
+end)
+
 test("closing by label closes a running command", function()
     local ctx = fake:session()
     local id = open(ctx, "server")
@@ -1297,8 +1436,13 @@ test("a pane Rex can't close stays recorded", function()
     local a = open(ctx, "a")
     fake:block(a).records = { { app = "beside", state = "done" } }
     fake:block(a).refuse_close = true
-    eq(I.close_side_panes(ctx), 0, "nothing closed")
+    fails(function() I.close_side_panes(ctx) end, "couldn't close a; still open", "finished")
+    fails(function() I.close_side_panes(ctx, "a") end, "couldn't close a; still open", "by label")
     eq(state_file()[1].block_id, a, "still recorded")
+    -- One Rex closes and one it doesn't: closed, with a note.
+    open(ctx, "viewer", { wrap = false })
+    local closed, note = I.close_side_panes(ctx)
+    eq({ closed, note }, { 1, "Rex couldn't close a; still open" }, "some closed")
     fails(function() open(ctx, "a") end, "couldn't close the a pane", "replacing it")
     eq(#rex.call("session.list_blocks", ctx).blocks, 2, "the new pane was closed again")
     eq(#state_file(), 1, "only the old one recorded")

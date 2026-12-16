@@ -55,6 +55,22 @@ git config status.showUntrackedFiles no && echo big >untracked.txt
 snap=$(sh "$RP_REPO/lua/rex-beside/snapshot.sh" "$repo") || rp_fail "snapshot.sh failed"
 git cat-file -e "$snap:untracked.txt" 2>/dev/null && rp_fail "a hidden untracked file in the snapshot"
 
+# Untracked files over 10 MB stay out, whatever their name; one the first
+# snapshot holds stays in when it grows over that, so it doesn't look deleted.
+git config --unset status.showUntrackedFiles
+echo small >grows.bin && mkdir 'a b'
+dd if=/dev/zero of='a b/-big [1].bin' bs=1048576 count=11 2>/dev/null
+cp 'a b/-big [1].bin' ./-big.bin
+snap=$(sh "$RP_REPO/lua/rex-beside/snapshot.sh" "$repo") || rp_fail "snapshot.sh failed"
+names=$(git ls-tree -r --name-only "$snap" | tr '\n' ' ')
+case $names in *big*) rp_fail "a big untracked file in the snapshot: $names" ;; esac
+case $names in *grows.bin*untracked.txt*) ;; *) rp_fail "small files missing beside big ones: $names" ;; esac
+cp ./-big.bin grows.bin
+now=$(sh "$RP_REPO/lua/rex-beside/snapshot.sh" "$repo" "$snap") || rp_fail "snapshot.sh failed"
+[ "$(git diff --name-status "$snap..$now")" = "M	grows.bin" ] ||
+    rp_fail "a file that grew: $(git diff --name-status "$snap..$now")"
+rm -f grows.bin ./-big.bin 'a b/-big [1].bin'
+
 # Outside Rex, or outside a repository, it does nothing.
 rm -f "$note"
 REX_BLOCK='' "$RP_REPO/hooks/turn-start.sh" || rp_fail "hook failed outside Rex"

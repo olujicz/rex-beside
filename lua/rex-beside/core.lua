@@ -75,6 +75,22 @@ function C.is_string_list(t)
     return true
 end
 
+-- argv run with path (the caller's PATH) as its PATH, when given, and env's
+-- NAME=VALUE words in its environment.
+function C.with_env(argv, path, env)
+    local words = {}
+    if path and path ~= "" then words[1] = "PATH=" .. path end
+    for _, word in ipairs(env or {}) do
+        words[#words + 1] = word
+    end
+    if not words[1] then return argv end
+    table.insert(words, 1, "/usr/bin/env")
+    for _, arg in ipairs(argv) do
+        words[#words + 1] = arg
+    end
+    return words
+end
+
 function C.decode_argv(s)
     local ok, decoded = pcall(rex.json.decode, s)
     if not ok or not C.is_string_list(decoded) then
@@ -268,6 +284,19 @@ function C.focus_block(ctx, block_id)
     C.call("session.focus_block", { session_id = ctx.session_id, block_id = block_id })
 end
 
+-- Why path can't be read as a file, and true when that is because it is a
+-- folder; nil when it can. A folder opens too: only reading it fails.
+function C.unreadable(path)
+    local file = io.open(path, "r")
+    if not file then return "cannot read " .. path end
+    local _, why, code = file:read(1)
+    file:close()
+    if not why then return nil end
+    -- EISDIR, on macOS and Linux.
+    if code == 21 then return path .. " is a folder, not a file", true end
+    return "cannot read " .. path
+end
+
 function C.file_exists(path)
     local file = io.open(path, "r")
     if not file then return false end
@@ -282,6 +311,12 @@ function C.home_short(path, home)
         return "~" .. path:sub(#home + 1)
     end
     return path
+end
+
+-- Two notes for the caller as one; either may be nil.
+function C.join_notes(a, b)
+    if a and b then return a .. "; " .. b end
+    return a or b
 end
 
 function C.truthy(v) return v == true or v == "1" or v == "true" end

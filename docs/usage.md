@@ -222,6 +222,8 @@ Beside… asks what to play.
 beside review -w                        # review uncommitted changes, then print the comments
 beside review -w --commits main..HEAD   # review commits instead
 beside review -w --branch               # this branch, uncommitted changes too, against its merge base
+beside review -w --base develop         # the same, against develop
+beside review -w --staged               # only staged changes
 beside review -w --turn                 # only what changed since your last prompt
 beside review --comments                # the comments so far, without waiting
 ```
@@ -261,7 +263,8 @@ and any tool that reviews commits can show them.
 It needs the turn-start hook, which [comes with the plugin](agents.md#hooks)
 for Claude Code and Codex. The hook saves your files as a commit that no
 branch holds, in the Git repository the agent runs in. Your index, branches
-and files stay as they are, and Git removes the commit later.
+and files stay as they are, and Git removes the commit later. Untracked
+files over 10 MB aren't saved, so a review of the turn doesn't show them.
 
 ## Status and closing
 
@@ -281,9 +284,9 @@ Labels are only unique within a tab, so use the block ID with
 
 `--finished` and `--all` leave the editor, the shared shell and agent
 conversations (`beside handoff`, `beside resume`), and `--finished` also
-leaves running commands. Close those by their label. Closing the editor refuses while
-Neovim has unsaved changes, and always for other editors: quit them in
-their pane.
+leaves open reviews and running commands. Close those by their label.
+Closing the editor refuses while Neovim has unsaved changes, and always for
+other editors: quit them in their pane.
 
 ## Where panes go
 

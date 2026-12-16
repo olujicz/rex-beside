@@ -15,12 +15,38 @@ function News.dir(block_id)
     return (State.state_path():gsub("/[^/]*$", "")) .. "/news/" .. file_name(block_id)
 end
 
+-- Removes the news folders unused for 30 days, whose panes are gone: each
+-- pane opened, news line and waiting beside news touches its folder.
+local function remove_old_folders()
+    local all = News.dir("x"):gsub("/[^/]*$", "")
+    core.exec_ok({
+        "/usr/bin/find",
+        all,
+        "-mindepth",
+        "1",
+        "-maxdepth",
+        "1",
+        "-type",
+        "d",
+        "-mtime",
+        "+30",
+        "-exec",
+        "/bin/rm",
+        "-rf",
+        "{}",
+        "+",
+    })
+end
+
 -- What run.sh needs to leave news for the caller, as an env word; nil when
 -- the feature is off or the folder can't be made.
 function News.env(ctx)
     if not Config.feature_on(core.M.config, "wake") then return nil end
     local dir = News.dir(ctx.block_id)
     if not core.exec_ok({ "/bin/mkdir", "-p", dir }) then return nil end
+    -- Before the old ones go, so the caller's own isn't among them.
+    core.exec_ok({ "/usr/bin/touch", dir })
+    remove_old_folders()
     return "BESIDE_NEWS=" .. dir
 end
 
@@ -60,8 +86,7 @@ local function pending(ctx)
     local st = State.tab_state(ctx)
     for _, e in ipairs(st.entries) do
         if e.session_id == ctx.session_id and e.owner == ctx.block_id and st.blocks[e.block_id] then
-            if e.review and Panes.process_runs(ctx, e.block_id) then return true end
-            if Panes.command_running(ctx, e.block_id, e) then return true end
+            if Panes.unfinished(ctx, e.block_id, e) then return true end
         end
     end
     return false

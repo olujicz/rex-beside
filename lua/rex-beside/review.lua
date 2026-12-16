@@ -307,8 +307,9 @@ end
 -- leaf's comments on the review's diff as a result. roots: the
 -- repository's paths, as git prints it and resolved. Comments up to
 -- record.leaf_last_id were written before the review opened and are left
--- out unless all; when that id is "unknown", only all gives comments. leaf counts no reviewed files, and closing it without a
--- comment is a review with no comments.
+-- out unless all; when that id is "unknown", only all gives comments. leaf
+-- counts no reviewed files, and closing it without a comment is a review
+-- with no comments.
 -- outcome: Review.leaf_outcome's fields, for a review opened in leaf
 -- review. With a verdict, the review's text holds its comments, so when
 -- they can't be told from older ones, comments is empty. Closed without a
@@ -597,7 +598,6 @@ function Review.repo_of(cwd, search_path)
     end
     error(cwd .. " is not in a git or jj repository", 0)
 end
-local repo_of = Review.repo_of
 
 -- A runner for a tool's commands: in the repo, on the caller's PATH.
 local function runner(repo, search_path)
@@ -655,6 +655,30 @@ local function turn_revset(ctx, repo, search_path)
     return start .. ".." .. now
 end
 
+-- Drops the records of earlier reviews of repo whose pane is gone, with
+-- their result files, once they are out of the state file. A review still
+-- open (in another tab) keeps its record.
+local function drop_closed_reviews(ctx, repo, block_id)
+    local st = State.tab_state(ctx)
+    local gone = {}
+    for _, e in ipairs(st.entries) do
+        if
+            e.session_id == ctx.session_id
+            and e.block_id ~= block_id
+            and not st.blocks[e.block_id]
+            and type(e.review) == "table"
+            and e.review.repo == repo
+        then
+            st.removed[e.block_id] = true
+            gone[#gone + 1] = e.review
+        end
+    end
+    State.save_state(ctx, st)
+    for _, r in ipairs(gone) do
+        Review.remove_result(r)
+    end
+end
+
 -- Opens a review of the caller's changes beside it. args: scope?
 -- (worktree, staged, commits, branch or turn: the changes since the user's
 -- last prompt, reviewed as commits; default worktree), revset?, base?
@@ -663,7 +687,7 @@ end
 function Review.open_review(ctx, args)
     core.require_local(ctx)
     local cwd = args.cwd or core.caller_cwd(ctx)
-    local repo, kind = repo_of(cwd, args.search_path)
+    local repo, kind = Review.repo_of(cwd, args.search_path)
     local scope = args.scope or "worktree"
     local what = scope
     if scope ~= "turn" and not scope_names[scope] then
@@ -716,34 +740,26 @@ function Review.open_review(ctx, args)
         Review.remove_result(record)
         error(block_id, 0)
     end
-    -- Records of earlier reviews of this repo whose pane is gone go, with
-    -- their result files; a review still open (in another tab) keeps its
-    -- record.
-    local st = State.tab_state(ctx)
-    local gone = {}
-    for _, e in ipairs(st.entries) do
-        if
-            e.session_id == ctx.session_id
-            and e.block_id ~= block_id
-            and not st.blocks[e.block_id]
-            and type(e.review) == "table"
-            and e.review.repo == repo
-        then
-            st.removed[e.block_id] = true
-            gone[#gone + 1] = e.review
-        end
-    end
-    State.save_state(ctx, st)
-    for _, r in ipairs(gone) do
-        Review.remove_result(r)
+    -- The review is open: failing here would say it isn't, and lose its
+    -- block ID. The next review tries again.
+    local dropped, why = pcall(drop_closed_reviews, ctx, repo, block_id)
+    if not dropped then
+        why = "couldn't drop the records of earlier reviews: " .. tostring(why)
+        rex.log("warn", "beside: " .. why)
+        note = core.join_notes(note, why)
     end
     return { block_id = block_id, tool = tool.name, note = note }
 end
 
--- True while the review pane's tool still runs.
+-- True while the review pane's tool still runs. When Rex doesn't say, the
+-- review is open as long as its pane is there.
 local function review_running(ctx, block_id)
-    local process = core.terminal_call("process", ctx.session_id, block_id)
-    return process ~= nil and process.child ~= nil
+    local runs = Panes.process_runs(ctx, block_id)
+    if runs ~= nil then return runs end
+    for _, block in ipairs(core.list_blocks(ctx.session_id)) do
+        if block.block_id == block_id then return true end
+    end
+    return false
 end
 
 -- The comments of the review rex-beside last opened for the caller's repo.
@@ -754,7 +770,8 @@ function Review.review_comments(ctx, args)
     core.require_local(ctx)
     core.require_pane(ctx)
     -- The caller's repository only matters when no block names the review.
-    local repo = args.block == nil and repo_of(args.cwd or core.caller_cwd(ctx), args.search_path)
+    local repo = args.block == nil
+            and Review.repo_of(args.cwd or core.caller_cwd(ctx), args.search_path)
         or nil
     -- The review in args.block, else the newest of this repo's.
     local record, block_id
@@ -773,7 +790,7 @@ function Review.review_comments(ctx, args)
         error("no review that rex-beside opened for " .. repo, 0)
     end
     -- Comments are read from the review's own repository.
-    repo = record.repo or repo or repo_of(args.cwd or core.caller_cwd(ctx), args.search_path)
+    repo = record.repo or repo or Review.repo_of(args.cwd or core.caller_cwd(ctx), args.search_path)
     if core.truthy(args.if_closed) and review_running(ctx, block_id) then
         return { open = true, block_id = block_id }
     end

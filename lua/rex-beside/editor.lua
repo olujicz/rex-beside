@@ -7,9 +7,6 @@ local Panes = core.module("panes")
 local State = core.module("state")
 local Viewer = core.module("viewer")
 
--- A target as typed: FILE, FILE:LINE or FILE:LINE:COL, relative to cwd.
--- A name that exists as given wins over reading a line from it.
--- exists(path) says whether a file is there.
 -- path made absolute against cwd, with "." and ".." resolved (as names,
 -- without following links), so one file always has one spelling.
 local function normalize(path, cwd)
@@ -25,6 +22,9 @@ local function normalize(path, cwd)
     return "/" .. table.concat(parts, "/")
 end
 
+-- A target as typed: FILE, FILE:LINE or FILE:LINE:COL, relative to cwd.
+-- A name that exists as given wins over reading a line from it.
+-- exists(path) says whether a file is there.
 function Editor.parse_target(spec, cwd, exists)
     local function absolute(p) return normalize(p, cwd) end
     if exists(absolute(spec)) then return { path = absolute(spec) } end

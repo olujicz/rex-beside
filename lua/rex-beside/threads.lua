@@ -95,16 +95,6 @@ function Threads.thread_subtitle(t)
     )
 end
 
--- Run the agent or Atuin with the caller's PATH when it is available.
-local function with_path(argv, path)
-    if not path or path == "" then return argv end
-    local command = { "/usr/bin/env", "PATH=" .. path }
-    for _, arg in ipairs(argv) do
-        command[#command + 1] = arg
-    end
-    return command
-end
-
 -- Resume the thread in place, fork it into the same agent, or convert it.
 function Threads.resume_argv(atuin, id, to, path, fork)
     local argv = { atuin, "resume", id }
@@ -114,7 +104,7 @@ function Threads.resume_argv(atuin, id, to, path, fork)
         argv[#argv + 1] = "--in"
         argv[#argv + 1] = to
     end
-    return with_path(argv, path)
+    return core.with_env(argv, path)
 end
 
 local function atuin_path(search_path)
@@ -136,11 +126,20 @@ local function run_atuin(atuin, args)
     return result.stdout
 end
 
+-- Whether a program's help text lists the option --name, on its own line
+-- or after a short form ("-f, --fork").
+function Threads.lists_option(help, name)
+    for line in help:gmatch("[^\n]+") do
+        local long = line:match("^%s*%-%-([%w-]+)") or line:match("^%s*%-%w,?%s+%-%-([%w-]+)")
+        if long == name then return true end
+    end
+    return false
+end
+
 local function supports_fork(atuin)
     local ok, result = core.exec_ok({ atuin, "resume", "--help" }, { timeout = 2 })
     if not ok then return nil end
-    local help = "\n" .. (result.stdout or "") .. "\n"
-    return help:find("\n[ \t]*%-%-fork[%s=]") ~= nil
+    return Threads.lists_option(result.stdout or "", "fork")
 end
 
 -- Readiness checks for doctor. Keep captured titles and command output out
@@ -317,6 +316,18 @@ end
 -- either end.
 function Threads.squeeze(s) return (s:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")) end
 
+-- Whether a line of JSON holds "key": value (a string), however it is
+-- spaced: cheaper than decoding each of atuin's many lines.
+function Threads.line_has(line, key, value)
+    local encoded, from = rex.json.encode(value), 1
+    while true do
+        local _, stop = line:find('"' .. key .. '"%s*:%s*', from)
+        if not stop then return false end
+        if line:sub(stop + 1, stop + #encoded) == encoded then return true end
+        from = stop + 1
+    end
+end
+
 -- The thread to continue: id's, else the conversation the caller's agent
 -- has in the caller's folder (see pane_conversation). Returns the thread
 -- and the caller's harness.
@@ -332,13 +343,13 @@ local function caller_thread(ctx, atuin, id)
         return t, harness
     end
     local pane = Threads.pane_info(process, harness, agent)
-    local needle = '"cwd":' .. rex.json.encode(cwd)
+    local key, value = "cwd", cwd
     if pane.session_id then
         -- A resumed conversation may have started in another folder.
-        needle = '"session_id":' .. rex.json.encode(pane.session_id)
+        key, value = "session_id", pane.session_id
     end
     local t, why = Threads.pane_conversation(
-        Threads.list_threads(atuin, function(line) return line:find(needle, 1, true) ~= nil end),
+        Threads.list_threads(atuin, function(line) return Threads.line_has(line, key, value) end),
         cwd,
         harness,
         pane
@@ -438,7 +449,7 @@ end
 -- Codex take it as a positional argument.
 function Threads.brief_argv(exe, to, prompt, path)
     local argv = to == "antigravity" and { exe, "--prompt-interactive", prompt } or { exe, prompt }
-    return with_path(argv, path)
+    return core.with_env(argv, path)
 end
 
 local function open_brief(ctx, to, opts)

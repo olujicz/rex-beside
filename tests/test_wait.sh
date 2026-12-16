@@ -59,6 +59,30 @@ err=$(PATH=$RP_TMP/gone:$PATH cli wait g 2>&1)
 case $err in *"g pane was closed before beside could wait for it"*) ;; *) rp_fail "gone pane: '$err'" ;; esac
 cli close --force g
 
+# Rex doesn't answer the question whether it still runs: said so, not "no
+# pane labelled" from wait, and not "still running" from run.
+mkdir -p "$RP_TMP/mute"
+cat >"$RP_TMP/mute/rex" <<EOF
+#!/bin/sh
+if [ "\$1" = do ]; then
+    cat >"$RP_TMP/mute/in"
+    if grep -q beside_status "$RP_TMP/mute/in"; then
+        echo "beside: no answer" >&2
+        exit 1
+    fi
+    exec "$(command -v rex)" "\$@" <"$RP_TMP/mute/in"
+fi
+exec "$(command -v rex)" "\$@"
+EOF
+chmod +x "$RP_TMP/mute/rex"
+err=$(PATH=$RP_TMP/mute:$PATH cli run -w --timeout 1 m -- sleep 30 2>&1 >/dev/null)
+[ $? -eq 75 ] || rp_fail "no answer, run: exit status, $err"
+case $err in *"didn't say whether m still runs"*) ;; *) rp_fail "no answer, run: $err" ;; esac
+err=$(PATH=$RP_TMP/mute:$PATH cli wait m 2>&1)
+[ $? -eq 1 ] || rp_fail "no answer, wait: exit status"
+[ "$err" = "beside: no answer" ] || rp_fail "no answer, wait: $err"
+cli close m
+
 # No such pane.
 err=$(cli wait nope 2>&1) && rp_fail "--wait nope succeeded"
 case $err in *"no pane labelled nope"*) ;; *) rp_fail "--wait nope: $err" ;; esac
