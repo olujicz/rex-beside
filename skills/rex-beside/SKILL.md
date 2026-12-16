@@ -1,6 +1,6 @@
 ---
 name: rex-beside
-description: Show what the user should look at in a Rex pane beside yours instead of pasting it into chat. Use whenever $REX_BLOCK is set and the user wants to see something (a diff or your changes, a plan or report, a file, output to watch such as a dev server, tests or logs), wants to review your changes; before slow work (deploys, Terraform, Kubernetes, builds, long test suites, migrations, CI); when a command will ask the user something (a [y/N], sudo, a password, a login) or failed for lack of a TTY; when the user deploys, changes production or works an incident by hand and you should follow in a shared shell; before you edit a git repository, to check for other agents in the same checkout, and to clean up your worktree after a merge. Not for short commands whose output only you need.
+description: Show the user things in a Rex pane beside yours instead of pasting them into chat. Use when $REX_BLOCK is set and the user wants to see or review something (a diff, plan, report, file, dev server, tests or logs); before slow work (deploys, Terraform, Kubernetes, builds, long tests, CI); when a command will prompt the user (a [y/N], sudo, a password, a login) or failed for lack of a TTY; when the user deploys, changes production or works an incident by hand; before you edit a git repository, to check for other agents, and to clean up your worktree after a merge. Not for short commands whose output only you need.
 ---
 
 # rex-beside
