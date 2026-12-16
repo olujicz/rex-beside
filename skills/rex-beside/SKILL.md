@@ -230,13 +230,15 @@ Read [threads.md](threads.md) first.
 ## Check and close
 
 ```sh
-beside status                              # LABEL STATE BLOCK-ID DETAIL per pane
+beside status                              # LABEL STATE BLOCK-ID [PORTS] DETAIL per pane
 rex capture -b BLOCK-ID --trim --unwrap    # a pane's text
 beside close LABEL
 ```
 
 - A command is `working`, `done`, `error` or `idle`; the Markdown viewer
-  `running`; the editor `editing`. Read a pane by block ID: labels repeat
+  `running`; the editor `editing`. `restarted` means the Rex server restarted
+  and ended it: run it again if it's still needed. A dev server's address
+  (`localhost:5173`) comes before its detail. Read a pane by block ID: labels repeat
   across tabs.
 - Close by label what you no longer need; that stops a command still
   running. Never use `beside close --finished` or `--all`: they close

@@ -14,9 +14,12 @@ local terminal = core.terminal
 -- argv wrapped in run.sh, which reports its state to Rex, with message
 -- as what it shows while it runs, when given. With path (the caller's
 -- PATH), run.sh and the command find programs where the caller does. env:
--- more NAME=VALUE words for run.sh's environment, after PATH.
-function Panes.wrap_command(label, argv, message, path, env)
-    local command = { "/bin/sh", core.run_script, label, message or "" }
+-- more NAME=VALUE words for run.sh's environment, after PATH. ctx is the
+-- caller's, for a pane on a remote host.
+function Panes.wrap_command(label, argv, message, path, env, ctx)
+    local command = core.script_argv(ctx, core.run_script)
+    command[#command + 1] = label
+    command[#command + 1] = message or ""
     for _, arg in ipairs(argv) do
         command[#command + 1] = arg
     end
@@ -26,8 +29,8 @@ end
 -- argv run again and again by watch.sh, and what its pane reports while it
 -- runs. opts: every and timeout (whole seconds, at least 1; default 5 and
 -- 1800), until_check, fail_check and progress_check (sh commands, or
--- empty), bar (truthy for the compact view).
-function Panes.watch_argv(label, argv, opts)
+-- empty), bar (truthy for the compact view). ctx is as for wrap_command.
+function Panes.watch_argv(label, argv, opts, ctx)
     local function seconds(name, default)
         local v = opts[name]
         if v == nil or v == "" then return default end
@@ -37,9 +40,8 @@ function Panes.watch_argv(label, argv, opts)
         return tonumber(v)
     end
     local every, timeout = seconds("every", 5), seconds("timeout", 1800)
-    local watched = {
-        "/bin/sh",
-        core.watch_script,
+    local watched = core.script_argv(ctx, core.watch_script)
+    local words = {
         label,
         tostring(every),
         tostring(timeout),
@@ -49,8 +51,10 @@ function Panes.watch_argv(label, argv, opts)
         core.truthy(opts.bar) and "1" or "",
         "--",
     }
-    for _, arg in ipairs(argv) do
-        watched[#watched + 1] = arg
+    for _, list in ipairs({ words, argv }) do
+        for _, arg in ipairs(list) do
+            watched[#watched + 1] = arg
+        end
     end
     return watched, "Watching " .. table.concat(argv, " ")
 end
@@ -71,6 +75,27 @@ function Panes.process_runs(ctx, block_id)
     return process.child ~= nil
 end
 
+-- The shells Rex can start again in a restored pane.
+local shells = {}
+for name in ("ash bash dash fish ksh mksh nu oksh pdksh sh yash zsh"):gmatch("%S+") do
+    shells[name] = true
+end
+
+-- Whether the Rex server restarted since the pane was opened and left only
+-- a shell at its prompt in it: Rex restores a pane with its block ID and
+-- label, but not its command. A shell in which something runs again (the
+-- user's command, an editor Rex resumed) doesn't count, so it is never
+-- closed by mistake. Agents, which Rex may resume, and the shared shell,
+-- which works on as it is, never count.
+function Panes.restarted(ctx, block_id, entry)
+    if not (entry and entry.instance) or entry.agent or entry.cowork then return false end
+    local instance = core.server_instance()
+    if not instance or instance == entry.instance then return false end
+    local process = core.terminal_call("process", ctx.session_id, block_id)
+    local fg = process and process.foreground
+    return fg ~= nil and shells[fg.name or ""] == true and Cowork.shell_idle(process)
+end
+
 -- True while a command pane rex-beside opened still runs its command:
 -- run.sh reports working, or blocked for one that asks the user. A command
 -- Rex says nothing about counts as running, so it is never stopped by
@@ -83,8 +108,9 @@ function Panes.command_running(ctx, block_id, entry)
     -- run.sh hasn't reported yet (a busy machine, or it only just
     -- started), or the command replaced its report with one of its own
     -- (blocked at a question, done with a step): its command runs while
-    -- run.sh does.
+    -- run.sh does. A restart of the Rex server ended both.
     local runs = Panes.process_runs(ctx, block_id)
+    if runs and Panes.restarted(ctx, block_id, entry) then return false end
     return runs ~= false, runs == nil and "unknown" or nil
 end
 
@@ -92,7 +118,10 @@ end
 -- runs, or a review still open (its comments are unsent). Such a pane isn't
 -- finished.
 function Panes.unfinished(ctx, block_id, entry)
-    if entry and entry.review then return Panes.process_runs(ctx, block_id) ~= false end
+    if entry and entry.review then
+        return Panes.process_runs(ctx, block_id) ~= false
+            and not Panes.restarted(ctx, block_id, entry)
+    end
     return (Panes.command_running(ctx, block_id, entry))
 end
 
@@ -143,9 +172,9 @@ local kept = {
 
 -- The panes a new pane labelled label replaces: only ones rex-beside
 -- opened, never one the user labelled, the pane the caller runs in, or one
--- of the kinds above (an editor may hold unsaved changes). Raises when
--- there is such a pane.
-function Panes.replace_ids(st, label, review)
+-- of the kinds above (an editor may hold unsaved changes), unless a restart
+-- of the Rex server ended what it held. Raises when there is such a pane.
+function Panes.replace_ids(ctx, st, label, review)
     local replace = {}
     for _, block in pairs(st.blocks) do
         if block.window_id == st.window and block.label == label then
@@ -160,7 +189,11 @@ function Panes.replace_ids(st, label, review)
                 )
             end
             for _, kind in ipairs(kept) do
-                if entry[kind.field] and not (kind.unless_review and review) then
+                if
+                    entry[kind.field]
+                    and not (kind.unless_review and review)
+                    and not Panes.restarted(ctx, block.block_id, entry)
+                then
                     error(kind.why:format(label), 0)
                 end
             end
@@ -192,7 +225,7 @@ function Panes.settle_label(ctx, window, label, block_id, force, review, entries
             other.entries[#other.entries + 1] = e
         end
     end
-    local ids = Panes.replace_ids(other, label, review)
+    local ids = Panes.replace_ids(ctx, other, label, review)
     for _, id in ipairs(ids) do
         Panes.check_not_running(ctx, other, id, label, force)
     end
@@ -328,7 +361,9 @@ function Panes.open_hidden(ctx, st, opts)
         "BESIDE_HIDDEN=1",
         "BESIDE_KEEP=" .. (opts.hidden_keep and "1" or ""),
         "BESIDE_SESSION=" .. ctx.session_id,
-        "BESIDE_REVEAL=" .. core.reveal_script,
+        -- A remote host has no reveal.lua: its text goes along.
+        ctx.server and "BESIDE_REVEAL_TEXT=" .. core.script_text(core.reveal_script)
+            or "BESIDE_REVEAL=" .. core.reveal_script,
     })
     local created, why = rex.call("session.new_layer", {
         session_id = ctx.session_id,
@@ -339,7 +374,14 @@ function Panes.open_hidden(ctx, st, opts)
             flavor = terminal .. ".shell",
             label = opts.label,
             options = {
-                command = Panes.wrap_command(opts.label, opts.argv, opts.message, opts.path, env),
+                command = Panes.wrap_command(
+                    opts.label,
+                    opts.argv,
+                    opts.message,
+                    opts.path,
+                    env,
+                    ctx
+                ),
                 cwd = opts.cwd or core.caller_cwd(ctx),
                 exit = { on_completion = false },
             },
@@ -531,7 +573,7 @@ function Panes.split_pane(ctx, plan, opts)
     local closes = opts.wrap and not opts.keep
     if opts.wrap then
         local env = run_env(ctx, opts, closes and { "BESIDE_CLOSE_UNLESS_FAILED=1" } or {})
-        argv = Panes.wrap_command(opts.label, opts.argv, opts.message, opts.path, env)
+        argv = Panes.wrap_command(opts.label, opts.argv, opts.message, opts.path, env, ctx)
     end
     local options = { command = argv, cwd = opts.cwd or core.caller_cwd(ctx) }
     if opts.keep or closes then options.exit = { on_completion = false } end
@@ -579,6 +621,8 @@ function Panes.record_pane(ctx, st, block_id, place, opts, review)
         bar = (opts.bar_rows or opts.bar_cols) and true or nil,
         -- Its command runs under run.sh, which reports its state.
         wrapped = opts.wrap and true or nil,
+        -- This run of the Rex server, to tell when a restart ended it.
+        instance = core.server_instance(),
     }
     for k, v in pairs(opts.fields or {}) do
         entry[k] = v
@@ -631,7 +675,7 @@ end
 function Panes.open_beside(ctx, opts)
     local st = State.tab_state(ctx)
     local review = opts.fields ~= nil and opts.fields.review ~= nil
-    local replace = Panes.replace_ids(st, opts.label, review)
+    local replace = Panes.replace_ids(ctx, st, opts.label, review)
     local fixed = opts.bar_rows or opts.bar_cols
     local replaced = replace[1] and st.tab[replace[1]]
     local hidden = opts.place == "hidden"
@@ -676,11 +720,59 @@ function Panes.open_beside(ctx, opts)
     return block_id, plan.note
 end
 
+-- The ports programs in the pane listen on, as "localhost:3000", in order
+-- of number and separated by spaces; nil when there are none or Rex doesn't
+-- say. An address other than this machine's own is shown as it is, and a
+-- port on a remote host as ":3000", since localhost there isn't here.
+local own_address = {
+    [""] = true,
+    ["*"] = true,
+    ["0.0.0.0"] = true,
+    ["127.0.0.1"] = true,
+    ["::"] = true,
+    ["::1"] = true,
+    localhost = true,
+}
+function Panes.ports(ctx, block_id)
+    local reply = core.terminal_call("ports", ctx.session_id, block_id)
+    local found, seen = {}, {}
+    for _, p in ipairs(reply and reply.ports or {}) do
+        local number = tonumber(p.port)
+        if number and p.protocol == "tcp" then
+            local host = p.address or ""
+            if own_address[host] then
+                host = ctx.server and "" or "localhost"
+            elseif host:find(":", 1, true) then
+                host = "[" .. host .. "]"
+            end
+            local text = ("%s:%d"):format(host, number)
+            if not seen[text] then
+                seen[text] = true
+                found[#found + 1] = { number = number, text = text }
+            end
+        end
+    end
+    if #found == 0 then return nil end
+    table.sort(found, function(a, b)
+        if a.number ~= b.number then return a.number < b.number end
+        return a.text < b.text
+    end)
+    local texts = {}
+    for i, p in ipairs(found) do
+        texts[i] = p.text
+    end
+    return table.concat(texts, " ")
+end
+
 -- One pane's state: from the status its wrapper reported, else from its
 -- process (running, or the exit status of a pane kept open). Returns the
 -- state and a detail line.
+local restarted_detail = "Ended when the Rex server restarted"
 function Panes.pane_state(ctx, block_id, entry)
-    if entry and entry.editor then return "editing", Editor.editor_detail(entry) end
+    if entry and entry.editor then
+        if Panes.restarted(ctx, block_id, entry) then return "restarted", restarted_detail end
+        return "editing", Editor.editor_detail(entry, ctx)
+    end
     if entry and entry.cowork then return Cowork.cowork_state(ctx, block_id) end
     local state, msg, _, app = core.program_state(ctx.session_id, block_id)
     -- A command's own done, error or idle isn't its end, which run.sh
@@ -696,6 +788,7 @@ function Panes.pane_state(ctx, block_id, entry)
         return "running", msg
     end
     if state then return state, msg end
+    if Panes.restarted(ctx, block_id, entry) then return "restarted", restarted_detail end
     local process = core.terminal_call("process", ctx.session_id, block_id)
     if process and process.child then return "running", entry and entry.detail or "" end
     -- Rex reports last_exit as { exit_code, error }; a process killed by a
@@ -710,7 +803,8 @@ function Panes.pane_state(ctx, block_id, entry)
 end
 
 -- The side panes in the caller's tab, labelled label when it is given, in
--- reading order, as { label, state, detail, id } tables.
+-- reading order, as { label, state, detail, id, place, hidden, ports }
+-- tables. Only commands and viewers that run are asked for ports.
 function Panes.pane_list(ctx, label)
     local st = State.tab_state(ctx)
     local _, rects = Layout.window_layout(ctx)
@@ -725,31 +819,35 @@ function Panes.pane_list(ctx, label)
     end)
     local panes = {}
     for _, id in ipairs(ids) do
-        local state, detail = Panes.pane_state(ctx, id, st.tab[id])
+        local entry = st.tab[id]
+        local state, detail = Panes.pane_state(ctx, id, entry)
+        local serves = (state == "running" or state == "working" or state == "blocked")
+            and not (entry.editor or entry.cowork or entry.agent or entry.review)
         panes[#panes + 1] = {
             label = st.blocks[id].label or "",
             state = state,
             detail = detail,
             id = id,
-            place = st.tab[id].place,
-            hidden = st.tab[id].hidden,
+            place = entry.place,
+            hidden = entry.hidden,
+            ports = serves and Panes.ports(ctx, id) or nil,
         }
     end
     return panes
 end
 
 -- The same as lines of "label TAB state TAB detail TAB block ID TAB
--- place TAB started", place being right, below, hidden, or empty when not
--- recorded, and started "hidden" for a pane started hidden (wherever it is
--- now), else empty.
+-- place TAB started TAB ports", place being right, below, hidden, or empty
+-- when not recorded, and started "hidden" for a pane started hidden (wherever it is
+-- now), else empty, and ports as Panes.ports gives them, else empty.
 function Panes.status(ctx, label)
     local lines = {}
     for _, p in ipairs(Panes.pane_list(ctx, label)) do
         -- A tab or newline in a detail (a file name, a program's status)
         -- would move the fields bin/beside cuts out of each line.
         local cells, values =
-            {}, { p.label, p.state, p.detail, p.id, p.place, p.hidden and "hidden" or "" }
-        for i = 1, 6 do
+            {}, { p.label, p.state, p.detail, p.id, p.place, p.hidden and "hidden" or "", p.ports }
+        for i = 1, 7 do
             cells[i] = core.printable(tostring(values[i] or ""))
         end
         lines[#lines + 1] = table.concat(cells, "\t")
@@ -760,7 +858,8 @@ end
 -- Closes the panes rex-beside opened in the caller's window, only those
 -- labelled label when it is given (editors, the shared shell and agent
 -- conversations only then, and never a Neovim with unsaved changes or
--- another editor, which it can't check), and evens out what is left.
+-- another editor, which it can't check), and evens out what is left. An
+-- editor that a restart of the Rex server ended counts as finished.
 -- Without a label, a pane whose command still runs and a review still open
 -- are left open unless force; naming the label closes them. Returns the
 -- count, and a note when Rex refused to close some of them or recording it
@@ -772,9 +871,11 @@ function Panes.close_side_panes(ctx, label, force)
         local wanted
         if label then
             wanted = st.blocks[id].label == label
-            if wanted and entry.editor then Editor.check_editor_closable(entry) end
+            if wanted and entry.editor and not Panes.restarted(ctx, id, entry) then
+                Editor.check_editor_closable(entry, ctx)
+            end
         else
-            wanted = not entry.editor
+            wanted = (not entry.editor or Panes.restarted(ctx, id, entry))
                 and not entry.cowork
                 and not entry.agent
                 and (force or not Panes.unfinished(ctx, id, entry))

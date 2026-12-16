@@ -189,15 +189,18 @@ end
 function C.caller_cwd(ctx)
     local process = C.terminal_call("process", ctx.session_id, ctx.block_id)
     local cwd = process and process.foreground and process.foreground.cwd
-    return cwd or os.getenv("HOME")
+    -- This machine's home folder may not exist on a remote host.
+    return cwd or (ctx.server and "/" or os.getenv("HOME"))
 end
 
 function C.require_pane(ctx)
     if not (ctx and ctx.block_id) then error("Run this from a Rex pane", 0) end
 end
 
--- Markdown and editor actions run programs (git, which, test) where Rex
--- runs, so they can't serve a pane that belongs to a remote host.
+-- ctx.server is set when the caller's pane belongs to a remote host: the Mac
+-- app runs every action here, with this machine's files and programs, while
+-- API calls go to that host. Reviews, conversations, music and news need
+-- files on both sides, so they refuse such a pane.
 function C.require_local(ctx)
     if ctx and ctx.server then
         error(
@@ -207,6 +210,60 @@ function C.require_local(ctx)
             0
         )
     end
+end
+
+-- rex.exec.session, which runs a program on the session's host, or nil on a
+-- Rex older than 1.0.2.
+local function session_exec() return type(rex.exec) == "table" and rex.exec.session or nil end
+
+-- Raises for a pane on a remote host when this Rex can't run programs there.
+function C.require_host(ctx)
+    if ctx and ctx.server and not session_exec() then
+        error(
+            "opening this for a pane on a remote host ("
+                .. tostring(ctx.server)
+                .. ") needs Rex 1.0.2 or later; update Rex, or run beside there",
+            0
+        )
+    end
+end
+
+-- rex.exec on the host of the caller's session. On a remote host the
+-- program's output comes as its terminal shows it, stderr included, and a
+-- program that never ran raises: nothing can be told from that.
+function C.host_exec(ctx, argv, opts)
+    if not (ctx and ctx.server) then return rex.exec(argv, opts) end
+    C.require_host(ctx)
+    local result, err = assert(session_exec())(argv, opts)
+    if not result then
+        error(("couldn't run %s on %s: %s"):format(argv[1], ctx.server, tostring(err)), 0)
+    end
+    return {
+        ok = result.ok == true,
+        code = result.code,
+        stdout = (tostring(result.output or ""):gsub("\r", "")),
+        stderr = "",
+        timed_out = result.timed_out,
+    }
+end
+
+function C.host_exec_ok(ctx, argv, opts)
+    if not (ctx and ctx.server) then return C.exec_ok(argv, opts) end
+    local result = C.host_exec(ctx, argv, opts)
+    return result.ok, result
+end
+
+-- Whether test FLAG path holds on the remote host of ctx.
+local function remote_test(ctx, flag, path)
+    return (C.host_exec_ok(ctx, { "/usr/bin/env", "test", flag, path }))
+end
+
+-- A random ID for this run of the session's Rex server, which changes when
+-- it restarts; nil when Rex doesn't say.
+function C.server_instance()
+    local status = rex.call("server.status", {})
+    local id = status and status.instance_id
+    return type(id) == "string" and id or nil
 end
 
 -- The caller's size in cells, or nil.
@@ -285,8 +342,14 @@ function C.focus_block(ctx, block_id)
 end
 
 -- Why path can't be read as a file, and true when that is because it is a
--- folder; nil when it can. A folder opens too: only reading it fails.
-function C.unreadable(path)
+-- folder; nil when it can. A folder opens too: only reading it fails. With
+-- ctx, path is on its session's host.
+function C.unreadable(path, ctx)
+    if ctx and ctx.server then
+        if remote_test(ctx, "-d", path) then return path .. " is a folder, not a file", true end
+        if remote_test(ctx, "-r", path) then return nil end
+        return "cannot read " .. path
+    end
     local file = io.open(path, "r")
     if not file then return "cannot read " .. path end
     local _, why, code = file:read(1)
@@ -297,7 +360,8 @@ function C.unreadable(path)
     return "cannot read " .. path
 end
 
-function C.file_exists(path)
+function C.file_exists(path, ctx)
+    if ctx and ctx.server then return remote_test(ctx, "-r", path) end
     local file = io.open(path, "r")
     if not file then return false end
     file:close()
@@ -336,6 +400,26 @@ C.watch_script = dir .. "/watch.sh"
 C.database_script = dir .. "/database.sh"
 C.reveal_script = dir .. "/reveal.lua"
 C.snapshot_script = dir .. "/snapshot.sh"
+
+-- The text of path, one of the files above.
+function C.script_text(path)
+    local file = assert(io.open(path, "r"))
+    local text = file:read("*a")
+    file:close()
+    return text
+end
+
+-- The argv that runs path, run.sh or watch.sh, with sh on the session's
+-- host. A remote host doesn't have these files, so there the script goes in
+-- the command itself, with status.sh in place of the line that sources it.
+function C.script_argv(ctx, path)
+    if not (ctx and ctx.server) then return { "/bin/sh", path } end
+    local text, line = C.script_text(path), '. "$(dirname "$0")/status.sh"'
+    local from, to = text:find(line, 1, true)
+    assert(from and to, path .. " doesn't source status.sh")
+    text = text:sub(1, from - 1) .. C.script_text(dir .. "/status.sh") .. text:sub(to + 1)
+    return { "/bin/sh", "-c", text, (path:match("[^/]+$")) }
+end
 
 C.M = M
 C.terminal = terminal

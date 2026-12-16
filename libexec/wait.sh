@@ -4,11 +4,19 @@
 # bin/beside's rex_call and $tmo, $kflag, $all and $json.
 
 # pane_line LABEL: the status line ("label TAB state TAB detail TAB block
-# ID TAB place TAB started") of this tab's pane labelled LABEL, or nothing
+# ID TAB place TAB started TAB ports") of this tab's pane labelled LABEL, or nothing
 # when there is none. Fails when Rex doesn't answer.
 pane_line() {
     pl_out=$(rex_call beside_status report -- label="$1") || return 1
     printf '%s\n' "$pl_out" | sed -n 1p
+}
+
+# restarted LABEL BLOCK: says that a restart of the Rex server ended LABEL's
+# command, whose status nobody knows, and exits 3. Waiting for its pane would
+# take forever: Rex put a shell there.
+restarted() {
+    echo "beside: $1 (pane $2) ended when the Rex server restarted; its command's status is unknown" >&2
+    exit 3
 }
 
 # wait_pane LABEL BLOCK: waits for the command in BLOCK (at most $tmo
@@ -35,6 +43,7 @@ wait_pane() {
         }
         case $(printf '%s\n' "$wp_line" | awk -F '\t' -v b="$2" '$4 == b { print $2 }') in
             done | error | idle | exited) wp_status='' ;;
+            restarted) restarted "$1" "$2" ;;
             '') ;; # the pane is gone: see below
             *)
                 printf 'beside: %s is still running in pane %s; collect it with beside wait %s\n' \
@@ -94,6 +103,7 @@ wait_label() {
         echo "beside: no pane labelled $1 that rex-beside opened in this tab" >&2
         exit 1
     fi
+    [ "$(printf '%s\n' "$wl_line" | cut -f 2)" != restarted ] || restarted "$1" "$wl_block"
     wait_pane "$1" "$wl_block"
 }
 

@@ -179,7 +179,9 @@ the plugin's hook wake an idle Claude Code session with the news.
 Usage: beside status [LABEL]
 
 Lists this tab's side panes: label, state, block ID and what each is
-doing or how it ended, after [hidden] for a pane in a minimized float.
+doing or how it ended, after [hidden] for a pane in a minimized float and
+the ports it listens on (localhost:5173). A restarted pane's program ended
+when the Rex server restarted.
 [close]
 Usage: beside close LABEL
        beside close --finished | --all

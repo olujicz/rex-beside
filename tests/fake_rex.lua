@@ -359,6 +359,7 @@ function Fake.new(opts)
         actions = {},
         logs = {},
         cwd = os.getenv("HOME") or "/",
+        instance = "instance-1",
     }, Fake)
     if opts.tmp then
         self.tmp = opts.tmp
@@ -433,6 +434,49 @@ function Fake:new_block(s, w, spec)
     return b
 end
 
+-- Restarts the server as Rex does: every pane keeps its ID, label and text,
+-- with a shell at its prompt, under login, where its program ran.
+function Fake:restart()
+    self.instance = self:next_id("instance")
+    for _, s in pairs(self.sessions) do
+        for _, b in pairs(s.blocks) do
+            local login = { pid = self:next_id("pid"), name = "login" }
+            b.records = {}
+            b.process = {
+                child = login,
+                ancestors = { login },
+                foreground = {
+                    pid = self:next_id("pid"),
+                    name = "fish",
+                    argv0 = "-fish",
+                    cwd = self.cwd,
+                },
+            }
+        end
+    end
+end
+
+-- Makes this a Rex with rex.exec.session (1.0.2), whose programs run like
+-- rex.exec's with their output as a terminal shows it. Sets remote_execs to
+-- the argvs it ran.
+function Fake:add_session_exec()
+    self.remote_execs = {}
+    self.rex.exec = setmetatable({
+        session = function(argv, opts)
+            self.remote_execs[#self.remote_execs + 1] = argv
+            local r = self:exec(argv, opts)
+            local output = (r.stdout .. r.stderr):gsub("%z", ""):gsub("\n", "\r\n")
+            return {
+                ok = r.ok,
+                code = r.code,
+                output = output,
+                timed_out = false,
+                truncated = false,
+            }
+        end,
+    }, { __call = function(_, argv, opts) return self:exec(argv, opts) end })
+end
+
 -- The block with this ID in any session, or nil.
 function Fake:block(id)
     for _, s in pairs(self.sessions) do
@@ -503,6 +547,8 @@ end
 -- API methods: each returns a result, or nil and an error.
 
 local api = {}
+
+function api.server_status(self) return { instance_id = self.instance } end
 
 function api.session_list(self)
     local sessions = {}
@@ -800,9 +846,12 @@ function term.modes(_, b) return b.modes or { modes = {}, screen = "primary" } e
 
 function term.input_mode(_, b) return b.input or { canonical = true } end
 
--- The vt format with the cursor: every line, at least a screen's worth,
--- and the cursor's position as a CSI H on the last line.
-local function vt_text(self, b)
+function term.ports(_, b) return { status = "ok", ports = b.ports or {}, processes = {} } end
+
+-- The vt format with the cursor: every line, at least a screen's worth (only
+-- the screen's when live), and the cursor's position as a CSI H on the last
+-- line.
+local function vt_text(self, b, live)
     local rows = self:size_of(b).rows
     local lines = {}
     for i, line in ipairs(b.lines) do
@@ -813,27 +862,45 @@ local function vt_text(self, b)
     end
     local cursor = b.cursor or { #b.lines, #(b.lines[#b.lines] or "") + 1 }
     local row = cursor[1] - (#lines - rows)
-    return table.concat(lines, "\n") .. ("\27[%d;%dH"):format(row, cursor[2])
+    return table.concat(lines, "\n", live and #lines - rows + 1 or 1)
+        .. ("\27[%d;%dH"):format(row, cursor[2])
 end
 
--- The text format, trimmed: no blank lines at the end.
-local function plain_text(b)
+-- The text format, trimmed: no blank lines at the end. live: only the
+-- screen's lines.
+local function plain_text(self, b, live)
     local n = #b.lines
     while n > 0 and b.lines[n]:match("^%s*$") do
         n = n - 1
     end
     local lines = {}
-    for i = 1, n do
-        lines[i] = b.lines[i]
+    for i = live and math.max(1, #b.lines - self:size_of(b).rows + 1) or 1, n do
+        lines[#lines + 1] = b.lines[i]
     end
     return table.concat(lines, "\n")
 end
 
+-- Set areas to make this a Rex that knows format's area (1.0.2), of which it
+-- takes only the live screen; an older one ignores it. Like Rex, it refuses
+-- a reply over 1 MiB.
 function term.format(self, b, args)
-    if args.format == "vt" then return { content = vt_text(self, b) } end
-    if args.format ~= "text" then return nil, "unsupported format: " .. tostring(args.format) end
-    local text = plain_text(b)
+    local live = self.areas and args.area ~= nil
+    if live then
+        assert(
+            json.encode(args.area) == '{"from":{"tag":"active","x":0,"y":0}}',
+            "the fake knows only the live screen's area"
+        )
+    end
+    local text
+    if args.format == "vt" then
+        text = vt_text(self, b, live)
+    elseif args.format == "text" then
+        text = plain_text(self, b, live)
+    else
+        return nil, "unsupported format: " .. tostring(args.format)
+    end
     local cap = args.max_bytes
+    if not cap and #text > 1048576 then return nil, "control response exceeds 1048576 bytes" end
     if cap and #text > cap then
         b.blob = text
         return { content = text:sub(1, cap), id = "blob-" .. b.id, total = #text }

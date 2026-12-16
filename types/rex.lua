@@ -52,13 +52,20 @@ rex = {}
 ---@return string? err
 function rex.call(method, params) end
 
----Runs a program (no shell) and waits for it. Returns nil and an error only
----when the program never ran.
----@param argv string[]
----@param opts RexExecOptions?
----@return RexExecResult?
----@return string? err
-function rex.exec(argv, opts) end
+---@class RexSessionExecResult
+---@field ok boolean
+---@field code integer -1 for a signal or a timeout
+---@field output string what the program's terminal shows, stderr included
+---@field timed_out boolean
+---@field truncated boolean
+
+---Called, it runs a program (no shell) and waits for it. session runs one in a
+---hidden terminal on the session's host, which may be remote; Rex before 1.0.2
+---has none. Both return nil and an error only when the program never ran.
+---@class RexExec
+---@field session nil|fun(argv: string[], opts: RexExecOptions?): RexSessionExecResult?, string?
+---@overload fun(argv: string[], opts: RexExecOptions?): RexExecResult?, string?
+rex.exec = {}
 
 ---Runs an action by name, as `rex do NAME` would, from the caller's pane.
 ---Returns its result, or nil and an error.

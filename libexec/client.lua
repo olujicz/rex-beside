@@ -102,7 +102,8 @@ end
 -- gets the result and the arguments.
 local printers = {}
 
--- beside status: a table, or one line when the tab has none.
+-- beside status: a table (with the ports a pane's programs listen on
+-- before its detail), or one line when the tab has none.
 function printers.status(result)
     local list = rows(result.report)
     if #list == 0 then
@@ -111,7 +112,8 @@ function printers.status(result)
     end
     for _, r in ipairs(list) do
         local hidden = r[5] == "hidden" and "[hidden] " or ""
-        io.write(string.format("%-14s %-8s %s %s%s\n", r[1], r[2], r[4], hidden, r[3]))
+        local ports = r[7] ~= "" and r[7] .. " " or ""
+        io.write(string.format("%-14s %-9s %s %s%s%s\n", r[1], r[2], r[4], hidden, ports, r[3]))
     end
 end
 

@@ -316,12 +316,20 @@ function Agents.agents_peek(ctx, cwd, search_path, target)
     end
     -- Enough when the read holds more than peek_lines lines: its first
     -- may be the end of a line cut off.
-    local text = Cowork.screen_text(
-        { session_id = row.session_id },
-        row.block_id,
-        function(t) return #lines_of(t) > peek_lines end
-    ) or ""
-    local lines = lines_of(text)
+    local function read(live)
+        local text = Cowork.screen_text(
+            { session_id = row.session_id },
+            row.block_id,
+            function(t) return #lines_of(t) > peek_lines end,
+            nil,
+            live
+        )
+        return lines_of(text or "")
+    end
+    -- The live screen is less to read; a small or nearly empty one needs
+    -- lines from the scrollback too.
+    local lines = read(true)
+    if #lines < peek_lines then lines = read(false) end
     local first = math.max(1, #lines - peek_lines + 1)
     return table.concat(lines, "\n", first)
 end

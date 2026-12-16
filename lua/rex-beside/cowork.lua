@@ -94,7 +94,7 @@ end
 function Cowork.vt_line(vt, row, rows)
     if rows then
         local _, newlines = vt:gsub("\n", "")
-        row = newlines + 1 - rows + row
+        row = math.max(0, newlines + 1 - rows) + row
     end
     local i = 0
     for line in (vt .. "\n"):gmatch("([^\n]*)\n") do
@@ -363,18 +363,24 @@ function Cowork.open_cowork(ctx, opts)
     return block_id, true
 end
 
+-- What format's area is to read only the live screen, without the
+-- scrollback. Rex before 1.0.2 ignores it and gives all of the text.
+Cowork.live_screen = { from = { tag = "active", x = 0, y = 0 } }
+
 -- block_id's screen in the vt format with the cursor set, and the
--- screen's height, or nil when they can't be read.
+-- screen's height, or nil when they can't be read. Read from its end: Rex
+-- refuses a reply over 1 MiB, which a long scrollback exceeds.
 local function screen_vt(ctx, block_id)
-    local screen = core.terminal_call(
-        "format",
-        ctx.session_id,
-        block_id,
-        { format = "vt", extra_cursor = true }
-    )
-    local vt = screen and screen.content
     local size = core.terminal_call("size", ctx.session_id, block_id)
-    if type(vt) ~= "string" or not (size and size.rows) then return nil end
+    if not (size and size.rows) then return nil end
+    local vt = Cowork.read_end(
+        ctx,
+        block_id,
+        { format = "vt", extra_cursor = true, area = Cowork.live_screen },
+        -- One line more than the screen has: the first may be cut.
+        function(text) return select(2, text:gsub("\n", "")) >= size.rows end
+    )
+    if not vt then return nil end
     return vt, size.rows
 end
 
@@ -491,13 +497,26 @@ Cowork.read_cap = 900000
 Cowork.first_read = 16384
 
 -- The end of a pane's text (the text format, trimmed and unwrapped) and
--- the byte offset it starts at. It reads first_read bytes, or from the
--- offset from when given, then further back, up to read_cap in all, until
--- enough(text, base) holds; all of the text when it fits in one read.
--- Returns nil when the text can't be read.
-function Cowork.screen_text(ctx, block_id, enough, from)
+-- the byte offset it starts at, as read_end reads it. live: only the live
+-- screen, where Rex can (see live_screen).
+function Cowork.screen_text(ctx, block_id, enough, from, live)
+    local args = {
+        format = "text",
+        trim = true,
+        unwrap = true,
+        area = live and Cowork.live_screen or nil,
+    }
+    return Cowork.read_end(ctx, block_id, args, enough, from)
+end
+
+-- The end of what the format method returns for args, and the byte offset
+-- it starts at. It reads first_read bytes, or from the offset from when
+-- given, then further back, up to read_cap in all, until enough(text, base)
+-- holds; all of the text when it fits in one read. Returns nil when the
+-- text can't be read.
+function Cowork.read_end(ctx, block_id, args, enough, from)
     local s = ctx.session_id
-    local args = { format = "text", trim = true, unwrap = true, max_bytes = Cowork.first_read }
+    args.max_bytes = Cowork.first_read
     local reply = core.terminal_call("format", s, block_id, args)
     if not (reply and type(reply.content) == "string") then return nil end
     if not reply.id then return reply.content, 0 end

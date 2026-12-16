@@ -39,11 +39,11 @@ function Reader.reader_detail(target, home)
     return "Showing " .. core.home_short(target, home)
 end
 
-local function resolve(args)
+local function resolve(ctx, args)
     return pcall(
         Viewer.resolve_reader,
         (M.config or {}).file_viewer,
-        function(name) return Viewer.find_executable(name, args.search_path) end
+        Viewer.lookups(ctx, args.search_path)
     )
 end
 
@@ -70,12 +70,13 @@ end
 -- never in a command's arguments, and beside status shows it without the
 -- password.
 function Reader.view_database(ctx, args)
+    core.require_local(ctx)
     local target = args.target
     if target:find("[\r\n]") then error("a database URL is one line", 0) end
     if (M.config or {}).file_viewer then
         error("database URLs need the leaf reader, and setup sets file_viewer", 0)
     end
-    local ok, reader = resolve(args)
+    local ok, reader = resolve(ctx, args)
     if not ok then error(reader, 0) end
     local help = Viewer.probe_help(reader[1]) or ""
     if not help:find("database-url", 1, true) then
@@ -134,7 +135,7 @@ end
 -- (the caller's, for a database), search_path?, place?, type? (as for
 -- reader_argv). Without the reader, Markdown still opens in the Markdown pane.
 function Reader.view(ctx, args)
-    core.require_local(ctx)
+    core.require_host(ctx)
     local target = args.target
     if Reader.is_database_url(target) then return Reader.view_database(ctx, args) end
     local url = Reader.is_url(target)
@@ -143,12 +144,12 @@ function Reader.view(ctx, args)
             error("target must be an absolute path or a web address: " .. target, 0)
         end
         -- Setup's file_viewer may show folders; leaf doesn't.
-        local unreadable, folder = core.unreadable(target)
+        local unreadable, folder = core.unreadable(target, ctx)
         if unreadable and not (folder and (M.config or {}).file_viewer) then
             error(unreadable, 0)
         end
     end
-    local ok, reader = resolve(args)
+    local ok, reader = resolve(ctx, args)
     if not ok then
         if url or not (target:match("%.md$") or target:match("%.markdown$")) then
             error(reader, 0)
@@ -184,14 +185,14 @@ end
 -- A file_viewer from setup has no picker of its own, so it is refused.
 function Reader.view_pick(ctx, args)
     core.require_pane(ctx)
-    core.require_local(ctx)
+    core.require_host(ctx)
     if (M.config or {}).file_viewer then
         error(
             "the picker needs the leaf reader, and setup sets file_viewer; run beside view FILE",
             0
         )
     end
-    local ok, reader = resolve(args)
+    local ok, reader = resolve(ctx, args)
     if not ok then error(reader, 0) end
     local block_id, note = Panes.open_beside(ctx, {
         label = "viewer",
