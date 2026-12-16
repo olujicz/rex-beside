@@ -115,17 +115,27 @@ end
 
 -- ---- Opening files --------------------------------------------------------
 
+-- nvim_expr on a remote host. Programs there run in a terminal, in which
+-- Neovim draws its screen and its answer is lost, so it gets none. The last
+-- line shows that the answer came through: an empty one means no unsaved
+-- changes. A host that can't be reached is no answer, not an error.
+local function remote_expr(ctx, argv)
+    local script = 'o=$("$@" </dev/null 2>/dev/null) || exit; printf "%s\\nbeside-end\\n" "$o"'
+    local command = { "/bin/sh", "-c", script, "sh" }
+    for _, arg in ipairs(argv) do
+        command[#command + 1] = arg
+    end
+    local ran, ok, result = pcall(core.host_exec_ok, ctx, command, { timeout = 2 })
+    local out = ran and ok and result.stdout:match("^(.*)\nbeside%-end\n*$")
+    return out ~= nil and out ~= false, out or nil
+end
+
 -- Sends a --remote-expr to the Neovim on socket, on the host of ctx's
 -- session (here without ctx). Returns ok and its output.
 function Editor.nvim_expr(nvim, socket, expr, ctx)
-    -- A host that can't be reached is no answer, not an error.
-    local ran, ok, result = pcall(
-        core.host_exec_ok,
-        ctx,
-        { nvim, "--server", socket, "--remote-expr", expr },
-        { timeout = 2 }
-    )
-    ok = ran and ok
+    local argv = { nvim, "--server", socket, "--remote-expr", expr }
+    if ctx and ctx.server then return remote_expr(ctx, argv) end
+    local ok, result = core.exec_ok(argv, { timeout = 2 })
     return ok, ok and (result.stdout:gsub("\n$", "")) or nil
 end
 

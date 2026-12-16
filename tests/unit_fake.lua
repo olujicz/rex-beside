@@ -2416,6 +2416,25 @@ test("status still lists a remote editor whose host can't be reached", function(
     fails(function() I.close_side_panes(ctx, "editor") end, "isn't answering", "closing it")
 end)
 
+test("a remote Neovim's answer counts only when it came through whole", function()
+    local ctx = remote(true)
+    local nvim = fake.tmp .. "/nvim"
+    local function answer(body)
+        local f = assert(io.open(nvim, "w"))
+        f:write("#!/bin/sh\n" .. body .. "\n")
+        f:close()
+        os.execute("chmod +x '" .. nvim .. "'")
+        return { I.nvim_expr(nvim, "/s", "1", ctx) }
+    end
+    eq(answer("printf 'a\\nb'"), { true, "a\nb" }, "two lines")
+    eq(answer(":"), { true, "" }, "empty")
+    eq(answer("echo x; exit 1"), { false }, "failed")
+    -- Output that got lost isn't "no unsaved changes".
+    rex.exec.session = function() return { ok = true, code = 0, output = "" } end
+    eq(answer(":"), { false }, "lost")
+    eq(I.nvim_modified("/s", nvim, ctx), nil, "unsaved changes unknown")
+end)
+
 test("reviews, music and databases still refuse a remote pane", function()
     local ctx = remote(true)
     fails(function() I.play(ctx, {}) end, "remote", "play")
