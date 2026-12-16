@@ -1,14 +1,19 @@
-# Setting up on Ubuntu
+# Installing and configuring on Ubuntu and Linux
 
-rex-beside runs on Ubuntu and other Debian-based systems. The README's
-Homebrew commands for [leaf](https://leaf.dipxsy.app) and the other tools don't
-apply there, so this page installs each one from its release page or from apt.
-It was written on Ubuntu 26.04 (amd64) with Rex 1.0.1. On arm64, use the
+rex-beside runs on Ubuntu and other Linux systems. The README's Homebrew
+commands for [leaf](https://leaf.dipxsy.app) and the other tools don't apply
+there, so this page installs each one from its release page. It was written and
+tested on Ubuntu 26.04 (amd64) with Rex 1.0.1. The release downloads are the
+same on other distributions; only the Rex step differs. On arm64, use the
 `aarch64` file names instead of `x86_64`.
 
 [Rex](#1-rex) · [rex-beside](#2-rex-beside) · [leaf](#3-leaf) ·
-[tuicr](#4-tuicr) · [Atuin](#5-atuin) · [Check it](#6-check-it) ·
-[Keys](#keys) · [Updating](#updating)
+[tuicr](#4-tuicr) · [Atuin](#5-atuin) · [Configure](#6-configure) ·
+[Check it](#7-check-it) · [Updating](#updating) ·
+[Uninstalling](#uninstalling)
+
+The tools besides Rex and rex-beside are optional. `beside doctor` says which
+features lack one.
 
 Everything below installs into `~/.local/bin`, so check that it comes before
 `/usr/bin` on your `PATH`:
@@ -20,8 +25,9 @@ echo "$PATH" | tr ':' '\n' | head -3
 ## 1. Rex
 
 Install Rex from [superlogical.com/rex](https://www.superlogical.com/rex),
-which has an apt repository for Debian and Ubuntu. rex-beside needs Rex
-0.1.0-preview.25 or later.
+which has an apt repository for Debian and Ubuntu and instructions for other
+distributions. rex-beside needs Rex 0.1.0-preview.25 or later, and Rex's
+server must be running: `beside` talks to it.
 
 Don't run `apt install rex`. Ubuntu's own `rex` package, which `apt search`
 also shows, is the Perl automation tool and has nothing to do with the
@@ -40,14 +46,23 @@ git clone https://github.com/olujicz/rex-beside ~/.local/share/rex-beside
 ~/.local/share/rex-beside/install.sh
 ```
 
-Add this line to `~/.config/rex/init.lua`, which you may need to create:
+`install.sh` links `beside` into `~/.local/bin` and the module next to your
+`init.lua`. It doesn't edit `init.lua`, so add this line to
+`~/.config/rex/init.lua`, which you may need to create:
 
 ```lua
 require("rex-beside").setup{}
 ```
 
-Then run `rex config reload`. To give a coding agent the skill too, see
-[Coding agents](agents.md).
+Then run `rex config reload`.
+
+To give Claude Code and Codex the rex-beside skill, run
+`~/.local/share/rex-beside/install.sh --skills`. It links the skill into
+`~/.claude/skills` and `~/.agents/skills` and adds hooks to Claude Code's
+`settings.json` and Codex's `hooks.json`, which needs `jq`
+(`sudo apt install jq`). Start a new agent session afterwards. Codex runs a
+new hook only once you trust it in its `/hooks` screen.
+[Coding agents](agents.md) covers the skill and the other ways to install it.
 
 ## 3. leaf
 
@@ -124,13 +139,29 @@ Atuin's own installer, `curl https://setup.atuin.sh | sh`, also works. It
 runs `atuin setup`, which changes your shell configuration and asks about
 history import, sync and thread capture.
 
-The thread commands talk to Atuin's background daemon. Turn it on in
-`~/.config/atuin/config.toml`:
+Atuin's thread commands talk to its background daemon, and Atuin only records
+your coding agents' sessions when thread capture is on. Both are off by default,
+and `beside doctor` warns until they are on. Capture stores your
+conversations, so turn it on deliberately:
+
+```sh
+atuin setup --only --threads --daemon
+```
+
+`--only` changes just what the flags name and asks nothing else. It sets
+`daemon.enabled`, `daemon.autostart` and `threads.enabled` in
+`~/.atuin/config.toml` and starts the daemon. It also sets `search_mode` to
+`daemon-fuzzy`, which only changes how Atuin's interactive history search
+works; delete that line to go back to the default.
+
+By default capture also records what each tool call was given and returned
+(commands and their output, files read and written), with secrets redacted.
+The records stay in a local encrypted store, and they sync only if you log in to
+Atuin sync. To keep just each tool's name, add this to the same file:
 
 ```toml
-[daemon]
-enabled = true
-autostart = true
+[threads]
+capture_tools = false
 ```
 
 `autostart` starts the daemon from Atuin's shell hook. If you haven't set that
@@ -141,31 +172,76 @@ atuin daemon start &
 atuin daemon status
 ```
 
-Atuin records your coding agents' sessions only when thread capture is on.
-It is off by default, and `beside doctor` says so. It stores your
-conversations, so turn it on deliberately, with
-`atuin setup --only --threads --daemon`. Without it, `beside handoff --brief
-FILE AGENT` still hands a conversation over.
+Check that it captures with `atuin threads list`. Without capture,
+`beside handoff --brief FILE AGENT` still hands a conversation over.
 
-## 6. Check it
+## 6. Configure
+
+Most of rex-beside works without options. The ones people change are below;
+[Configuring rex-beside](configuration.md) lists them all. Put them in the
+`setup{}` call in `~/.config/rex/init.lua`, then run `rex config reload`:
+
+```lua
+require("rex-beside").setup{
+  ratio = 40,                    -- size of a new pane, in percent
+  review_tool = "tuicr",         -- leaf is tried first; this picks tuicr instead
+  agent = { threads = false },   -- stop agents from handing off conversations
+}
+```
+
+An unknown option logs a warning and falls back to the default, so a typo
+doesn't stop the rest of `init.lua` from loading.
+
+### Keys
+
+`beside keys --install` binds the actions to `ctrl+cmd+b`, then a letter, in a
+marked block in `init.lua`:
+
+```sh
+beside keys --install
+rex config reload
+```
+
+On Linux `cmd` is the Super key, which some desktops use for their own
+shortcuts. If a binding does nothing, change the keys in that block.
+`beside keys --uninstall` removes the block.
+
+### Editor
+
+`beside edit` opens `$VISUAL`, then `$EDITOR`, then `nvim`, then `vi`. Set one
+in your shell profile, for example `export EDITOR=nano`.
+
+### Markdown viewer
+
+`beside show` uses leaf when it is installed, and otherwise the first Markdown
+viewer it finds. `less` also works; see
+[Markdown viewers](configuration.md#markdown-viewers).
+
+## 7. Check it
 
 ```sh
 beside doctor
 ```
 
 Every line should say `ok`. The `agent skill` line warns until you install
-the skill, and `wake` is off by default. After `leaf agent setup`, the lines for
+the skill (`install.sh --skills`), and `wake` is off by default. After `leaf agent setup`, the lines for
 leaf's agent skills and plan-review hooks say `ok` too.
-
-## Keys
-
-`beside keys --install` binds the actions to `ctrl+cmd+b`, then a letter. On
-Linux `cmd` is the Super key, which some desktops use for their own
-shortcuts. If a binding does nothing, edit the keys in the block that command
-added to `init.lua`, or choose another prefix.
 
 ## Updating
 
 Update rex-beside with `git pull` in its clone, then `rex config reload`. Update
 leaf, tuicr and Atuin by repeating their steps above, which overwrite the old
 binary. If Atuin's daemon is running, run `atuin daemon restart` afterwards.
+
+## Uninstalling
+
+Run `./install.sh --uninstall` in the clone. It removes the links, the keys
+block and the hooks it added. Then remove `require("rex-beside").setup{}` from
+`init.lua` and run `rex config reload`.
+
+Remove leaf, tuicr and Atuin by deleting their files from `~/.local/bin`. For
+Atuin, run `atuin daemon stop` first. leaf has no command to undo
+`leaf agent setup`. To remove what it added, delete the `leaf`, `leaf-*` folders
+from `~/.claude/skills` and `~/.agents/skills`, and the hook entries whose
+command ends in `# leaf-margin` from `~/.claude/settings.json` and
+`~/.codex/hooks.json`.
