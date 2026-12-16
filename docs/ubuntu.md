@@ -67,6 +67,21 @@ install -m 755 leaf ~/.local/bin/leaf
 The release also has smaller `leaf-core` and `leaf-reader` builds. Use the
 plain `leaf` one: `beside review` needs its review and diff commands.
 
+To let your coding agents use leaf too, install its agent skills:
+
+```sh
+leaf agent setup --dry-run   # lists what it would change
+leaf agent setup --yes
+```
+
+This adds leaf's skills (`leaf-plan`, `leaf-review` and others) to
+`~/.claude/skills` and `~/.agents/skills`, and a hook to Claude Code's
+`settings.json` and Codex's `hooks.json` that opens a plan in `leaf plan` when
+the agent leaves plan mode. Start a new agent session afterwards. Codex runs the
+new hook only once you trust it in its `/hooks` screen. See
+[leaf's own skills](agents.md#leafs-own-skills) for how they fit with
+rex-beside's skill.
+
 ## 4. tuicr
 
 [tuicr](https://tuicr.dev/) reviews changes if you don't use leaf. Its release
@@ -139,7 +154,8 @@ beside doctor
 ```
 
 Every line should say `ok`. The `agent skill` line warns until you install
-the skill, and `wake` is off by default.
+the skill, and `wake` is off by default. After `leaf agent setup`, the lines for
+leaf's agent skills and plan-review hooks say `ok` too.
 
 ## Keys
 
