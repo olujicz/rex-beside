@@ -84,16 +84,22 @@ end
 -- Whether the Rex server restarted since the pane was opened and left only
 -- a shell at its prompt in it: Rex restores a pane with its block ID and
 -- label, but not its command. A shell in which something runs again (the
--- user's command, an editor Rex resumed) doesn't count, so it is never
--- closed by mistake. Agents, which Rex may resume, and the shared shell,
--- which works on as it is, never count.
-function Panes.restarted(ctx, block_id, entry)
-    if not (entry and entry.instance) or entry.agent or entry.cowork then return false end
+-- user's command, an editor or agent Rex resumed) doesn't count.
+function Panes.left_at_shell(ctx, block_id, entry)
+    if not (entry and entry.instance) then return false end
     local instance = core.server_instance()
     if not instance or instance == entry.instance then return false end
     local process = core.terminal_call("process", ctx.session_id, block_id)
     local fg = process and process.foreground
     return fg ~= nil and shells[fg.name or ""] == true and Cowork.shell_idle(process)
+end
+
+-- Whether a restart ended the pane's command, so the pane may be closed or
+-- replaced. Agents, which Rex may resume, and the shared shell, which works
+-- on as it is, never count.
+function Panes.restarted(ctx, block_id, entry)
+    if entry and (entry.agent or entry.cowork) then return false end
+    return Panes.left_at_shell(ctx, block_id, entry)
 end
 
 -- True while a command pane rex-beside opened still runs its command:

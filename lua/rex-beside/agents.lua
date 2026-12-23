@@ -126,28 +126,36 @@ end
 -- The programs whose command line pane_agent reads.
 local interpreters = { node = true, bun = true, deno = true, python = true, npm = true, npx = true }
 
--- The agent a process is, also when an interpreter runs it: Rex reports
--- the interpreter then, so its command line is read with ps.
-local function process_agent(p)
+-- core.host_exec_ok, but nil when the program never ran (a remote host that
+-- can't be reached, a Rex that can't run programs there): not known.
+local function ask_host(ctx, argv, opts)
+    local ran, ok, result = pcall(core.host_exec_ok, ctx, argv, opts)
+    if ran then return ok, result end
+end
+
+-- The agent a process on the host of ctx is, also when an interpreter runs
+-- it: Rex reports the interpreter then, so its command line is read with ps.
+local function process_agent(p, ctx)
     local name = named_agent(p)
     if name or not p.pid then return name end
     local program = program_name(p):gsub("[%d.]+$", "")
     if not interpreters[program:lower()] then return nil end
-    local ok, result = core.exec_ok({ "/bin/ps", "-o", "args=", "-p", tostring(p.pid) })
+    local ok, result = ask_host(ctx, { "/bin/ps", "-o", "args=", "-p", tostring(p.pid) })
     return ok and Agents.agent_in_args(result.stdout) or nil
 end
 
 -- The agent a pane runs and its process: the foreground program, else the
 -- nearest program it runs under, so an agent running git still counts.
--- Rex lists those in the process report's ancestors, nearest first.
-function Agents.pane_agent(process)
+-- Rex lists those in the process report's ancestors, nearest first. The
+-- processes run on the host of ctx, or here without one.
+function Agents.pane_agent(process, ctx)
     if not process then return nil end
     local candidates = { process.foreground }
     for _, p in ipairs(process.ancestors or {}) do
         candidates[#candidates + 1] = p
     end
     for _, p in ipairs(candidates) do
-        local name = process_agent(p)
+        local name = process_agent(p, ctx)
         if name then return name, p end
     end
 end
@@ -161,13 +169,13 @@ function Agents.checkout_relation(mine, theirs)
     return nil
 end
 
--- { top, common, branch } for the checkout holding dir, or nil, with git
--- from search_path.
+-- { top, common, branch } for the checkout holding dir on the host of ctx
+-- (here without one), or nil, with git from search_path.
 -- The branch comes from its own call, which fails in a repository with no
 -- commits yet: that checkout is still one.
-function Agents.git_info(dir, search_path)
-    local git = Viewer.git(search_path)
-    local ok, result = core.exec_ok({
+function Agents.git_info(dir, search_path, ctx)
+    local git = Viewer.git(search_path, ctx)
+    local ok, result = ask_host(ctx, {
         git,
         "-C",
         dir,
@@ -177,15 +185,18 @@ function Agents.git_info(dir, search_path)
         "--git-common-dir",
     }, { timeout = 5 })
     if not ok then return nil end
-    local top, common = result.stdout:match("^([^\n]*)\n([^\n]*)")
+    -- From a remote host git's warnings come first in the same output.
+    local top, common = ("\n" .. result.stdout):match("\n(/[^\n]*)\n(/[^\n]*)")
     if not top then return nil end
     local branch
-    local named, head = core.exec_ok({ git, "-C", dir, "symbolic-ref", "--short", "-q", "HEAD" }, {
-        timeout = 5,
-    })
+    local named, head = ask_host(
+        ctx,
+        { git, "-C", dir, "symbolic-ref", "--short", "-q", "HEAD" },
+        { timeout = 5 }
+    )
     if named then
-        branch = head.stdout:match("^([^\n]+)")
-    else
+        branch = head.stdout:match("([^\n]+)\n*$")
+    elseif head then
         branch = "HEAD" -- detached, as rev-parse --abbrev-ref says
     end
     return { top = top, common = common, branch = branch }
@@ -218,7 +229,7 @@ end
 function Agents.agent_list(ctx, cwd, search_path)
     local cache = {}
     local function info(dir)
-        if cache[dir] == nil then cache[dir] = Agents.git_info(dir, search_path) or false end
+        if cache[dir] == nil then cache[dir] = Agents.git_info(dir, search_path, ctx) or false end
         return cache[dir] or nil
     end
     local mine = cwd and info(cwd)
@@ -232,7 +243,7 @@ function Agents.agent_list(ctx, cwd, search_path)
         for _, block in ipairs(blocks and blocks.blocks or {}) do
             if block.block_id ~= ctx.block_id and block.creator_name == terminal then
                 local process = core.terminal_call("process", session.session_id, block.block_id)
-                local name, agent = Agents.pane_agent(process)
+                local name, agent = Agents.pane_agent(process, ctx)
                 if name then
                     local dir = (agent and agent.cwd)
                         or (process.foreground and process.foreground.cwd)

@@ -174,6 +174,10 @@ foreground (the user's command, a program Rex resumed), no `instance` or no
 answer, it counts as running. Agents and the cowork shell never count as
 restarted. `wait.sh` exits 3 for one, as `rex wait` would wait for the shell.
 
+A repeated handoff or resume does check an agent's pane the same way
+(`Panes.left_at_shell`): with only a shell in it, the conversation opens in a
+new pane and the old one stays.
+
 ## Panes on a remote host
 
 Rex for Mac runs every action on the Mac, also for a pane on a remote host;
@@ -190,6 +194,9 @@ Rex for Mac runs every action on the Mac, also for a pane on a remote host;
 - Neovim's socket is in a new folder in the host's `/tmp`. It is asked with
   its output in a pipe and no input, since in a terminal it draws its screen
   and the answer is lost (`remote_expr` in `editor.lua`).
+- `beside agents` runs `ps` and `git` on the host too. What can't be asked
+  there leaves the branch and relation empty; this machine's answer would be
+  about other folders.
 - Reviews, databases, music, news and threads need files on both sides and
   refuse with `core.require_local`.
 
@@ -637,7 +644,8 @@ prefix of exactly one `atuin_id`; an empty id or a prefix of several is
 refused.
 
 A captured-thread handoff uses the caller's conversation or an explicit
-`--thread`. Claude Code writes `~/.claude/sessions/PID.json` with its session
+`--thread`. Claude Code writes `sessions/PID.json` in `~/.claude`, or in
+`CLAUDE_CONFIG_DIR` (the caller's, else the Rex server's), with its session
 id and process start time (`procStart`, as `ps -o lstart` prints it in UTC).
 When that start time is the pane's foreground process's, the thread with that
 session id is the one.

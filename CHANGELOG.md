@@ -52,6 +52,13 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.4.0"` ranges match
   of "no pane labelled" or "still running".
 - `beside handoff` and `resume` read Atuin's output however it is spaced.
 - News folders of panes long gone are removed.
+- `beside handoff` and `resume` open a conversation again when a restart of
+  the Rex server left only a shell in its pane, instead of going to that
+  shell.
+- `beside agents` for a pane on a remote host looks at the checkouts and
+  programs there, not at this machine's, so `SAME CHECKOUT` is right.
+- `beside handoff` and `resume` find the pane's Claude Code conversation
+  when `CLAUDE_CONFIG_DIR` is set.
 
 ## 0.4.0 (2026-12-16)
 

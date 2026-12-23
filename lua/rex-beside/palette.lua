@@ -388,7 +388,7 @@ end
 function Palette.handoff_menu(ctx)
     core.require_pane(ctx)
     local process = core.terminal_call("process", ctx.session_id, ctx.block_id)
-    local mine = Threads.harness_for(Agents.pane_agent(process))
+    local mine = Threads.harness_for(Agents.pane_agent(process, ctx))
     local items = {}
     for _, h in ipairs(Threads.harnesses) do
         if h.harness ~= mine or Threads.can_fork(mine) then
