@@ -339,6 +339,7 @@ local actions = {
             thread = "string?",
             brief = "string?",
             search_path = "string?",
+            claude_dir = "string?",
             place = "string?",
             focus = "string?",
         },
@@ -352,6 +353,7 @@ local actions = {
                 thread = args.thread,
                 brief = args.brief,
                 search_path = args.search_path,
+                claude_dir = args.claude_dir,
                 place = args.place,
                 focus = args.focus ~= "0",
             })
@@ -367,6 +369,7 @@ local actions = {
             query = "string?",
             to = "string?",
             search_path = "string?",
+            claude_dir = "string?",
             place = "string?",
             focus = "string?",
         },
@@ -380,6 +383,7 @@ local actions = {
                 query = args.query,
                 to = args.to,
                 search_path = args.search_path,
+                claude_dir = args.claude_dir,
                 place = args.place,
                 focus = args.focus ~= "0",
             })

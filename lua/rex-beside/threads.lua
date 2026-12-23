@@ -279,13 +279,31 @@ function Threads.pane_conversation(threads, cwd, harness, pane)
     return active[1]
 end
 
+-- The session Claude Code records in DIR/sessions/PID.json, or nil unless
+-- that file is about this very process (started at lstart, so not a reused
+-- process ID).
+local function claude_session(dir, pid, lstart)
+    local file = io.open(("%s/sessions/%d.json"):format(dir, pid), "r")
+    if not file then return nil end
+    local text = file:read("*a")
+    file:close()
+    local decoded, rec = pcall(rex.json.decode, text)
+    if not (decoded and type(rec) == "table" and rec.pid == pid) then return nil end
+    if
+        type(rec.sessionId) == "string"
+        and type(rec.procStart) == "string"
+        and Threads.squeeze(rec.procStart) == lstart
+    then
+        return rec.sessionId
+    end
+end
+
 -- What tells the conversation of a pane's agent apart (see
 -- pane_conversation), from process, the pane's process info: when the
 -- agent's process (agent, from Agents.pane_agent; else the foreground
--- one) started, from ps, and for Claude Code the session it
--- records in ~/.claude/sessions/PID.json, when that file is about this
--- very process (same start time, so not a reused process ID).
-function Threads.pane_info(process, harness, agent)
+-- one) started, from ps, and for Claude Code the session it records.
+-- claude_dir is the caller's CLAUDE_CONFIG_DIR, if any.
+function Threads.pane_info(process, harness, agent, claude_dir)
     local fg = agent or (process and process.foreground)
     local info = { now = os.time() }
     if not (fg and fg.pid) then return info end
@@ -294,20 +312,18 @@ function Threads.pane_info(process, harness, agent)
     local ok, result = core.exec_ok(ps, { timeout = 5 })
     local lstart = ok and Threads.squeeze(result.stdout) or nil
     info.started = Threads.lstart_time(lstart)
+    if harness ~= "claude-code" or not info.started then return info end
+    -- The agent's own folder isn't known for sure (from the palette there is
+    -- no caller's environment), so each place it may be is tried.
     local home = process.home or os.getenv("HOME")
-    if harness ~= "claude-code" or not (home and info.started) then return info end
-    local file = io.open(("%s/.claude/sessions/%d.json"):format(home, fg.pid), "r")
-    if not file then return info end
-    local text = file:read("*a")
-    file:close()
-    local decoded, rec = pcall(rex.json.decode, text)
-    if not (decoded and type(rec) == "table" and rec.pid == fg.pid) then return info end
-    if
-        type(rec.sessionId) == "string"
-        and type(rec.procStart) == "string"
-        and Threads.squeeze(rec.procStart) == lstart
-    then
-        info.session_id = rec.sessionId
+    for _, dir in ipairs({
+        claude_dir or "",
+        os.getenv("CLAUDE_CONFIG_DIR") or "",
+        home and home .. "/.claude" or "",
+    }) do
+        if dir ~= "" and not info.session_id then
+            info.session_id = claude_session(dir, fg.pid, lstart)
+        end
     end
     return info
 end
@@ -331,7 +347,7 @@ end
 -- The thread to continue: id's, else the conversation the caller's agent
 -- has in the caller's folder (see pane_conversation). Returns the thread
 -- and the caller's harness.
-local function caller_thread(ctx, atuin, id)
+local function caller_thread(ctx, atuin, id, claude_dir)
     local process = core.terminal_call("process", ctx.session_id, ctx.block_id)
     local name, agent = Agents.pane_agent(process)
     local fg = process and process.foreground
@@ -342,7 +358,7 @@ local function caller_thread(ctx, atuin, id)
         if not t then error(why, 0) end
         return t, harness
     end
-    local pane = Threads.pane_info(process, harness, agent)
+    local pane = Threads.pane_info(process, harness, agent, claude_dir)
     local key, value = "cwd", cwd
     if pane.session_id then
         -- A resumed conversation may have started in another folder.
@@ -367,8 +383,8 @@ local function caller_thread(ctx, atuin, id)
 end
 
 -- The caller's own conversation, or nil when there is none to find.
-local function caller_thread_or_nil(ctx, atuin)
-    local ok, t, harness = pcall(caller_thread, ctx, atuin)
+local function caller_thread_or_nil(ctx, atuin, claude_dir)
+    local ok, t, harness = pcall(caller_thread, ctx, atuin, nil, claude_dir)
     -- Only an agent's pane has a conversation of its own.
     return ok and harness and t or nil
 end
@@ -417,6 +433,7 @@ local function open_thread(ctx, t, to, opts)
             and existing_agent == agent
             and entry.thread == t.atuin_id
             and (entry.fork == true) == fork
+            and not Panes.left_at_shell(ctx, id, entry)
         then
             if opts.focus ~= false then core.focus_block(ctx, id) end
             return {
@@ -489,7 +506,7 @@ local function open_brief(ctx, to, opts)
 end
 
 -- Hands off a captured conversation or starts a fresh agent with a brief.
--- opts: to, thread? or brief?, search_path?, place?, focus?
+-- opts: to, thread? or brief?, search_path?, claude_dir?, place?, focus?
 function Threads.handoff(ctx, opts)
     core.require_pane(ctx)
     core.require_local(ctx)
@@ -500,7 +517,7 @@ function Threads.handoff(ctx, opts)
         return open_brief(ctx, to, opts)
     end
     opts.atuin = atuin_path(opts.search_path)
-    local t, caller = caller_thread(ctx, opts.atuin, opts.thread)
+    local t, caller = caller_thread(ctx, opts.atuin, opts.thread, opts.claude_dir)
     if t.harness == to then
         if not Threads.can_fork(to) then
             error("same-agent handoff requires claude, codex or agy", 0)
@@ -539,7 +556,7 @@ function Threads.resume_thread(ctx, opts)
     if not t then error("thread or query is required", 0) end
     if to == t.harness then to = nil end
     if not to then
-        local mine = caller_thread_or_nil(ctx, opts.atuin)
+        local mine = caller_thread_or_nil(ctx, opts.atuin, opts.claude_dir)
         if mine and mine.atuin_id == t.atuin_id then
             error("that is the conversation running in this pane: " .. Threads.thread_title(t), 0)
         end

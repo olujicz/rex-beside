@@ -412,7 +412,8 @@ capture are separate.
 `beside resume` reopens an earlier conversation, in its own agent or with
 `--in AGENT` in another. IDs accept unique prefixes. Handoff and resume open a
 pane on the right by default and print the pane ID, agent and title. Repeating
-a captured-thread handoff focuses its existing pane. A new agent pane gets
+a captured-thread handoff focuses its existing pane, unless a restart of the
+Rex server left only a shell there. A new agent pane gets
 an available label and leaves other conversations open.
 
 ## Setup and version

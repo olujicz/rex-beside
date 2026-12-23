@@ -1947,6 +1947,42 @@ test("a Claude Code pane's conversation from its session file", function()
     session_file(lstart)
     local under = { home = home, foreground = { pid = 1 } }
     eq(I.pane_info(under, "claude-code", { pid = pid }).session_id, "s-mine", "the agent's process")
+    -- Claude Code keeps its files elsewhere with CLAUDE_CONFIG_DIR.
+    local moved = fake.tmp .. "/claude files"
+    os.execute(("mv '%s/.claude' '%s'"):format(home, moved))
+    eq(I.pane_info(process, "claude-code").session_id, nil, "not in the home folder")
+    eq(I.pane_info(process, "claude-code", nil, moved).session_id, "s-mine", "the caller's folder")
+    os.execute(("mv '%s' '%s/.claude'"):format(moved, home))
+    eq(I.pane_info(process, "claude-code", nil, moved).session_id, "s-mine", "else the home folder")
+end)
+
+test("resume opens a conversation again whose pane a restart left at a shell", function()
+    local atuin = assert(io.open(fake.tmp .. "/atuin", "w"))
+    atuin:write([[#!/bin/sh
+echo '{"atuin_id":"cdx1","harness":"codex","cwd":"/tmp","title":"work"}'
+]])
+    atuin:close()
+    os.execute("chmod +x '" .. fake.tmp .. "/atuin'")
+    local ctx = fake:session()
+    local function resume()
+        return I.resume_thread(ctx, {
+            thread = "cdx1",
+            search_path = fake.tmp .. ":/usr/bin:/bin",
+        })
+    end
+    local first = resume()
+    eq(resume().note, "already open", "while it runs")
+    fake:restart()
+    local process = fake:block(first.block_id).process
+    local shell = process.foreground
+    process.foreground = { pid = "p", name = "codex", argv0 = "codex" }
+    eq(resume().block_id, first.block_id, "an agent Rex resumed")
+    process.foreground = shell
+    local again = resume()
+    assert(again.block_id ~= first.block_id, "a new pane, not the shell")
+    assert(fake:block(first.block_id), "the shell stays")
+    local third = resume()
+    eq({ third.block_id, third.note }, { again.block_id, "already open" }, "the new one")
 end)
 
 test("next names a full-screen program once", function()
@@ -2393,6 +2429,58 @@ test("a remote Neovim listens in a folder of its host and is asked there", funct
     assert(#asked > 0, "asked")
     for _, a in ipairs(asked) do
         eq(a, { socket, "devbox" }, "on the host")
+    end
+end)
+
+test("agents reads the checkouts and command lines of a remote host there", function()
+    local ctx = remote(true)
+    local a = two_agents(ctx)
+    a.process.foreground.name, a.process.foreground.argv0 = "node", "node"
+    -- What the host answers; this machine has no such process or checkouts.
+    rex.exec.session = function(argv)
+        local out
+        if argv[1] == "/bin/ps" then
+            out = "node /usr/bin/claude\r\n"
+        elseif argv[4] == "rev-parse" then
+            out = "/srv/app\r\n/srv/app/.git\r\n"
+        elseif argv[4] == "symbolic-ref" then
+            out = "main\r\n"
+        end
+        return { ok = out ~= nil, code = out and 0 or 1, output = out or "" }
+    end
+    local rows = I.agent_list(ctx, "/srv/app")
+    eq(#rows, 2, "both agents")
+    for _, row in ipairs(rows) do
+        eq({ row.relation, row.branch }, { "SAME CHECKOUT", "main" }, row.program)
+    end
+end)
+
+test("a warning of git on a remote host isn't taken for its answer", function()
+    local ctx = remote(true)
+    rex.exec.session = function(argv)
+        local out = argv[4] == "rev-parse" and "/srv/app\r\n/srv/app/.git\r\n" or "main\r\n"
+        return { ok = true, code = 0, output = "warning: odd config\r\n" .. out }
+    end
+    eq(
+        I.git_info("/srv/app", nil, ctx),
+        { top = "/srv/app", common = "/srv/app/.git", branch = "main" },
+        "the checkout"
+    )
+end)
+
+test("agents lists a remote host's agents when nothing can be asked there", function()
+    for _, session_exec in ipairs({ false, true }) do
+        local ctx = remote(session_exec)
+        if session_exec then rex.exec.session = function() return nil, "connection lost" end end
+        two_agents(ctx)
+        -- A checkout of that name on this machine says nothing.
+        os.execute("git init -q '" .. fake.tmp .. "'")
+        local rows = I.agent_list(ctx, fake.tmp)
+        eq(#rows, 2, "both agents")
+        for _, row in ipairs(rows) do
+            eq({ row.relation, row.branch }, { "", "" }, "not known")
+        end
+        fake.sessions[ctx.session_id] = nil
     end
 end)
 

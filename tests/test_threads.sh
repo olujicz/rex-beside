@@ -151,10 +151,21 @@ now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 cp "$RP_TMP/threads.ndjson" "$RP_TMP/threads.keep"
 cat >"$RP_TMP/threads.ndjson" <<EOF
 {"atuin_id":"cla2","session_id":"u-cla2","harness":"claude-code","cwd":"$repo","updated_at":"$now"}
-{"atuin_id":"cla1","session_id":"u-cla1","harness":"claude-code","cwd":"$repo","updated_at":"$now"}
+{"atuin_id":"cla1","session_id":"u-cla1","harness":"claude-code","cwd":"$repo","title":"claude work","updated_at":"$now"}
 EOF
 out=$(from_agent beside_handoff to=pi focus=0 2>&1) && rp_fail "handoff guessed: $out"
 printf '%s' "$out" | grep -q -- "--thread" || rp_fail "ambiguous handoff: $out"
+
+# Claude Code's own record tells them apart, also where CLAUDE_CONFIG_DIR
+# keeps it.
+pid=$(rex api call com.superlogical.terminal.process \
+    "{\"session_id\":\"$RP_SESSION\",\"block_id\":\"$agent\",\"args\":{}}" | jq -r .foreground.pid)
+start=$(TZ=UTC LC_ALL=C /bin/ps -o lstart= -p "$pid")
+mkdir -p "$RP_TMP/claude files/sessions"
+printf '{"pid":%s,"sessionId":"u-cla1","procStart":"%s"}\n' "$pid" "$start" >"$RP_TMP/claude files/sessions/$pid.json"
+line=$(REX_BLOCK=$agent REX_BESIDE_SCRIPT=$RP_HARNESS PATH=$path CLAUDE_CONFIG_DIR="$RP_TMP/claude files" \
+    "$RP_REPO/bin/beside" handoff --no-focus codex) || rp_fail "handoff with CLAUDE_CONFIG_DIR"
+[ "$line" = "$(printf '%s\tcodex\tclaude work' "$block")" ] || rp_fail "handoff with CLAUDE_CONFIG_DIR: $line"
 mv "$RP_TMP/threads.keep" "$RP_TMP/threads.ndjson"
 
 # Without atuin on the caller's PATH it says so.
