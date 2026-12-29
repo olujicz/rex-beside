@@ -12,6 +12,13 @@ record() { # record LABEL: the pane's root status record as {state,app,title,msg
         "{\"session_id\":\"$RP_SESSION\",\"block_id\":\"$(id_of "$1")\",\"args\":{}}" |
         jq -c '[.records[] | select(.id == null) | {state, app, title, msg}][0]'
 }
+listeners() { # listeners LABEL: the ports Rex sees in the pane, and Python's in the system
+    echo "Rex sees:"
+    rex api call com.superlogical.terminal.ports \
+        "{\"session_id\":\"$RP_SESSION\",\"block_id\":\"$(id_of "$1")\",\"args\":{}}" 2>&1
+    echo "lsof sees:"
+    lsof -nP -iTCP -sTCP:LISTEN 2>&1 | grep -i python
+}
 
 cli run server -- sh -c 'echo listening; sleep 60' >/dev/null || rp_fail "open server"
 # Kept: Rex keeps a failed pane by itself only within a quarter of a second.
@@ -35,11 +42,13 @@ out=$(cli status) || rp_fail "--status failed: $out"
 printf '%s\n' "$out" | grep -q '^server  *working  *block:[0-9a-f-]* Running sh -c echo listening; sleep 60$' || rp_fail "--status server: $out"
 printf '%s\n' "$out" | grep -q '^failing  *error  *block:[0-9a-f-]* Exit 3 after [01]s$' || rp_fail "--status failing: $out"
 [ "$(cli status failing | wc -l | tr -d ' ')" = 1 ] || rp_fail "--status LABEL: $(cli status failing)"
-# A port a command listens on comes before its detail.
+# A port a command listens on comes before its detail. Not http.server: it
+# looks up its host name before it listens, which can outlast the wait. A
+# failure says whether the program listened and what Rex saw.
 if command -v python3 >/dev/null 2>&1; then
-    cli run web -- python3 -I -m http.server 0 --bind 127.0.0.1 >/dev/null || rp_fail "run web"
+    cli run web -- python3 -I -c 'import socket, time; s = socket.create_server(("127.0.0.1", 0)); time.sleep(60)' >/dev/null || rp_fail "run web"
     rp_wait 'cli status web | grep -q "^web  *working  *block:[0-9a-f-]* localhost:[0-9][0-9]* Running python3 "' 15 ||
-        rp_fail "--status web: $(cli status web)"
+        rp_fail "--status web: $(cli status web); $(listeners web)"
     cli close web >/dev/null
 fi
 cli status nope >/dev/null 2>&1 && rp_fail "--status of a missing label succeeded"
