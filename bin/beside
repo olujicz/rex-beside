@@ -159,8 +159,8 @@ case $sub in
     run) takes='-p -k -w --timeout --force --asks' args=command ;;
     watch) takes='-p -w --timeout --force --every --until --fail --progress --bar' args=command ;;
     wait) takes='--timeout' args=label ;;
-    show) takes='-p' args='label?' ;;
-    view) takes='-p --type' args=label ;;
+    show) takes='-p --heading' args='label?' ;;
+    view) takes='-p --type --heading' args=label ;;
     play) takes='-p' args=words ;;
     edit) takes='-p --no-focus' args=files ;;
     review) takes='-p -w --timeout --no-focus --commits --staged --branch --base --turn --comments --all --json' args=none ;;
@@ -211,7 +211,7 @@ set_scope() {
 }
 
 asks='' keep='' kflag='' wait='' pos='' place='' tmo='' fix='' peek=''
-comments='' finished='' every='' until_cmd='' fail_cmd='' progress_cmd='' bar='' scope='' revset='' base='' all='' json='' nofocus='' force='' viewtype=''
+comments='' finished='' every='' until_cmd='' fail_cmd='' progress_cmd='' bar='' scope='' revset='' base='' all='' json='' nofocus='' force='' viewtype='' heading=''
 th_thread='' th_brief='' th_query='' th_to='' dashes=''
 # Options may come before or after the other arguments. edit's files are
 # moved to the end of "$@" as they are read, so n counts the arguments still
@@ -245,7 +245,7 @@ while [ $n -gt 0 ]; do
                 esac
                 # These take a value.
                 case $opt in
-                    -p | --timeout | --every | --until | --fail | --progress | --commits | --base | --type | --peek | --thread | --brief | --in | --search)
+                    -p | --timeout | --every | --until | --fail | --progress | --commits | --base | --type | --heading | --peek | --thread | --brief | --in | --search)
                         if [ $n -lt 1 ]; then
                             [ "$opt" != -p ] || set_place ''
                             bad_usage
@@ -287,6 +287,10 @@ while [ $n -gt 0 ]; do
                     --type)
                         { [ -n "$val" ] && [ -z "$viewtype" ]; } || bad_usage
                         viewtype=$val
+                        ;;
+                    --heading)
+                        { [ -n "$val" ] && [ -z "$heading" ]; } || bad_usage
+                        heading=$val
                         ;;
                     --peek)
                         { [ -n "$val" ] && [ -z "$peek" ]; } || bad_usage
@@ -467,6 +471,7 @@ case $sub in
         [ -z "$place" ] || set -- "$@" place="$place"
         [ -z "$pgpassword" ] || set -- "$@" pgpassword="$pgpassword"
         [ -z "$viewtype" ] || set -- "$@" type="$viewtype"
+        [ -z "$heading" ] || set -- "$@" heading="$heading"
         rex_call beside_view block_id -- "$@"
         exit
         ;;
@@ -641,4 +646,5 @@ fi
 # Lua finds the viewer on the caller's PATH, which the server may lack.
 set -- path="$file" search_path="$PATH"
 [ -z "$place" ] || set -- "$@" place="$place"
+[ -z "$heading" ] || set -- "$@" heading="$heading"
 rex_call beside_markdown block_id -- "$@"

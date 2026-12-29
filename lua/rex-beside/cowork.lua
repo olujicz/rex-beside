@@ -364,7 +364,8 @@ function Cowork.open_cowork(ctx, opts)
 end
 
 -- What format's area is to read only the live screen, without the
--- scrollback. Rex before 1.0.2 ignores it and gives all of the text.
+-- scrollback. Rex Server before the 1.0.2 previews ignores it and gives all
+-- of the text.
 Cowork.live_screen = { from = { tag = "active", x = 0, y = 0 } }
 
 -- block_id's screen in the vt format with the cursor set, and the

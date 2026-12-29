@@ -60,8 +60,9 @@ function rex.call(method, params) end
 ---@field truncated boolean
 
 ---Called, it runs a program (no shell) and waits for it. session runs one in a
----hidden terminal on the session's host, which may be remote; Rex before 1.0.2
----has none. Both return nil and an error only when the program never ran.
+---hidden terminal on the session's host, which may be remote; Rex Server
+---before 1.0.2-preview.1 has none. Both return nil and an error only when the
+---program never ran.
 ---@class RexExec
 ---@field session nil|fun(argv: string[], opts: RexExecOptions?): RexSessionExecResult?, string?
 ---@overload fun(argv: string[], opts: RexExecOptions?): RexExecResult?, string?

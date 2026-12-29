@@ -133,10 +133,12 @@ end
 -- labelled viewer. args: target (an absolute path, an http(s) address or
 -- a postgres(ql) URL), cwd? (the caller's, for web addresses), pgpassword?
 -- (the caller's, for a database), search_path?, place?, type? (as for
--- reader_argv). Without the reader, Markdown still opens in the Markdown pane.
+-- reader_argv), heading? (as for show_markdown). Without the reader,
+-- Markdown still opens in the Markdown pane.
 function Reader.view(ctx, args)
     core.require_host(ctx)
     local target = args.target
+    local slug = Viewer.heading_slug(args.heading, target, args.type)
     if Reader.is_database_url(target) then return Reader.view_database(ctx, args) end
     local url = Reader.is_url(target)
     if not url then
@@ -154,11 +156,14 @@ function Reader.view(ctx, args)
         if url or not (target:match("%.md$") or target:match("%.markdown$")) then
             error(reader, 0)
         end
-        local shown = Markdown.show_markdown(
-            ctx,
-            { path = target, search_path = args.search_path, place = args.place }
-        )
-        shown.note = "showing it in the Markdown pane: " .. tostring(reader)
+        local shown = Markdown.show_markdown(ctx, {
+            path = target,
+            search_path = args.search_path,
+            place = args.place,
+            heading = args.heading,
+        })
+        shown.note =
+            core.join_notes("showing it in the Markdown pane: " .. tostring(reader), shown.note)
         return shown
     end
     local cwd = args.cwd or core.caller_cwd(ctx)
@@ -171,6 +176,9 @@ function Reader.view(ctx, args)
         type = args.type,
         caller = ctx.block_id,
     })
+    local _, probe = Viewer.lookups(ctx, args.search_path)
+    local heading_note
+    argv, heading_note = Viewer.at_heading(argv, slug, probe)
     local block_id, note = Panes.open_beside(ctx, {
         label = "viewer",
         detail = Reader.reader_detail(target),
@@ -178,7 +186,7 @@ function Reader.view(ctx, args)
         cwd = cwd,
         place = args.place,
     })
-    return { block_id = block_id, note = note }
+    return { block_id = block_id, note = core.join_notes(note, heading_note) }
 end
 
 -- From the palette: the reader's own picker, in the caller's folder.

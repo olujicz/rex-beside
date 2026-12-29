@@ -456,7 +456,7 @@ function Fake:restart()
     end
 end
 
--- Makes this a Rex with rex.exec.session (1.0.2), whose programs run like
+-- Makes this a Rex with rex.exec.session (Server 1.1.0), whose programs run like
 -- rex.exec's with their output as a terminal shows it. Sets remote_execs to
 -- the argvs it ran.
 function Fake:add_session_exec()
@@ -880,7 +880,7 @@ local function plain_text(self, b, live)
     return table.concat(lines, "\n")
 end
 
--- Set areas to make this a Rex that knows format's area (1.0.2), of which it
+-- Set areas to make this a Rex that knows format's area (Server 1.1.0), of which it
 -- takes only the live screen; an older one ignores it. Like Rex, it refuses
 -- a reply over 1 MiB.
 function term.format(self, b, args)

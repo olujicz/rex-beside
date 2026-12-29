@@ -213,7 +213,8 @@ function C.require_local(ctx)
 end
 
 -- rex.exec.session, which runs a program on the session's host, or nil on a
--- Rex older than 1.0.2.
+-- Rex Server older than 1.0.2-preview.1. No 1.0.2 was released, so messages
+-- name 1.1.0. The Mac app has versions of its own: its 1.0.2 has server 1.0.1.
 local function session_exec() return type(rex.exec) == "table" and rex.exec.session or nil end
 
 -- Raises for a pane on a remote host when this Rex can't run programs there.
@@ -222,7 +223,7 @@ function C.require_host(ctx)
         error(
             "opening this for a pane on a remote host ("
                 .. tostring(ctx.server)
-                .. ") needs Rex 1.0.2 or later; update Rex, or run beside there",
+                .. ") needs Rex Server 1.1.0 or later (rex version shows yours); run beside there instead",
             0
         )
     end

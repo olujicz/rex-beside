@@ -248,8 +248,9 @@ your `init.lua`, for example `rex.bind("ctrl+cmd+m", "beside_markdown")`.
 
 For a pane on a remote host, the actions open commands, watches, Markdown,
 files and editors on that host. Anything that looks at files there needs Rex
-1.0.2 or later. The viewer and editor must be installed on the host and on
-its `PATH`, and your Mac's `VISUAL` and `EDITOR` don't count for it. Reviews,
+Server 1.1.0 (in preview) or later on your Mac; `rex version` shows yours.
+The Mac app has its own version numbers: app 1.0.2 comes with server 1.0.1.
+The viewer and editor must be installed on the host and on its `PATH`, and your Mac's `VISUAL` and `EDITOR` don't count for it. Reviews,
 databases, music and conversations (`handoff`, `resume`) don't work there
 yet; run `beside` on that host instead.
 

@@ -150,6 +150,7 @@ or times out, the pane shows the whole last output.
 
 ```sh
 beside show PLAN.md                  # created if it doesn't exist yet
+beside show --heading rollout PLAN.md  # start at the heading "Rollout"
 git log -5 | beside show             # piped Markdown
 beside edit src/app.ts:42 README.md  # FILE, FILE:LINE or FILE:LINE:COL
 ```
@@ -159,6 +160,11 @@ replaces it. Piping again updates the same pane, and piped files left for a
 day are removed. Nothing piped in (`beside show </dev/null`) is a usage
 error that leaves the pane as it was. The viewer is your own; see
 [Markdown viewers](configuration.md#markdown-viewers).
+
+`--heading` takes the heading as in a Markdown link to it, with or without
+the `#`: `setup` is the first "Setup", `setup-1` the second. It needs leaf
+0.22.2 or later. Any other viewer shows the file from the top, and beside says
+so on stderr. `beside view` takes it for Markdown files too.
 
 `edit` opens `$VISUAL`, else `$EDITOR`, else `nvim`, else `vi` in a pane
 labelled `editor`, and moves focus there (`--no-focus` keeps it here).
