@@ -185,12 +185,12 @@ Rex for Mac runs every action on the Mac, also for a pane on a remote host;
 `rex.exec`, `io.open` and `os.getenv` are the Mac's. So:
 
 - Programs and file checks go through `core.host_exec`, which uses
-  `rex.exec.session` (Rex 1.0.2) for a remote pane. Its output is what a
-  terminal shows: no separate stderr, no NULs. Without it,
+  `rex.exec.session` (Rex Server 1.0.2 previews and 1.1.0) for a remote
+  pane. Its output is what a terminal shows: no separate stderr, no NULs. Without it,
   `core.require_host` raises before anything opens.
 - `core.script_argv` puts the text of `run.sh` or `watch.sh`, with
   `status.sh` in place, in the pane's command (`sh -c`), since the host has no
-  copy. `reveal.lua` goes along as `BESIDE_REVEAL_TEXT`. This needs no 1.0.2.
+  copy. `reveal.lua` goes along as `BESIDE_REVEAL_TEXT`. This works with any Rex.
 - Neovim's socket is in a new folder in the host's `/tmp`. It is asked with
   its output in a pipe and no input, since in a terminal it draws its screen
   and the answer is lost (`remote_expr` in `editor.lua`).
@@ -567,8 +567,8 @@ view of the pane:
   format, which holds the scrollback and then one line per screen row. The
   cursor's row therefore counts from the end minus the screen's height
   (`terminal.size`). It is read from its end, as `beside next` reads the
-  text, since Rex refuses a reply over 1 MiB; `area` (Rex 1.0.2, ignored
-  before) leaves the scrollback out. Escapes are stripped and cursor-forward becomes blanks;
+  text, since Rex refuses a reply over 1 MiB; `area` (Rex Server 1.0.2
+  previews and 1.1.0, ignored before) leaves the scrollback out. Escapes are stripped and cursor-forward becomes blanks;
   columns count wide characters as two and joiners as none. The line is empty
   when the text before the cursor is the `prompt` the entry remembers. A
   remembered prompt that changed since (folder, branch, clock) still counts

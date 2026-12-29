@@ -145,8 +145,12 @@ open it.
 
 ```sh
 beside show -p right PLAN.md          # created if missing; keep editing it
+beside show -p right --heading rollout PLAN.md   # start at "Rollout"
 some-command | beside show -p right
 ```
+
+When you point the user at one section, pass `--heading` with the heading as
+in a Markdown link (`setup`, or `setup-1` for the second "Setup").
 
 There's one Markdown pane: another file or piped Markdown replaces it, so
 don't pipe into it while the user reads your plan. leaf and glow reload on

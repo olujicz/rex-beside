@@ -114,4 +114,41 @@ function Viewer.resolve_reader(configured, find, probe)
     error(Viewer.reader_missing, 0)
 end
 
+-- The slug in heading (--heading: a heading's link in Markdown, with or
+-- without its #), or nil without one. Raises when it isn't a slug or path
+-- isn't a Markdown file; kind is --type's format, which decides when set.
+function Viewer.heading_slug(heading, path, kind)
+    if heading == nil then return nil end
+    local slug = type(heading) == "string" and heading:gsub("^#", "") or ""
+    if slug == "" or slug:find("[%s%c]") then
+        error("--heading takes a heading's link, such as setup or setup-1", 0)
+    end
+    local format = kind or path:lower():match("%.([^./]+)$")
+    if path:match("^%a+://") or not (format == "md" or format == "markdown" or format == "mdx") then
+        error("--heading needs a Markdown file", 0)
+    end
+    return slug
+end
+
+-- argv, a viewer's command, made to open at the heading slug, and a note
+-- when it can't: only leaf open in leaf 0.22.2 and later does. probe is as
+-- for is_leaf_reader. Without a slug, argv as it is.
+function Viewer.at_heading(argv, slug, probe)
+    if not slug then return argv end
+    if argv[1]:match("[^/]+$") ~= "leaf" or argv[2] ~= "open" then
+        return argv, "--heading needs the leaf reader; showing the file from the top"
+    end
+    local help = (probe or Viewer.probe_help)(argv[1])
+    if type(help) ~= "string" or not help:find("--heading", 1, true) then
+        return argv,
+            "--heading needs leaf 0.22.2 or later (leaf upgrade); showing the file from the top"
+    end
+    -- One word, so a slug that starts with - isn't taken for an option.
+    local out = { argv[1], "open", "--heading=" .. slug }
+    for i = 3, #argv do
+        out[#out + 1] = argv[i]
+    end
+    return out
+end
+
 return Viewer

@@ -114,6 +114,21 @@ err=$(PATH="$RP_TMP/reader:$PATH" lp "$plain" view --type 'md;x' NOTES 2>&1) && 
 printf '%s' "$err" | grep -q "takes md, rst" || rp_fail "bad --type message: $err"
 err=$(lp "$(dumper v4)" view --type md NOTES 2>&1) && rp_fail "file_viewer took --type"
 printf '%s' "$err" | grep -q "setup sets file_viewer" || rp_fail "file_viewer --type message: $err"
+# --heading reaches a leaf that knows it, from show and view; an older one
+# and other viewers show the file, with a note.
+fake_leaf "$RP_TMP/hleaf" 'Usage: leaf [open] [file.md] leaf [open] --heading <slug> <file>'
+printf '# Plan\n\n## Setup\n' >"$RP_TMP/sub/plan.md"
+PATH="$RP_TMP/hleaf:$PATH" lp "$plain" view --heading '#setup' plan.md >/dev/null || rp_fail "view --heading failed"
+expect_leaf "view --heading" open --heading=setup "$RP_TMP/sub/plan.md"
+PATH="$RP_TMP/hleaf:$PATH" lp "$plain" show --heading setup plan.md >/dev/null || rp_fail "show --heading failed"
+expect_leaf "show --heading" open --heading=setup "$RP_TMP/sub/plan.md"
+err=$(PATH="$RP_TMP/reader:$PATH" lp "$plain" show --heading setup plan.md 2>&1) || rp_fail "show --heading with an older leaf failed: $err"
+printf '%s' "$err" | grep -q "needs leaf 0.22.2" || rp_fail "older leaf --heading note: $err"
+expect_leaf "--heading in an older leaf" open "$RP_TMP/sub/plan.md"
+err=$(PATH="$RP_TMP/hleaf:$PATH" lp "$plain" view --heading x "my paper.pdf" 2>&1) && rp_fail "--heading took a PDF"
+printf '%s' "$err" | grep -q "needs a Markdown file" || rp_fail "PDF --heading message: $err"
+lp "$plain" show --heading >/dev/null 2>&1
+[ $? -eq 2 ] || rp_fail "--heading without a value was accepted"
 # setup's file_viewer gets a board as it is.
 lp "$(dumper v5)" view sketch.excalidraw >/dev/null || rp_fail "file_viewer board failed"
 rp_wait "[ -s '$RP_TMP/v5.json' ]" 10 || rp_fail "file_viewer never ran for the board"

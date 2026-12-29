@@ -2290,7 +2290,7 @@ test("status shows the ports a command listens on", function()
 end)
 
 ---------------------------------------------------------------------------
--- Reading only the live screen (Rex 1.0.2).
+-- Reading only the live screen (Rex Server 1.1.0).
 
 test("agents --peek reads only the screen where Rex can", function()
     local ctx = fake:session()
@@ -2328,7 +2328,7 @@ end)
 
 ---------------------------------------------------------------------------
 -- Panes on a remote host: the Mac app runs the actions here, the session and
--- its files are there (Rex 1.0.2).
+-- its files are there (Rex Server 1.1.0).
 
 local function remote(session_exec)
     local ctx = fake:session()
@@ -2345,7 +2345,7 @@ end
 
 test("remote files need rex.exec.session", function()
     local ctx = remote(false)
-    local message = "needs Rex 1.0.2 or later"
+    local message = "needs Rex Server 1.1.0 or later"
     fails(function() I.show_markdown(ctx, { path = "/a.md" }) end, message, "show")
     fails(function() I.view(ctx, { target = "/a.md" }) end, message, "view")
     fails(function() I.edit(ctx, { targets = { "/a" } }) end, message, "edit")

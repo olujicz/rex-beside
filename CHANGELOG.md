@@ -8,9 +8,13 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.4.0"` ranges match
 
 ### Added
 
+- `beside show --heading SLUG` and `beside view --heading SLUG` open a
+  Markdown file at a heading, with leaf 0.22.2 or later. Other viewers show
+  it from the top, with a note.
 - `beside status` and the palette show the ports a running command listens
   on, such as `localhost:5173`.
-- With Rex 1.0.2, the actions for Markdown, files and editors work for a
+- With Rex Server 1.1.0 (in preview; not the Mac app's 1.0.2, which has
+  server 1.0.1), the actions for Markdown, files and editors work for a
   pane on a remote host. Older versions say what they need.
 - `docs/ubuntu.md` explains how to install and configure rex-beside, leaf,
   tuicr and Atuin on Ubuntu and other Linux systems, where Homebrew isn't
@@ -19,7 +23,7 @@ tagged `vX.Y.Z`, which is what Amber's `version = "^0.4.0"` ranges match
 ### Changed
 
 - `beside agents --peek` and `beside suggest` read only the live screen on
-  Rex 1.0.2.
+  Rex Server 1.1.0.
 
 - `beside close --finished` keeps a review that is still open. Close it by
   its label or with `--all`.

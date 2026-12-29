@@ -100,7 +100,12 @@ local actions = {
         name = "beside_markdown",
         title = "Show Markdown Beside…",
         description = "Shows a Markdown file beside the calling pane; from the palette, picks one in this repository, the most recently changed first.",
-        args = { path = "string?", search_path = "string?", place = "string?" },
+        args = {
+            path = "string?",
+            search_path = "string?",
+            place = "string?",
+            heading = "string?",
+        },
         run = function(actx, args)
             if not args.path then
                 if Palette.interactive(actx) then return Markdown.show_markdown_pick(actx) end
@@ -126,6 +131,7 @@ local actions = {
                 place = { type = "string" },
                 pgpassword = { type = "string" },
                 type = { type = "string" },
+                heading = { type = "string" },
             },
         },
         run = function(actx, args)

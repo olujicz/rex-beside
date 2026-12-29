@@ -40,7 +40,7 @@ uses the viewer you already have.
 
 ## Quick start
 
-You need Rex 0.1.0-preview.25 or later (tested with 1.0.1 and 1.0.2-preview.3) on macOS or Linux. On
+You need Rex 0.1.0-preview.25 or later (tested with Rex Server 1.0.1 and 1.0.2-preview.3) on macOS or Linux. On
 Ubuntu, see [Installing on Ubuntu and Linux](docs/ubuntu.md) for the optional tools too. In
 a Rex pane:
 

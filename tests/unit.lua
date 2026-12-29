@@ -115,6 +115,32 @@ eq(
     "file_viewer design"
 )
 
+-- heading_slug and at_heading: --heading for Markdown, in a leaf that has it.
+local function heading_leaf() return reader_leaf() .. "  leaf [open] --heading <slug> <file>\n" end
+eq(I.heading_slug(nil, "/a/b.pdf"), nil, "no heading, any file")
+eq(I.heading_slug("#setup-1", "/a/B.MD"), "setup-1", "the # is dropped")
+eq(I.heading_slug("uvod", "/a/NOTES", "md"), "uvod", "--type md decides")
+for _, slug in ipairs({ "", "#", "a b", "a\nb" }) do
+    fails(I.heading_slug, "takes a heading's link", "slug " .. slug, slug, "/a/b.md")
+end
+fails(I.heading_slug, "needs a Markdown file", "a PDF", "x", "/a/b.pdf")
+fails(I.heading_slug, "needs a Markdown file", "a folder's dot", "x", "/a.md/b")
+fails(I.heading_slug, "needs a Markdown file", "--type html", "x", "/a/b.md", "html")
+fails(I.heading_slug, "needs a Markdown file", "a web page", "x", "https://example.org/a.md")
+local function at_heading(...) return { I.at_heading(...) } end
+eq(at_heading({ "/bin/less", "/a.md" }, nil), { { "/bin/less", "/a.md" } }, "no slug")
+eq(
+    at_heading({ "/bin/leaf", "open", "--type", "md", "/a" }, "-x", heading_leaf),
+    { { "/bin/leaf", "open", "--heading=-x", "--type", "md", "/a" } },
+    "leaf open at a heading"
+)
+local top, why = I.at_heading({ "/bin/leaf", "open", "/a.md" }, "x", reader_leaf)
+eq(top, { "/bin/leaf", "open", "/a.md" }, "an older leaf opens the file")
+assert(why:find("needs leaf 0.22.2", 1, true), "older leaf note: " .. why)
+top, why = I.at_heading({ "/bin/glow", "-t", "/a.md" }, "x", heading_leaf)
+eq(top, { "/bin/glow", "-t", "/a.md" }, "another viewer opens the file")
+assert(why:find("needs the leaf reader", 1, true), "other viewer note: " .. why)
+
 -- resolve_reader: setup's file_viewer, else only the leaf reader.
 eq(I.resolve_reader({ "zathura" }, finder({ "zathura" })), { "/bin/zathura" }, "config file viewer")
 fails(I.resolve_reader, "file viewer not found: zathura", "missing file viewer", { "zathura" }, all)
