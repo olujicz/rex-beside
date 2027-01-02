@@ -44,6 +44,9 @@ jobs:
   # the pane logic against a fake Rex (tests/unit_fake.lua) under LuaJIT.
   test:
     strategy:
+      # So a cancelled job that had started is never fail-fast's doing:
+      # rerun.yml reads it as a real failure.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}

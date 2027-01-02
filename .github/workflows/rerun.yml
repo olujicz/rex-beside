@@ -1,0 +1,35 @@
+name: Rerun unstarted jobs
+
+# GitHub can be short of runners, macOS ones above all: a job that gets none
+# is cancelled before its first step, and the run fails. This starts such a
+# run's jobs again, up to twice. A run in which a job really failed is left
+# alone. GitHub runs this file from main only.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  rerun:
+    # Attempts 1 and 2 may be rerun, so a run has at most three.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # gh run rerun
+      contents: read # checkout
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Rerun the jobs that got no runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT: ${{ github.event.workflow_run.event }}
+        run: sh tests/ci/rerun.sh
